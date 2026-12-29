@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:45000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-')),port=hosted?33249:33248
- const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir}
+ const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir,SITE_URL:hosted?'https://preview.example.org':''}
  const svr=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
  t.after(async()=>{svr.kill();if(svr.exitCode===null)await once(svr,'exit');fs.rmSync(dir,{recursive:true,force:true})})
  await once(svr.stdout,'data')
@@ -18,14 +18,20 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
   const r=await fetch('http://127.0.0.1:'+port+'/api/'+route,{method:'POST',headers:{'x-247':'1'},body:Buffer.isBuffer(d)?d:JSON.stringify(d)})
   const data=await r.json();assert.ok(r.ok,JSON.stringify(data));return data
  }
+ if(hosted){
  for(let i=0;i<2;i++)await post('join',{email:'test@example.org'})
  assert.equal(fs.readFileSync(dir+'/waitlist.jsonl','utf8').trim().split('\n').length,1)
+ }else await assert.rejects(post('join',{email:'test@example.org'}))
+ for(const path of ['/press','/tools/channel','/channel.js','/signal.svg','/setup/assistant','/tools/obs-countdown','/llms.txt','/robots.txt'])assert.equal((await get(path)).status,200,path)
+ assert.equal((await get('/sitemap.xml')).status,hosted?200:404)
  const ticket=await post('feedback',{kind:'Idea',message:'Try a longer playlist 🎬'})
  assert.equal(JSON.parse(fs.readFileSync(dir+'/feedback.jsonl')).id,ticket.id)
  await assert.rejects(post('feedback',{kind:'Bug',message:' '}))
  assert.equal((await get('/community')).status,200)
  assert.match(await (await get('/roadmap')).text(),/Next to verify/)
  const home=await (await get('/')).text()
+ assert.equal(home.includes('id="join"'),hosted)
+ assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
  assert.equal((await get('/api/feedback')).status,404)
  assert.equal((await get('/api/logs')).status,hosted?404:200)

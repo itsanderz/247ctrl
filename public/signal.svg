@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 94" width="440" height="94" role="img" aria-label="Powered by 247ctrl">
+<rect x="2" y="2" width="436" height="90" rx="24" fill="#100e1b" fill-opacity=".93" stroke="#b398ff" stroke-width="3"/>
+<g fill="#b398ff" transform="translate(33 24) skewX(-12)"><rect y="24" width="11" height="22" rx="4"/><rect x="18" y="12" width="11" height="34" rx="4"/><rect x="36" width="11" height="46" rx="4"/></g>
+<text fill="white" font-family="Arial,sans-serif" font-weight="bold" x="96" y="57" font-size="24">Powered by</text>
+<text fill="white" font-family="Arial,sans-serif" font-weight="900" letter-spacing="-2" x="244" y="63" font-size="48">247<tspan fill="#b398ff">ctrl</tspan></text></svg>

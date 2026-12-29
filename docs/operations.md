@@ -81,3 +81,7 @@ Local clients connect on loopback. For remote deployments use a dedicated authen
 Expose /mcp and the OAuth discovery and registration routes on the same origin. Operator approval at /oauth/authorize and /oauth/approve requires the dashboard login on remote deployments. Challenge codes use S256 PKCE. Return addresses are restricted to HTTP loopback with an explicit port or the listed VS Code redirect endpoints. Browser approval expires in five minutes and a code expires in one minute. Keep client registration and approval on one instance.
 
 Up to 16 grants persist in DATA_DIR/assistant-grants.json as token digests and callback metadata. Adding a seventeenth drops the oldest. Grants last 30 days. Revocation clears active HTTP grants and pending requests. Reconnect after expiry or revocation. Local stdio registration is managed separately by the desktop client.
+
+## Public discovery
+
+For a separate marketing deployment, set SITE_ONLY=1, use a fresh DATA_DIR outside the source tree, and set SITE_URL to the public HTTPS origin without a path. Never mount dashboard files or credentials into this process. Check /robots.txt, /sitemap.xml, /llms.txt and /llms-full.txt before submitting the sitemap. Local previews omit the sitemap and request no indexing. Treat the waitlist and feedback inbox as personal data.

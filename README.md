@@ -35,9 +35,8 @@ Try “Is my backup playing? Which destination retried?” See [MCP setup, priva
 | Try 247 on a computer | [Local setup](docs/guide.md#local-setup) | Your hardware, files and connection |
 | Deploy on your server | [Docker and SSH](docs/guide.md#server-setup) | A Linux server at home or with your preferred provider |
 | Keep playing with your laptop off | [Hetzner setup](docs/guide.md#hetzner-setup) | A paid server in your own account, updates and backups |
-| Join the managed hosting waitlist | 247 Cloud · proposed $19.99/month | One channel and 1 TB planned. No provisioning yet. |
 
-The Hetzner installer is experimental. Managed 247 Cloud is on the waitlist. The proposed 1 TB plan is separate from self-hosting.
+The Hetzner installer is experimental. Use one installation per trusted operator. Never share a dashboard, data directory or credentials between independent channels.
 
 ## Build your channel
 
@@ -58,3 +57,19 @@ For native development, install Node.js 22+, FFmpeg and ffprobe. Run `npm start`
 Open [Community](http://127.0.0.1:3247/community) on a running installation for patch notes and feedback. Local submissions stay on that installation. See [inbox operations](docs/operations.md#community-inbox) for hosted feedback.
 
 [Roadmap](docs/roadmap.md) · [Test results](docs/verification.md) · [Patch notes](CHANGELOG.md) · [Project decisions](GOVERNANCE.md) · [Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Sponsorship](SPONSORSHIP.md)
+
+## Set up with an assistant
+
+Open [the setup prompt](SETUP.txt) in Claude Code, Codex, Gemini CLI or Antigravity. Use a local workspace so your assistant can check the installation. Review the actions before you approve them. You can also choose an assistant on the home page.
+
+## Tools for show day
+
+Open **Free OBS countdown** on the home page. Export the timer and select the downloaded HTML file as a local Browser Source in OBS. Refresh the source to restart it.
+
+If 247ctrl helps you run a show, star this repository or [tell us what you want to automate next](https://github.com/itsanderz/247ctrl/discussions). See [Contributing](CONTRIBUTING.md) to help test, document or build it.
+
+## Give your series a home
+
+On the main branch, open **Build your own video channel** from the home page. Choose the episodes you want to share, then download a self-contained player page. Put it beside copies of your MP4s on a static site. The player includes episode selection and automatic progression. [Publishing guide and privacy limits](docs/guide.md#publish-a-video-channel)
+
+The [Signal badge](public/signal.svg), [project mark](public/mark.svg) and [dashboard screenshot](public/dashboard-preview.png) are available for show credits and editorial use. See the [creator kit](docs/guide.md#creator-kit).

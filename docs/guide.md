@@ -158,3 +158,25 @@ Open **Activity → Connect assistant** in the channel dashboard. No stream keys
 - **output_status** shows numbered publishers, local progress, retry counts and delays. Check the destination preview to confirm viewer delivery.
 - **recent_events** summarizes up to 20 recent events. A switch to playlist can also happen during startup.
 - **capacity_estimate** reports filesystem space and projects 30 days of continuous playback using the playlist’s average bitrate and all configured outputs. Repeated clips count toward play time. This excludes protocol overhead, live traffic and retries. It cannot measure your provider’s bill.
+
+## Assistant setup
+
+Choose Set up with your AI assistant on the home page. Select Claude Code, Codex, Gemini CLI or Antigravity. Review the prompt and paste it into a local workspace. Your assistant checks the installation and returns your dashboard address. Keep stream keys in the dashboard. Setup does not start a broadcast.
+
+## OBS countdown
+
+Choose Free OBS countdown on the home page. Set the duration and show title. Download the HTML file. In OBS, add a Browser Source, select Local file and choose the download. Refresh the source when you want to restart the clock.
+
+## Publish a video channel
+
+On the home page, choose **Build your own video channel**. Name your channel and choose an accent colour. Select the MP4s you have rights to publish. Check the displayed order, then download index.html. The builder reads filenames and leaves the original files on your computer.
+
+Create a new folder containing only index.html and copies of those MP4s. Keep filenames unchanged. Open index.html, press play and check that the next episode starts. If a device blocks autoplay, select the next episode manually.
+
+To publish, copy the folder to a static website with HTTPS, video/mp4 content type and byte-range support. Test seeking on a phone. Your hosting provider serves each viewer separately. At 6 Mbps, one hour watched by 100 people transfers about 270 GB before overhead.
+
+Anyone with a public MP4 link can download it. Keep private videos, keys and dashboard files out of the website. This player has no viewer accounts, subscription enforcement or DRM.
+
+## Creator kit
+
+Open **Put 247ctrl on stream** for the Signal badge, project icon, screenshot and sample credit. Add the badge as a local Browser Source in OBS. The suggested source size is 440 by 94 pixels. Scale it down to half size on a 1080p canvas. Attribution in the channel builder is optional.

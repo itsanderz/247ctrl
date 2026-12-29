@@ -36,25 +36,15 @@ function tick(){$('#clock').textContent=new Date(elapsed++*1000).toISOString().s
 tick();setInterval(tick,1000)
 all('[data-open]').forEach(b=>b.onclick=()=>$('#'+b.dataset.open).showModal())
 all('dialog').forEach(d=>{d.querySelector('.close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d&&e.target.getBoundingClientRect().top>e.clientY)d.close()}})
-fetch('/api/site').then(r=>r.json()).then(({hosted})=>{if(!hosted){$('.local').hidden=false;$('.reply').textContent='Local preview. Signups are saved on this server only.'}})
-$('form').onsubmit=async e=>{
+fetch('/api/site').then(r=>r.json()).then(({hosted})=>{if(!hosted){$('.local').hidden=false}})
+if($('form'))$('form').onsubmit=async e=>{
  e.preventDefault();const submit=$('form button');submit.disabled=true
  try{const r=await fetch('/api/join',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify({email:$('form input').value})});if(!r.ok)throw Error();$('form').hidden=true;$('.reply').textContent=$('.local').hidden?'You’re on the list. Thanks for joining!':'Signup saved to the local waitlist.'}
  catch{$('.reply').textContent='Could not save your email. Check the address and retry.'}finally{submit.disabled=false}
 }
 function estimate(){
- const [hours,rate,bill]=all('#calc input').map(i=>Math.max(0,+i.value)),gb=hours*(rate+.16)*.45,diff=bill-19.99
- $('#estimate').textContent=gb.toFixed(1)+' GB including 160 kbps audio. '+(gb>1000?'This exceeds the proposed 1 TB plan.':'The proposed $19.99 plan is $'+Math.abs(diff).toFixed(2)+(diff>=0?' below':' above')+' your monthly bill. Hosting is on the waitlist.')
+ const [hours,rate,count]=all('#calc input').map(i=>Math.max(0,+i.value))
+ const n=Math.min(5,Math.max(1,Math.round(count)))
+ $('#estimate').textContent=(hours*(rate+.16)*.45).toFixed(1)+' GB of storage and '+((rate+.16)*.324*n).toFixed(2)+' TB sent over 30 days at '+n+' destinations. Includes 160 kbps audio. Allow extra for network overhead.'
 }
 $('#calc').oninput=estimate;estimate()
-
-$('#copySetup').onclick=async()=>{
- const status=$('#setupStatus')
- try{
-  const res=await fetch('/setup-prompt')
-  if(!res.ok)throw Error()
-  const prompt=await res.text()
-  try{await navigator.clipboard.writeText(prompt);status.textContent='Copied. Attach the extracted folder and paste the prompt.'}
-  catch{status.textContent=prompt;const range=document.createRange();range.selectNodeContents(status);getSelection().removeAllRanges();getSelection().addRange(range)}
- }catch{status.textContent='Open SETUP.txt in your download to copy the prompt.'}
-}

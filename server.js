@@ -27,7 +27,7 @@ function authorized(header=''){
 const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
 const file=dir+'/state.json',run=promisify(execFile)
-const state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{videos:[],outputs:[]}
+const state=!hosted&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{videos:[],outputs:[]}
 const save=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(state));fs.renameSync(file+'.tmp',file)}
 let jobs=[],events=[],busy=false
 const installed=tool=>process.env.PATH.split(':').some(d=>{
@@ -181,6 +181,7 @@ function broadcast(test){
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
 const handleAssistant=hosted?null:assistant(dir,diagnostics,nativeCodex)
+const renderSite=origin?null:(await import('./site.mjs')).site(hosted)
 const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
@@ -213,6 +214,10 @@ const server=http.createServer(async(req,res)=>{
     if(url==='/'){res.writeHead(302,{Location:'/dashboard'});return res.end()}
   }
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))))return json({},403)
+  if(!hosted||!process.env.SITE_URL||url.startsWith('/api/'))res.setHeader('X-Robots-Tag','noindex, nofollow')
+  if(['GET','HEAD'].includes(req.method)&&renderSite?.(req,res,url))return
+  if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css'].includes(url))return sendFile(res,'public'+url)
+  if(!hosted&&url==='/api/join')return json({},404)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
