@@ -16,9 +16,9 @@ async function refresh(){
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
- $('#upload').disabled=busy||uploading;$('#destination button').disabled=busy
+ $('#upload').disabled=!!data.importing||uploading;$('#destination button').disabled=busy
  const job=data.importing
- $('#twitch button').disabled=!data.twitch||busy||!!job||uploading||!tools
+ $('#twitch button').disabled=!data.twitch||!!job||uploading||!tools
  $('#transfer').textContent=job?job.phase+' VOD '+job.twitchId+' · '+(job.bytes/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
  $('#cancel').hidden=job?.phase!=='Downloading'
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
@@ -40,7 +40,7 @@ async function refresh(){
  videos.forEach(({id,name,duration},i)=>{
  const preview=el('button',name+' · '+Math.round(duration)+'s',()=>{$('video').src='/video/'+id;$('dialog').showModal()})
  const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
- up.disabled=busy||!i;down.disabled=busy||i===videos.length-1;up.title='Move up';down.title='Move down'
+ up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
  row('#videos',preview,up,down,...busy?[]:[el('button','Repeat',()=>action('repeat',{id})),el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
  })
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
@@ -65,6 +65,7 @@ function schedulePoll(){
  if(!document.hidden)poll=setTimeout(pollState,data?.jobs.length||data?.importing?1500:15000)
 }
 document.addEventListener('visibilitychange',pollState)
+document.addEventListener('workflowchange',pollState)
 pollState()
 
 $('#live').onsubmit=async e=>{e.preventDefault();if(await action('live',{url:$('#live input').value}))$('#live').reset()}

@@ -1,12 +1,13 @@
 # 247 roadmap
 
 ## Available now
+- Rehearse daily schedules, stage playlists and share workflows on main. Export a video channel or OBS countdown.
 - Connect an MCP assistant to read local diagnostics, estimate upload needs and troubleshoot interruptions.
 - Loop recordings, import public Twitch VODs and stream to up to five destinations.
 - Run a private playback test, download activity logs and try experimental live backup.
 
 ## Next to verify
-- Measure interruptions, retries and bandwidth during a full day of streaming with ten channels and two destinations each.
+- Measure interruptions, retries and bandwidth during a full day of streaming with ten channels and three destinations each.
 - Test first-time setup on a clean server and document recovery from an interrupted installation.
 
 ## Exploring

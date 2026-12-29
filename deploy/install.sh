@@ -28,6 +28,15 @@ rm node.tar.xz
 python3 -m venv /opt/247/tools
 tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
 tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader unavailable'
+# Fetch only pinned public workflow files. Verify before running the service.
+for asset in workflow.mjs public/workflow.js public/workflow.css; do
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/aa11c212c5135302fc093ba9171e560f02844968/$asset" -o "$asset"
+done
+sha256sum -c - <<'WORKFLOW'
+314443b8c86a4dbb729a56703b578d6b243764278499ca331eff5cd497899d51  workflow.mjs
+ae2b5ad66ffec2b04f5f73f1cc939c19d246207ab17b172a0b3e096a14d48712  public/workflow.js
+2abffd3be3c57f73624d354799f2f8eab842da1ddbcb9963d756845c599e8ae1  public/workflow.css
+WORKFLOW
 curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
 echo '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE' | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247

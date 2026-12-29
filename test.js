@@ -34,6 +34,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
  assert.equal((await get('/api/feedback')).status,404)
+ for(const path of ['/api/workflow','/workflow.css','/workflow.js'])assert.equal((await get(path)).status,hosted?404:200)
  assert.equal((await get('/api/logs')).status,hosted?404:200)
  const src=Buffer.from(await (await get('/source')).arrayBuffer())
  const list=execFileSync('tar',['tzf','-'],{input:src}).toString()
@@ -70,7 +71,15 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal((await preview('bytes=99999999-')).status,416)
  assert.equal((await (await preview('bytes=0-1','HEAD')).arrayBuffer()).byteLength,0)
  await post('move',{id});assert.equal((await state()).videos[0].id,id)
- await post('start',{test:true});
+ const recipe={version:1,channel:'',target:'rehearsal',order:'recent',limit:1,start:'00:00',minutes:1440}
+ await post('workflow',{action:'save',recipe})
+ assert.equal((await state()).jobs.length,0)
+ await post('workflow',{action:'arm',recipe})
+ const snapshot=fs.readFileSync(dir+'/queue.txt','utf8')
+ await post('move',{id,down:true})
+ assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),snapshot)
+ await assert.rejects(post('remove',{id}))
+ await post('move',{id})
  const looped=j=>j.frame>0?j.frame>60:j.outputUs>2000000
  for(let i=0;i<100&&!looped((await state()).jobs[0]);i++)await pause(100)
  const local=(await state()).jobs[0]
@@ -78,11 +87,15 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(diag.mode,'test');assert.ok(looped(diag.outputs[0]))
  assert.ok(looped(local),JSON.stringify(local))
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
+ assert.equal((await (await get('/api/workflow')).json()).enabled,false)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
  const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
  t.after(()=>sink.kill('SIGKILL'));await pause(650)
  await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
- await post('start')
+ const pub={...recipe,limit:0,target:'broadcast'}
+ const previewPlan=await post('workflow',{action:'preview',recipe:pub})
+ await assert.rejects(post('workflow',{action:'arm',recipe:pub,outputs:previewPlan.outputs}))
+ await post('workflow',{action:'arm',recipe:pub,outputs:previewPlan.outputs,confirm:true})
  const delivered=()=>fs.existsSync(dir+'/progress')&&[...fs.readFileSync(dir+'/progress','utf8').matchAll(/frame=\s*(\d+)/g)].some(m=>+m[1]>60)
  for(let i=0;i<100&&!delivered();i++)await pause(100)
  const logs=await (await get('/api/logs')).text()

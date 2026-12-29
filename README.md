@@ -22,6 +22,12 @@ Open the [local dashboard](http://127.0.0.1:3247/dashboard). Select **Add video*
 
 Keep port 3247 private. The local dashboard has no password. Run `docker compose stop` to stop the app and retain the media volume.
 
+## Schedule a channel with Autopilot
+
+On main, open **Dashboard → Autopilot → Edit workflow**. Load **5 min daily from now** and preview the playlist before arming a private rehearsal. Pause when done. Public broadcasting and optional Twitch discovery require separate confirmation. [Read the workflow guide](docs/guide.md#autopilot-and-visual-workflows).
+
+![Autopilot showing the four stages and a private rehearsal](public/workflow-preview.png)
+
 ## Ask your assistant about your channel
 
 Open **Activity → Connect assistant** on the dashboard. Choose VS Code, Cursor or **Add to Codex** when available. For other compatible desktop clients, copy the Streamable HTTP URL into MCP settings and approve access in the browser. Current Hetzner HTTPS deployments need no SSH tunnel. HTTP grants expire after 30 days and can be revoked in the dashboard.

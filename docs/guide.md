@@ -59,15 +59,38 @@ Use a short MP4 you have permission to broadcast. A private test needs no platfo
 1. Open **Channel dashboard**. For a playlist-only test, leave **Live takeover** unset. If you saved a live source, a local test will also pull that feed.
 2. Select **Add video** and choose the clip. Click its name to preview the picture and sound.
 3. Select **Local test**. Watch the frame count increase. Let the test run longer than the clip to check that it loops.
-4. Select **Stop stream**. Wait for **Channel offline** before editing your playlist.
+4. Select **Stop stream**. Wait for **Channel offline** before deleting clips or changing destinations.
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
+
+## Autopilot and visual workflows
+
+Add a compatible MP4. Under **Autopilot**, select **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
+
+1. Select **5 min daily from now** to try a local rehearsal. The start time is rounded down to the current UTC minute. Choose a playlist order, bottom first or a daily shuffle. The clip limit applies after ordering. Zero includes everything.
+2. Choose **Preview run** to see the first five clips, total loop length and whether live ingest takes priority. A preview never starts playback or imports anything.
+3. **Save draft** remembers the settings. **Arm Autopilot** starts the schedule. An open window starts immediately. Rehearsal runs on the server without sending video to any destination.
+4. Select **Pause Autopilot** to stop the scheduled run and disarm future runs. **Stop stream** also disarms. Pause before changing destinations, deleting files or starting manually.
+
+For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Windows repeat every day in UTC and can span midnight. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Use manual looping for uninterrupted playback.
+
+While playing, upload, import or reorder clips for the next start. The current run keeps its original playlist. Changing the library can change the next public broadcast. The first clip still sets the required media format.
+
+**Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
+
+## Automatic Twitch archives
+
+Optional. Install yt-dlp and configure TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET from your own Twitch developer application in the server environment before starting. Docker Compose passes these optional variables through. For a service use a private environment file. Never put credentials in recipes, issue reports or the dashboard. Leave the login blank to skip discovery.
+
+Enter the broadcaster login and confirm you have rights to import and replay their public archives. Arming checks immediately and every 15 minutes, including outside the playback window. The first check can import the latest existing replay. While the channel is live the check waits. Only the newest public archive is considered. This is not a backfill or a guarantee that every stream is imported.
+
+Imports require 11 GB free and follow the same 10 GB limit and compatibility checks as manual imports. Failed or cancelled downloads are skipped for that archive while armed. Retry manually or pause and re-arm. Files are never automatically deleted. Check **Activity** for errors. Selecting bottom first plays recent additions first unless you manually reorder them.
 
 ## Twitch imports
 
 Use a public Twitch recording that you own or have permission to rebroadcast. Native installs need a current `yt-dlp` executable on the server. The Docker image includes it.
 
-1. Stop playout. In **Import from Twitch**, paste a link such as `https://www.twitch.tv/videos/123456789`.
+1. In **Import from Twitch**, paste a link such as `https://www.twitch.tv/videos/123456789`.
 2. Confirm your rights and select **Import VOD**. Keep the server online. The transfer continues if you leave the page.
 3. Check **Activity** if the recording does not appear. Select the clip to preview it before broadcasting.
 

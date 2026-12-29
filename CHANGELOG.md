@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Build, preview and share daily Autopilot workflows. Rehearse locally or explicitly arm all saved destinations.
+- Discover the latest public Twitch archive with optional app credentials. Stage new media and queue order while a run continues.
+- Export a static video channel and a standalone OBS countdown. Explore assistant setup and the creator kit.
+- New Hetzner installs download three additional public workflow files from a pinned GitHub revision and verify SHA-256 before startup.
+
 ## 0.3.0 — Connect assistants from the dashboard
 
 ### Added

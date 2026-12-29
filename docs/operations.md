@@ -85,3 +85,17 @@ Up to 16 grants persist in DATA_DIR/assistant-grants.json as token digests and c
 ## Public discovery
 
 For a separate marketing deployment, set SITE_ONLY=1, use a fresh DATA_DIR outside the source tree, and set SITE_URL to the public HTTPS origin without a path. Never mount dashboard files or credentials into this process. Check /robots.txt, /sitemap.xml, /llms.txt and /llms-full.txt before submitting the sitemap. Local previews omit the sitemap and request no indexing. Treat the waitlist and feedback inbox as personal data.
+
+## Workflow API and installer
+
+The dashboard uses GET /api/workflow for status and POST /api/workflow with X-247 set to 1 and a JSON body. The same dashboard authentication applies. Never expose an unauthenticated port. The marketing site does not serve these endpoints. MCP has no permission to arm schedules.
+
+The preview request below returns the selected clip count, first five titles, loop duration, UTC window and destination identifiers. It performs no external calls. Change the action to save for a paused draft. Use the editor for permission and broadcast confirmation. POST with action pause stops scheduled runs. Stop stream also disarms the schedule.
+
+```json
+{"action":"preview","recipe":{"version":1,"channel":"","order":"playlist","limit":0,"start":"09:00","minutes":60,"target":"rehearsal"}}
+```
+
+Recipes accept playlist, recent (reverse queue) and shuffle. Limit is 0–500, duration 1–1440 minutes, target rehearsal or broadcast. An arm request for broadcasting requires confirm set to true and outputs matching the preview IDs in order. A channel requires authorized set to true. Never reuse permission from an imported recipe. Save, arm and pause are privileged actions.
+
+For compact installer changes, commit workflow.mjs, public/workflow.js and public/workflow.css first. Pin that public commit and the SHA-256 values in deploy/install.sh, rebuild the payload and run the installer tests. The installer needs access to raw.githubusercontent.com during provisioning. It fails closed on download or digest errors. Existing installations do not update automatically.

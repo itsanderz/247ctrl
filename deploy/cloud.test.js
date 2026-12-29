@@ -22,6 +22,10 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
+ for(const path of ['workflow.mjs','public/workflow.js','public/workflow.css']){
+  files[path]=read('../'+path)
+  assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
+ }
  const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
  mkdirSync(join(cwd,'public'))
  mkdirSync(join(cwd,'deploy'))
@@ -54,7 +58,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  const post=(path,data={},h=headers)=>fetch(url+'/api/'+path,{headers:h,method:'POST',body:JSON.stringify(data)})
  const state=async()=> (await fetch(url+'/api/state',{headers})).json()
  await start()
- for(const path of ['/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
+ for(const path of ['/api/workflow','/workflow.js','/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
  assert.equal((await fetch(url+'/api/diagnostics',{headers})).status,404)
  assert.equal((await fetch(url+'/_ready')).status,200)
  assert.equal((await post('stop',{}, {...headers,Origin:'https://elsewhere.example'})).status,403)

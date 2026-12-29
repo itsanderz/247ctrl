@@ -165,11 +165,11 @@ function diagnostics(){
    fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
 }
-function broadcast(test){
+function broadcast(test,playlist=state.videos,scheduled=false){
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
-    fs.writeFileSync(dir+'/queue.txt',state.videos.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
-    if(resume&&!test){state.broadcast=true;save()}
+    fs.writeFileSync(dir+'/queue.txt',playlist.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
+    if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
     if(state.live)relay=createRelay(dir,state.live,note)
     for(const o of test?[{name:'Local test'}]:state.outputs){
@@ -177,6 +177,15 @@ function broadcast(test){
       jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed))
       note('Started '+label)
     }
+}
+let pilot,interval
+if(!hosted){
+ const {autopilot,discoverer}=await import('./workflow.mjs')
+ const {TWITCH_CLIENT_ID:id,TWITCH_CLIENT_SECRET:secret}=process.env
+ delete process.env.TWITCH_CLIENT_SECRET
+ pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list)=>broadcast(test,list,true),
+  inspect:()=>({busy,running:!!jobs.length,ready:tools,get free(){return diagnostics().freeBytes}}),
+  discover:id&&secret&&twitch?discoverer(id,secret):null,ingest:importTwitch})
 }
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
@@ -218,6 +227,8 @@ const server=http.createServer(async(req,res)=>{
   if(['GET','HEAD'].includes(req.method)&&renderSite?.(req,res,url))return
   if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
+  if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
+  if(!hosted&&!post&&['/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
@@ -231,7 +242,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -255,7 +266,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
   if(url==='/api/upload'){
-    check(!busy&&!jobs.length,'Stop playout before uploading.')
+    check(!busy,'Wait for the current transfer.')
     const size=Number(req.headers['content-length']);check(size>0&&size<=10e9,'Choose an MP4 up to 10 GB.')
     const id=randomUUID(),path=dir+'/'+id+'.mp4'
     busy=true
@@ -293,8 +304,17 @@ const server=http.createServer(async(req,res)=>{
     check(importing?.phase==='Downloading','No active download.')
     controller.abort();return json({ok:true})
   }
-  if(url==='/api/stop'){if(resume){state.broadcast=false;save()}stop();return json({ok:true})}
-  check(!jobs.length&&!busy,'Stop playout before making changes.')
+  if(url==='/api/workflow')return json(pilot.configure(d))
+  if(url==='/api/stop'){
+   stop()
+   if(resume)state.broadcast=false
+   pilot.pause()
+   if(resume)save()
+   return json({ok:true})
+  }
+  const staging=['/api/twitch','/api/move','/api/repeat'].includes(url)
+  check((staging||!jobs.length)&&!busy,'Stop playout before making changes.')
+  check(staging||!pilot.enabled(),'Pause Autopilot before changing destinations, deleting clips or starting manually.')
   const i=state.videos.findIndex(v=>v.id===d.id)
   if(url==='/api/twitch'){
     const id=vodId(d.url)
@@ -334,7 +354,12 @@ const server=http.createServer(async(req,res)=>{
 })
 server.requestTimeout=6*3600*1000
 server.listen(port,bind,()=>{
- if(!hosted&&resume&&state.broadcast===true){
+ if(pilot){
+  const tick=()=>{try{pilot.tick()}catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error')}}
+  interval=setInterval(tick,5000)
+  tick()
+ }
+ if(!hosted&&resume&&state.broadcast===true&&!pilot.enabled()){
   try{broadcast(false);note('Resumed after restart')}catch{note('Could not resume. Check media and destinations.','error')}
  }
  const url=origin?origin+'/dashboard':'http://127.0.0.1:'+port+'/dashboard'
@@ -345,4 +370,4 @@ server.listen(port,bind,()=>{
   opener.on('error',()=>console.log('Open '+url));opener.unref()
  }
 })
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{controller?.abort();stop();server.close();server.closeAllConnections()})
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{clearInterval(interval);controller?.abort();stop();server.close();server.closeAllConnections()})

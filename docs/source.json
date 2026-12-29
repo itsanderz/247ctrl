@@ -69,6 +69,9 @@
   "public/mark.svg",
   "public/signal.svg",
   "public/style.css",
+  "public/workflow-preview.png",
+  "public/workflow.css",
+  "public/workflow.js",
   "relay.js",
   "server.js",
   "site.mjs",
@@ -76,5 +79,7 @@
   "skills/setup-247/agents/openai.yaml",
   "supervisor.js",
   "test.js",
-  "twitch.js"
+  "twitch.js",
+  "workflow.mjs",
+  "workflow.test.mjs"
 ]
