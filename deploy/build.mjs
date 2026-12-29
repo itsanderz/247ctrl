@@ -3,9 +3,9 @@ import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const files={}
-for(const file of ['assistant.mjs','diagnostic-tools.mjs','server.js','relay.js','supervisor.js','twitch.js','package.json','public/dashboard.js','public/dashboard.html','public/style.css','public/mark.svg','deploy/install.sh']){
+for(const file of ['assistant.mjs','diagnostic-tools.mjs','twitch.js','package.json','public/dashboard.js','public/dashboard.html','public/style.css','public/mark.svg','deploy/install.sh']){
  let text=fs.readFileSync(file,'utf8')
- if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Deploy on your server ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
+ if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Server setup ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
  if(file==='public/dashboard.js')text=text.replace('Broadcast this playlist to all configured destinations?','Broadcast to all destinations and resume after server restarts until you press Stop stream?')
  if(file==='public/style.css')text=text.slice(text.indexOf('*{box-sizing'),text.indexOf('/* Product overview */'))
  files[file]=text

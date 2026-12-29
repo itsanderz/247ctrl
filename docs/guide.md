@@ -98,6 +98,14 @@ Use a public Twitch recording that you own or have permission to rebroadcast. Na
 
 For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
 
+## Preparing uploads
+
+Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. The 10 GB upload limit still applies.
+
+The 1080p and 720p options cap the output within 1920 × 1080 or 1280 × 720, preserve aspect ratio and avoid upscaling. Both re-encode video with H.264 and may lose fine detail. Compatible AAC audio passes through. Check your encoder compatibility again before using Shield. For an existing playlist, the new output must match the first clip. Conversion requires temporary disk space and may take longer than the clip.
+
+To reduce upload traffic, run `node prepare.mjs input.mp4 output.mp4 1080` on a computer with FFmpeg before uploading. Choose a new output filename. If a same-resolution conversion would grow the file, use Original instead.
+
 ## Playlist compatibility
 
 247 copies encoded audio and video to keep CPU use low. The first clip sets the format for the rest of the playlist.
@@ -119,13 +127,19 @@ Each destination receives the same playlist through an independent connection. Y
 3. Check every saved destination. **Go live** sends to all of them. Use a private or unlisted broadcast on the platform if available for your first test.
 4. Verify picture and audio at each platform. An increasing frame count in 247 measures sender progress only.
 
+**Check receiver** appears while sending if you supplied a receiver playback URL when adding the destination. Enter an authorized RTMP, RTMPS or SRT playback feed for that exact output. Never use a publish-only key as a playback URL. One check at a time pulls a short sample and verifies decoded audio and video timestamps advance by at least 1.5 seconds each. The result ages after a minute. It cannot identify the program, detect silence, prove viewer reach or certify continuous delivery. Unconfirmed can also mean that playback access failed. Keep receiver credentials private like stream keys.
+
+**Connect production systems** such as TVU or IRL Toolkit using the endpoint that your particular service exposes. For an RTMP server and key, join them with a single slash. For SRT use a remote listener that accepts MPEG-TS with H.264 and AAC. Use a caller URL such as `srt://receiver.example.org:9000?mode=caller&latency=200000`. Latency is in microseconds. A streamid and passphrase may be included. Use FFmpeg with libsrt. 247 only initiates connections. For push-only sources send to a separate ingest bridge, then give Shield the read URL. Rehearse before broadcasting. No vendor account access or native bonding is included.
+
+**Shared reader** is experimental. Set `SHARED_READER=1` and restart to read each multi-output playlist once and feed separate publishers. A failure of that reader can affect every output. Remove the setting to restore independent readers. Shield already reads its backup once. Every destination still uses outbound bandwidth.
+
 **Protect your keys.** They are stored on the server in plaintext and may appear in process arguments. Use a trusted single-tenant host. Never share a complete destination URL.
 
 ## Live backup
 
-This experimental feature switches to a running playlist when a compatible live feed drops. It needs a separate RTMP ingest server, such as MediaMTX.
+Shield switches to a warm playlist when the live feed loses audio or video packets. It requires a separate readable source such as MediaMTX. Check that the dashboard shows the backup as ready before relying on it. A still image that continues sending packets will not trigger a switch. Shield cannot protect against the entire server going offline.
 
-1. Send OBS to the ingest server. Save its RTMP or RTMPS **read URL** under **Live takeover** in 247. Use separate destination URLs for viewers.
+1. Send OBS to the ingest server. Save its RTMP, RTMPS or SRT caller **read URL** under **Live takeover** in 247. Use separate destination URLs for viewers.
 2. Match the live encoder’s H.264 parameter sets and AAC settings to the backup. A two-second keyframe interval is a good starting point.
 3. Run **Local test**. Check for a healthy live input. Disconnect the test feed, watch the selected source change to the playlist, then reconnect and check that live returns.
 4. Test again on a private destination to check the picture, sound and timing at the receiver.
@@ -153,6 +167,16 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 **A stream resumed after reboot.** On the Hetzner installation, use **Stop stream** before shutting down if you want the channel to stay offline. Local setups default to manual restart.
 
 **You need help.** Include your install method, operating system, codec settings and the last relevant Activity message. Remove tokens, destination URLs, email addresses, video links and any other private details.
+
+## Mission control
+
+Follow a cable to see which inputs feed Shield. The moving line represents local progress. The waveform opens the first queued clip for preview. It is not a confidence monitor. Choose **Edit workflow** to schedule playout. **Go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
+
+For an unattended channel, use a service supervisor with a durable data directory. Enable `RESUME_BROADCAST=1` only if you want manual broadcasts to resume on restart. Test a restart privately. Explicit Stop clears the saved broadcast intent.
+
+**If the picture stutters**, check Activity. Three consecutive ten-second windows below 92% of the playlist frame rate trigger a warning on builds that report video counters. Two healthy windows clear it. Variable frame rates can affect this estimate. Check upload and CPU first. A stalled publisher is recycled independently. Retry now skips its current delay. After repeated failures check the stream key and provider status. Stop and restart after correcting the settings.
+
+**For periodic checks**, add a playback URL and select Sample every five minutes. Checks run on the server, one at a time, with a 15-second timeout. A failed sample leaves publishers running. Activity records receiver status changes. **Health report** downloads a local summary with anonymous output slots, counters and event categories. Review before sharing. Nothing is sent automatically. Use StreamerToolkits for OBS-specific checks.
 
 ## Activity and feedback
 

@@ -29,3 +29,14 @@ Fork the repository, branch from main and keep the PR to one change. Add a faili
 Add each new distributable file to `docs/source.json`. This explicit list controls both the website download and release ZIP. Check the diff for private data and generated files before review. Never add a data folder or secrets.
 
 From a clean standalone product checkout, run `npm test` and then `node docs/package.mjs` to build a ZIP from the reviewed commit. The manual **Build release candidate** workflow runs the tests and attaches a ZIP and checksum for review. It does not publish a release. Run the additional live-switching test in [verification](docs/verification.md) before signing off.
+
+## Maintenance and upgrade checks
+
+Use the following workflow with any coding assistant, or with [pstack](https://github.com/cursor/plugins/tree/main/pstack) if installed. No plugin is required to contribute.
+
+1. Write the observed failure, expected receiver behavior and smallest synthetic reproduction. Separate observations from hypotheses.
+2. Identify which boundary failed. Check source timestamps, publisher progress, receiver decoding and platform playback separately. Keep a failing regression case before changing the implementation.
+3. Make the narrowest fix. For dependency upgrades change one component at a time, record versions and compare against the last known good build.
+4. Have another reviewer trace stop, retry, restart, credential redaction and partial failure paths. Document any missing evidence.
+5. Run the verification guide, inspect the installer asset hashes and compare the dashboard on mobile and desktop. Stage a private rehearsal and document a rollback target before upgrading an active channel.
+6. After incidents, land the regression test or automated check alongside the fix. Link the sanitized report, reproduction and patch notes. Never upload a customer recording or destination key.

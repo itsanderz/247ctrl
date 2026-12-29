@@ -31,6 +31,9 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.match(await (await get('/roadmap')).text(),/Next to verify/)
  const home=await (await get('/')).text()
  assert.equal(home.includes('id="join"'),hosted)
+ assert.equal(home.includes('Join the managed waitlist'),hosted)
+ assert.ok(home.includes('https://x.com/itsanderz'))
+ assert.equal((await get('/api/report')).status,hosted?404:200)
  assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
  assert.equal((await get('/api/feedback')).status,404)
@@ -119,7 +122,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  }
  const ff=(...args)=>child('ffmpeg',['-nostdin','-v','error',...args])
  const live='rtmp://127.0.0.1:33255/live/private-source',out='rtmp://127.0.0.1:33256/live/private-target'
- const server=child(process.execPath,['server.js'],{PORT:'33254',SITE_ONLY:'0',DATA_DIR:dir,BIND:'127.0.0.1'})
+ const server=child(process.execPath,['server.js'],{PORT:'33254',SHARED_READER:'1',SITE_ONLY:'0',DATA_DIR:dir,BIND:'127.0.0.1'})
  t.after(async()=>{
   server.kill()
   for(const p of children)if(p!==server)p.kill('SIGKILL')
@@ -171,7 +174,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  console.log('Recovered destination in ms',await until(s=>frames>5&&s.jobs[0]?.retries>0))
  await until(()=>received>0)
  const diag=await api('diagnostics')
- assert.equal(diag.mode,'broadcast');assert.ok(diag.outputs[0].retries>0);assert.equal(diag.outputs[1].retries,0)
+ assert.equal((await api('state')).relay.live,'inactive');assert.equal(diag.mode,'broadcast');assert.ok(diag.outputs[0].retries>0);assert.equal(diag.outputs[1].retries,0)
  assert.doesNotMatch(JSON.stringify(diag),/private-|rtmp:/)
  const prior=received
  assert.ok(prior>0)
@@ -199,8 +202,30 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  send()
  console.log('Restored live picture in ms',await until(s=>s.relay.source==='live'&&bright,17000))
  assert.equal((await api('diagnostics')).source,'live')
+ assert.equal((await api('state')).relay.backup,'ready')
+ assert.doesNotMatch(JSON.stringify(await api('report')),/private-|rtmp:|srt:|\.mp4/)
  assert.equal(sink.exitCode,null)
  assert.equal((await api('state')).jobs[0].retries,0)
+ await api('stop',{});await until(s=>!s.jobs.length)
+ await api('drop',{id:(await api('state')).outputs[0].id})
+ await api('live',{url:''})
+ const receiverURL='rtmp://127.0.0.1:33255/live/private-check'
+ await api('output',{name:'check',url:receiverURL,monitor:receiverURL})
+ await api('start',{})
+ await until(s=>s.jobs[0]?.status==='running')
+ await until(s=>s.jobs[0]?.frame>125||s.jobs[0]?.outputUs>2200000)
+ const id=(await api('state')).outputs[0].id
+ await api('verify',{id})
+ await assert.rejects(api('verify',{id}))
+ await until(s=>s.jobs[0].delivery==='confirmed',18000)
+ assert.equal((await api('report')).outputs[0].delivery,'confirmed')
+ await api('stop',{});await until(s=>!s.jobs.length)
+ await api('drop',{id})
+ await api('output',{name:'missing',url:receiverURL,monitor:receiverURL+'-missing'})
+ await api('start',{})
+ await until(s=>s.jobs[0]?.status==='running')
+ await api('verify',{id:(await api('state')).outputs[0].id})
+ await until(s=>s.jobs[0].delivery==='unconfirmed',18000)
  await api('stop',{});await until(s=>!s.jobs.length)
 })
 
@@ -232,6 +257,7 @@ else process.exit(1)
  assert.equal((await start(url,false)).status,400)
  assert.equal((await start(url)).status,202)
  const result=await done()
+ assert.match(JSON.parse(fs.readFileSync(dir+'/state.json')).videos[0].digest,/^[a-f0-9]{64}$/)
  assert.equal(result.videos[0]?.twitchId,'123',JSON.stringify(result))
  assert.ok(result.videos[0].duration>1)
  assert.equal((await start(url)).status,400)
@@ -242,4 +268,77 @@ else process.exit(1)
  assert.equal((await start('https://twitch.tv/videos/125')).status,202)
  assert.match((await done()).events[0].message,/Could not import/)
  assert.equal(fs.readdirSync(dir).filter(f=>f.endsWith('.mp4')).length,1)
+})
+
+import {caller} from './links.mjs'
+test('SRT supports caller endpoints only',()=>{
+ for(const url of ['srt://127.0.0.1:8888','srt://example.org:6000?streamid=channel&mode=caller&latency=200000'])assert.ok(caller(url))
+ for(const url of ['srt://x:0','srt://x:70000','srt://x:1?mode=listener','srt://x:1?mode=caller&mode=listener','srt://x:4?passphrase=short','file:///tmp/a'])assert.ok(!caller(url))
+})
+
+test('Optimize an upload without changing the local source', {timeout:35000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-opt-'))
+ const p=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'33279',BIND:'127.0.0.1',DATA_DIR:dir,SITE_ONLY:'0'}})
+ t.after(async()=>{if(p.kill())await once(p,'exit');fs.rmSync(dir,{recursive:true,force:true})})
+ await once(p.stdout,'data')
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','1','-c:v','libx264','-preset','ultrafast','-c:a','aac',dir+'/original.mp4'])
+ const body=fs.readFileSync(dir+'/original.mp4'),base='http://127.0.0.1:33279/api/'
+ const upload=quality=>fetch(base+'upload',{method:'POST',headers:{'X-247':'1','X-Prepare':quality},body})
+ assert.equal((await upload('invalid')).status,400)
+ assert.equal((await upload('720')).status,202)
+ let state
+ for(let i=0;i<200;i++){
+  state=await (await fetch(base+'state')).json()
+  if(!state.importing)break
+  await pause(100)
+ }
+ assert.match(state.videos[0]?.profile||'',/^1280\/720\//,JSON.stringify(state.events))
+ assert.ok(state.videos[0].size<body.length)
+ assert.deepEqual(fs.readFileSync(dir+'/original.mp4'),body)
+})
+
+test('SRT caller publishes decodable MPEG-TS to a local listener',{timeout:24000},async t=>{
+ if(!execFileSync('ffmpeg',['-hide_banner','-protocols'],{encoding:'utf8'}).split(/\s+/).includes('srt'))return t.skip('FFmpeg has no libsrt')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-srt-'))
+ const port='srt://127.0.0.1:33278'
+ const {supervise}=await import('./supervisor.js')
+ const listener=spawn('ffmpeg',['-v','error','-i',port+'?mode=listener','-map','0:v','-map','0:a','-t','1','-f','framecrc','pipe:1'])
+ let job,records=''
+ listener.stdout.on('data',c=>records+=c)
+ t.after(()=>{job?.stop();listener.kill('SIGKILL');fs.rmSync(dir,{recursive:true,force:true})})
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','3','-c:v','libx264','-c:a','aac',dir+'/sample.mp4'])
+ fs.writeFileSync(dir+'/queue.txt','file sample.mp4\n')
+ job=supervise({name:'local',url:port+'?mode=caller&latency=200000'},dir,null,()=>{},()=>{})
+ const [code]=await once(listener,'close',{signal:AbortSignal.timeout(15000)})
+ assert.equal(code,0)
+ for(const stream of ['0,','1,'])assert.ok(records.split('\n').filter(x=>x.startsWith(stream)).length>15)
+})
+
+import {cadence} from './supervisor.js'
+import {unwrap} from './relay.js'
+test('Long-run rate warning, recovery and 49-day timestamp wrap',()=>{
+ const sample=cadence(60)
+ sample(0,1)
+ assert.equal(sample(10000,501).degraded,false)
+ assert.equal(sample(20000,1001).degraded,false)
+ assert.equal(sample(30000,1501).degraded,true)
+ assert.equal(sample(40000,2101).degraded,true)
+ assert.equal(sample(50000,2701).degraded,false)
+ const wrap=2**32
+ assert.equal(unwrap(3,wrap-16),wrap+3)
+ assert.equal(unwrap(wrap-1,wrap+3),wrap-1)
+ assert.equal(unwrap(100,3*wrap+99),3*wrap+100)
+})
+
+test('Browser entry points parse and Mission Control targets exist',()=>{
+ for(const file of ['public/app.js','public/dashboard.js','public/workflow.js']){
+  execFileSync(process.execPath,['--check',file])
+ }
+ const html=fs.readFileSync('public/dashboard.html','utf8')
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
+ assert.equal(new Set(ids).size,ids.length)
+ for(const link of html.matchAll(/href="#([^"]+)"/g))assert.ok(ids.includes(link[1]),link[1])
+ for(const edge of ['media','live','queue','air','mix']){
+  for(const end of ['In','Out'])assert.ok(ids.includes(edge+end))
+ }
 })

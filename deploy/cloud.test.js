@@ -18,11 +18,11 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  execFileSync('bash',['-n'],{input:read('install.sh')})
  const blob=script.match(/b85decode\('([^']+)'/)[1]
  const files=JSON.parse(execFileSync('python3',['-c','import sys,lzma,base64;sys.stdout.buffer.write(lzma.decompress(base64.b85decode(sys.stdin.buffer.read())))'],{input:blob}))
- for(const path of ['assistant.mjs','diagnostic-tools.mjs','server.js','relay.js','supervisor.js','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
+ for(const path of ['assistant.mjs','diagnostic-tools.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
- for(const path of ['workflow.mjs','public/workflow.js','public/workflow.css']){
+ for(const path of ['workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
   files[path]=read('../'+path)
   assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
  }

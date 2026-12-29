@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Trace a channel through Mission Control, retry an output, and download anonymous health counters. Detect slow sender progress and handle FLV clock rollover.
+
+- Check a receiver feed for advancing decoded audio and video. See Shield backup readiness and rehearse source loss.
+- Add SRT caller connections, optional shared playlist reads and isolated publisher retries.
+- Prepare SDR uploads at up to 1080p or 720p. Keep original uploads as the default and fingerprint Twitch imports for local duplicate detection.
+
 - Build, preview and share daily Autopilot workflows. Rehearse locally or explicitly arm all saved destinations.
 - Discover the latest public Twitch archive with optional app credentials. Stage new media and queue order while a run continues.
 - Export a static video channel and a standalone OBS countdown. Explore assistant setup and the creator kit.

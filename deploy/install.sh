@@ -28,14 +28,19 @@ rm node.tar.xz
 python3 -m venv /opt/247/tools
 tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
 tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader unavailable'
-# Fetch only pinned public workflow files. Verify before running the service.
-for asset in workflow.mjs public/workflow.js public/workflow.css; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/aa11c212c5135302fc093ba9171e560f02844968/$asset" -o "$asset"
+# Fetch only pinned public runtime files. Verify before running the service.
+for asset in workflow.mjs public/workflow.js public/workflow.css links.mjs prepare.mjs server.js relay.js supervisor.js; do
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/02c323c4097bb81bba17f4dd0160106805bc8664/$asset" -o "$asset"
 done
 sha256sum -c - <<'WORKFLOW'
 314443b8c86a4dbb729a56703b578d6b243764278499ca331eff5cd497899d51  workflow.mjs
 ae2b5ad66ffec2b04f5f73f1cc939c19d246207ab17b172a0b3e096a14d48712  public/workflow.js
 2abffd3be3c57f73624d354799f2f8eab842da1ddbcb9963d756845c599e8ae1  public/workflow.css
+4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
+aa15c45fd3bf9d436f7a7c4db52b31cbb767aa269ff94ebd6fef00a0946f8f5e  prepare.mjs
+7c5cd11afb1b0e5aa53da71d946944d7fd4e5e0722e5aed1400fb7012e4c8300  server.js
+d160bc7fcd828d54a4df8fe1de11dc44ed18559ad2389a1389f5bbb94c3cf16c  relay.js
+ab0b60c2e9f5e9ad39ba524d4a3c7a93a9d400d544d7ca7822997100564decee  supervisor.js
 WORKFLOW
 curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
 echo '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE' | sha256sum -c -

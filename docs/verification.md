@@ -23,3 +23,9 @@ The v0.2.0 suite includes two stdio tests. They verify the four-tool interface, 
 The v0.3.0 tests cover browser authorization for local and proxied origins, invalid redirects, consent denial, replay protection, persistence and revocation. The installer test unpacks the actual cloud-init bundle, verifies its contents and runs the packaged server against a temporary data directory. These automated tests do not provision a cloud server.
 
 To verify a client manually, run `node mcp.mjs --check` and connect using [the setup guide](guide.md#assistant-diagnostics). Confirm the four tools are available. Start a private test with no live input configured and check that output_status reports local progress. Stop playback from the dashboard and confirm channel_health reports idle.
+
+## Long-run and recovery checks
+
+Test one, three and five destinations with separate receivers. Record frame progression per receiver, decoded audio and video time ranges, process restarts, CPU and peak memory. Include a missing playback path and a stalled destination. Test with and without SHARED_READER=1. Confirm an explicit Stop survives a restart when auto-resume is enabled.
+
+The suite simulates rollover of the FLV millisecond clock, sustained frame-rate warnings and rate recovery. For a release soak use distinct media, multiple playlist boundaries, a slow consumer and enough runtime to include credential renewal. A clock simulation cannot establish continuous operation. An advancing timestamp cannot establish lip sync, non-silence, correct program identity or audience reach.

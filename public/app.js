@@ -36,7 +36,14 @@ function tick(){$('#clock').textContent=new Date(elapsed++*1000).toISOString().s
 tick();setInterval(tick,1000)
 all('[data-open]').forEach(b=>b.onclick=()=>$('#'+b.dataset.open).showModal())
 all('dialog').forEach(d=>{d.querySelector('.close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d&&e.target.getBoundingClientRect().top>e.clientY)d.close()}})
-fetch('/api/site').then(r=>r.json()).then(({hosted})=>{if(!hosted){$('.local').hidden=false}})
+fetch('/api/site').then(r=>r.json()).then(({hosted,coffee})=>{
+ if(coffee){
+  const u=new URL(coffee)
+  if(['buymeacoffee.com','www.buymeacoffee.com'].includes(u.hostname)&&u.protocol==='https:'&&!u.username&&!u.password){
+   $('#coffee').href=u.href;$('#coffee').hidden=false
+  }
+ }
+ if(!hosted){$('.local').hidden=false}})
 if($('form'))$('form').onsubmit=async e=>{
  e.preventDefault();const submit=$('form button');submit.disabled=true
  try{const r=await fetch('/api/join',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify({email:$('form input').value})});if(!r.ok)throw Error();$('form').hidden=true;$('.reply').textContent=$('.local').hidden?'You’re on the list. Thanks for joining!':'Signup saved to the local waitlist.'}

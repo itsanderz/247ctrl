@@ -4,7 +4,7 @@ function el(tag,label,fn){const e=document.createElement(tag);e.textContent=labe
 function row(parent,...items){let r=el('div','');r.className='row';r.append(...items);$(parent).append(r)}
 async function action(path,body={},upload=false){
  try{
- const r=await fetch('/api/'+path,{method:'POST',headers:{'X-247':'1',...(upload?{'X-Name':encodeURIComponent(body.name)}:{})},body:upload?body:JSON.stringify(body)})
+ const r=await fetch('/api/'+path,{method:'POST',headers:{'X-247':'1',...(upload?{'X-Name':encodeURIComponent(body.name),'X-Prepare':$('#quality').value}:{})},body:upload?body:JSON.stringify(body)})
  const result=await r.json();if(!r.ok)throw Error(result.error||'Action failed')
  $('#info').textContent='';await refresh();schedulePoll();return true
  }catch(e){$('#info').textContent=e.message;return false}
@@ -17,28 +17,61 @@ async function refresh(){
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
  $('#upload').disabled=!!data.importing||uploading;$('#destination button').disabled=busy
+ $('#quality').disabled=!!data.importing||uploading||running
+ if(running)$('#quality').value='original'
  const job=data.importing
  $('#twitch button').disabled=!data.twitch||!!job||uploading||!tools
- $('#transfer').textContent=job?job.phase+' VOD '+job.twitchId+' · '+(job.bytes/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
- $('#cancel').hidden=job?.phase!=='Downloading'
+ $('#transfer').textContent=job?(job.preset?'Optimizing up to '+job.preset+'p':job.phase+' VOD '+job.twitchId)+' · '+(job.bytes/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
+ $('#cancel').hidden=!['Downloading','Optimizing'].includes(job?.phase)
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
  const r=data.relay
- $('#source').textContent=r?'On air • '+r.source+' · Live input • '+r.live+' · '+r.switches+' switches':data.liveConfigured?'Live source saved':'Playlist only'
+ const seconds=videos.reduce((sum,v)=>sum+(v.duration||0),0)
+ const healthy=jobs.filter(j=>j.status==='running'&&Date.now()-j.updated<5000).length
+ $('#program').textContent=!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
+ $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
+ $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
+ $('#protection').textContent=!data.liveConfigured?'Off':r?.backup==='ready'?'Ready':r?.backup||'Configured'
+ $('#advice').textContent=!tools?'Install FFmpeg and restart 247ctrl.':job?'Wait for media preparation to finish.':
+  !videos.length?'Add your first video, then choose Local test. Nothing goes public until you start a broadcast or arm a schedule.':
+  jobs.some(j=>j.status==='failed')?'Retries stopped. Check this destination’s key and access permissions before restarting.':
+  jobs.some(j=>j.degraded)?'Sending below the expected frame rate. Check CPU and upload speed before changing your encoder.':
+  jobs.some(j=>j.delivery==='unconfirmed')?'Open the platform preview and check its playback address. Publishing continues.':
+  r?.live==='incompatible'?'Match the live encoder to the playlist. Your playlist stays on air.':
+  jobs.some(j=>j.status==='retrying')?'Reconnecting the affected output automatically. Other destinations keep running.':
+  !outputs.length?'Add a destination when you’re ready to broadcast.':
+  !running?'Choose Local test to rehearse, or Go live to start your playlist.':''
+
+ $('#source').textContent=r?'Source · '+r.source+(data.liveConfigured?' · Shield backup '+r.backup+' · Live input '+r.live+' · '+r.switches+' switches':' · Shared reader'):data.liveConfigured?'Live source saved':'Playlist only'
  $('#live button').disabled=$('#clear').disabled=busy
  $('#clear').hidden=!data.liveConfigured
+ if(data.mode==='test'&&healthy===1)$('#state').textContent='Local rehearsal'
+ if(data.mode==='broadcast'&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
  if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed'))$('#state').textContent='Check outputs'
- $('#jobs').replaceChildren(...jobs.map(j=>{
+ $('#jobs').replaceChildren(...jobs.map((j,i)=>{
   const age=Math.max(0,Math.floor((Date.now()-j.updated)/1000))
-  const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+j.fps+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':
+  const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+(j.rate??j.fps)+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':
     j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-Date.now())/1000))+'s':j.status
-  return el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
+  const line=el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
+  if(data.mode!=='test'&&outputs[i]){
+    if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
+    const seconds=Math.max(0,Math.floor((Date.now()-j.checked)/1000))
+    const result=j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
+    line.append(el('div',result+(j.checked?' · '+seconds+'s ago':'')+(j.checked&&seconds>60?' · stale':'')))
+    if(j.delivery!=='unknown'&&j.status==='running'){
+     const button=el('button','Check receiver',()=>action('verify',{id:outputs[i].id}))
+     button.disabled=jobs.some(x=>x.delivery==='checking')
+     line.append(button)
+    }
+   }
+   return line
  }))
  $('#logWarning').hidden=data.logSaved
+ paintCanvas(r,healthy)
  paintLog(events)
  const signature=JSON.stringify([videos,outputs,busy]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
- videos.forEach(({id,name,duration},i)=>{
- const preview=el('button',name+' · '+Math.round(duration)+'s',()=>{$('video').src='/video/'+id;$('dialog').showModal()})
+ videos.forEach(({id,name,duration,size},i)=>{
+ const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('video').src='/video/'+id;$('dialog').showModal()})
  const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
  up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
  row('#videos',preview,up,down,...busy?[]:[el('button','Repeat',()=>action('repeat',{id})),el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
@@ -47,7 +80,7 @@ async function refresh(){
  }catch{$('#state').textContent='Server unreachable'}
 }
 $('#upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;uploading=true;$('#info').textContent='Uploading and checking video…';await action('upload',f,true);uploading=false;e.target.value='';refresh()}
-$('#destination').onsubmit=async e=>{e.preventDefault();const [name,url]=e.target.querySelectorAll('input');if(await action('output',{name:name.value,url:url.value}))$('#destination').reset()}
+$('#destination').onsubmit=async e=>{e.preventDefault();const [name,url,monitor]=e.target.querySelectorAll('input');if(await action('output',{name:name.value,url:url.value,monitor:monitor.value,autoCheck:$('#autoCheck').checked}))$('#destination').reset()}
 $('#test').onclick=()=>action('start',{test:true})
 $('#start').onclick=()=>confirm('Broadcast this playlist to all configured destinations?')&&action('start')
 $('#stop').onclick=()=>action('stop')
@@ -118,4 +151,91 @@ $('#codexLocal').onclick=async()=>{
   status.textContent=(await r.json()).existing?'An entry already exists. Check 247ctrl in Codex settings.':'Added. Open a new Codex session to use 247ctrl.'
  }catch{status.textContent='Connection failed. Use the HTTP address below.'}
  finally{$('#codexLocal').disabled=false}
+}
+
+// A view of the configured signal path. Animation follows local sender progress only.
+const svgNS='http://www.w3.org/2000/svg'
+const patch=$('#patch')
+function wires(){
+ const area=patch.getBoundingClientRect()
+ const svg=$('#cables')
+ const point=id=>{
+  const b=$('#'+id).getBoundingClientRect()
+  return [b.left+b.width/2-area.left,b.top+b.height/2-area.top]
+ }
+ const paths=[]
+ for(const name of ['media','live','queue','air','mix']){
+  const [x,y]=point(name+'Out'),[u,v]=point(name+'In')
+  const bend=Math.max(26,Math.abs(u-x)*.52)
+  const path=document.createElementNS(svgNS,'path')
+  const down=matchMedia('(max-width:680px)').matches&&name!=='mix'
+  const mid=y+Math.max(12,(v-y)*.34)
+  path.setAttribute('d',down?'M'+x+' '+y+' C'+x+' '+mid+' '+u+' '+mid+' '+u+' '+v:
+   'M'+x+' '+y+' C'+(x+bend)+' '+y+' '+(u-bend)+' '+v+' '+u+' '+v)
+  path.setAttribute('stroke',getComputedStyle($('#'+name+'In')).backgroundColor)
+  paths.push(path)
+  if(patch.dataset.flow?.split(' ').includes(name)){
+   const pulse=path.cloneNode()
+   pulse.classList.add('flow');paths.push(pulse)
+  }
+ }
+ svg.replaceChildren(...paths)
+}
+new ResizeObserver(wires).observe(patch)
+document.fonts.ready.then(wires)
+let zoom=100
+function setZoom(n){
+ zoom=Math.min(150,Math.max(80,n))
+ patch.style.width=zoom+'%'
+ $('#fit').textContent=zoom+'%'
+ $('#plus').disabled=zoom>=150;$('#minus').disabled=zoom<=80
+}
+$('#minus').onclick=()=>setZoom(zoom-10)
+$('#plus').onclick=()=>setZoom(zoom+10)
+$('#fit').onclick=()=>setZoom(100)
+if(!document.fullscreenEnabled)$('#expandBoard').hidden=true
+$('#expandBoard').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('#canvas').requestFullscreen()
+for(const link of $('#canvas').querySelectorAll('a'))link.addEventListener('click',async e=>{
+ if(!document.fullscreenElement)return
+ e.preventDefault();await document.exitFullscreen();location.hash=link.hash
+})
+$('#editFlow').onclick=async()=>{
+ if(document.fullscreenElement)await document.exitFullscreen()
+ if($('#wfEdit')?.ariaExpanded!=='true')$('#wfEdit')?.click()
+ $('#pilot').scrollIntoView()
+}
+$('#help247').onclick=async()=>{
+ if(document.fullscreenElement)await document.exitFullscreen()
+ $('#assistant').click()
+}
+$('#cover').onclick=async()=>{
+ if(document.fullscreenElement)await document.exitFullscreen()
+ if(data?.videos.length)$('#videos button')?.click()
+ else $('#upload').click()
+}
+for(let i=0;i<54;i++){
+ const line=document.createElementNS(svgNS,'path')
+ let d=''
+ for(let x=-2;x<284;x+=2){
+  const t=x/280
+  const y=102+Math.sin(t*6.7+i*.044)*Math.sin(t*3.14)*67+(i-27)*(.38+Math.sin(t*6)**2)
+  d+=(x<0?'M':'L')+x+' '+y.toFixed(1)
+ }
+ line.setAttribute('d',d);line.setAttribute('opacity',.4+.45*Math.sin(i/17))
+ $('#wave').append(line)
+}
+function paintCanvas(r,healthy){
+ const {videos,outputs,jobs,liveConfigured}=data
+ $('#clipCount').textContent=videos.length
+ $('#firstClip').textContent=videos[0]?.name||'Add a video ↗'
+ $('#coverText').textContent=videos.length?'▷ Preview first clip':'＋ Add video'
+ $('#cover').ariaLabel=$('#coverText').textContent
+ $('#feed').textContent=liveConfigured?'Saved':'Off'
+ $('#liveMode').textContent=!liveConfigured?'Off':r?.source==='live'?'Selected':'Standby'
+ $('#encoder').textContent=r?.live||'Off'
+ $('#targetNames').textContent=outputs.map(o=>o.name).join(' · ')||'Add destination ↗'
+ $('.boardTop').classList.toggle('active',healthy>0)
+ const flow=healthy&&r?.source!=='waiting'?(r?.source==='live'?'live air mix':'media queue mix'):''
+ if(patch.dataset.flow!==flow){patch.dataset.flow=flow;requestAnimationFrame(wires)}
+ if(!$('#advice').textContent)$('#advice').textContent=data.mode==='test'?'Rehearsing locally. No broadcast is leaving this server.':jobs.some(j=>j.status==='starting')?'Starting publishers…':'Check delivery at each destination. The canvas shows local progress.'
 }
