@@ -119,6 +119,8 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 ## Troubleshooting
 
+**The dashboard shows seconds instead of frames.** Some FFmpeg versions report only output time during stream copy. Check that the number advances past the end of your clip. Verify picture and sound separately at the destination.
+
 **One destination stopped.** Check its platform status, stream key and ingest URL. 247 retries that output up to 15 times, starting at two seconds and increasing to a maximum of 30 seconds between attempts. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
 
 **The dashboard says Stalled.** Check whether the frame counter advances and whether the receiving platform still shows video. The supervisor restarts a publisher after 20 seconds without initial progress or 10 seconds without further progress.

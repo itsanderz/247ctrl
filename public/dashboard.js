@@ -29,7 +29,7 @@ async function refresh(){
  if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed'))$('#state').textContent='Check outputs'
  $('#jobs').replaceChildren(...jobs.map(j=>{
   const age=Math.max(0,Math.floor((Date.now()-j.updated)/1000))
-  const label=j.status==='running'?(age>5?'Stalled':j.frame+' frames · '+j.fps+' fps')+' · last frame '+age+'s ago':
+  const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+j.fps+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':
     j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-Date.now())/1000))+'s':j.status
   return el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
  }))

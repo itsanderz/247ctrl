@@ -11,7 +11,7 @@ export function supervise(output,dir,relay,note,remove,onFailed){
  const job={name:output.name,frame:0,fps:0,updated:0,retries:0,failures:0,nextRetry:0,lastError:''}
  let proc,timer,watch,stopped=false,reason
  function start(){
-  Object.assign(job,{status:'starting',started:Date.now(),frame:0,updated:0,fps:0,nextRetry:0})
+  Object.assign(job,{status:'starting',started:Date.now(),outputUs:0,frame:0,updated:0,fps:0,nextRetry:0})
   reason=''
   const input=relay?['-analyzeduration','500000','-f','flv','-i','pipe:0']:playlist(dir)
   const target=output.url?['-f','flv',output.url]:['-f','null','-']
@@ -23,11 +23,16 @@ export function supervise(output,dir,relay,note,remove,onFailed){
    if(stopped)return
    const [key,value]=line.split('=')
    if(key==='fps')job.fps=Number(value)
-   if(key==='frame'&&Number(value)>job.frame){
-    if(!job.frame&&job.retries){note('Frame delivery resumed.');job.lastError=''}
-    job.frame=Number(value);job.updated=Date.now();job.status='running'
-    if(job.updated-job.started>60000)job.failures=0
-   }
+   // Some FFmpeg builds omit video counters for stream copy. Once real
+   // frame counts are available, audio timestamps must not mask a video stall.
+   const n=Number(value)
+   if(!Number.isFinite(n))return
+   if(key==='frame'&&n>job.frame)job.frame=n
+   else if(key==='out_time_us'&&!job.frame&&n>job.outputUs)job.outputUs=n
+   else return
+   if(!job.updated&&job.retries){note('Output progress resumed.');job.lastError=''}
+   job.updated=Date.now();job.status='running'
+   if(job.updated-job.started>60000)job.failures=0
   })
   watch=setInterval(()=>{
    if(Date.now()-(job.updated||job.started)>(job.updated?10000:20000)){

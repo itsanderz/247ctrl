@@ -13,5 +13,6 @@ Run a looping channel with MP4s or public Twitch recordings. Test privately befo
 - Follow the new server guide to run 247 on your own hardware or a rented VPS.
 
 ### Fixed
+- Track output time when FFmpeg omits frame counters during stream copy to avoid restarting a healthy channel.
 - Playlist and destination controls now lock during Twitch imports.
 - When every publisher fails, the dashboard reports the failure. A successful retry clears the previous error and records recovery.

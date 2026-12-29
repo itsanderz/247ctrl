@@ -64,12 +64,13 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal((await (await preview('bytes=0-1','HEAD')).arrayBuffer()).byteLength,0)
  await post('move',{id});assert.equal((await state()).videos[0].id,id)
  await post('start',{test:true});
- for(let i=0;i<100&&(await state()).jobs[0].frame<=60;i++)await pause(100)
+ const looped=j=>j.frame>0?j.frame>60:j.outputUs>2000000
+ for(let i=0;i<100&&!looped((await state()).jobs[0]);i++)await pause(100)
  const local=(await state()).jobs[0]
- assert.ok(local.frame>60,JSON.stringify(local))
+ assert.ok(looped(local),JSON.stringify(local))
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
- const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-c','copy','-progress',dir+'/progress','-f','null','-'])
+ const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
  t.after(()=>sink.kill('SIGKILL'));await pause(650)
  await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
  await post('start')
@@ -130,7 +131,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await api('output',{name:'test',url:out})
  await assert.rejects(api('output',{name:'another',url:out}),/unique/)
  const secondURL='rtmp://127.0.0.1:33257/live/private-second'
- const second=ff('-listen','1','-analyzeduration','200000','-i',secondURL,'-c','copy','-progress','pipe:1','-f','null','-')
+ const second=ff('-listen','1','-analyzeduration','200000','-i',secondURL,'-map','0:v:0','-progress','pipe:1','-f','null','-')
  let received=0
  second.stdout.on('data',b=>{const m=b.toString().match(/frame=\s*(\d+)/);if(m)received=+m[1]})
  await api('output',{name:'second',url:secondURL})
