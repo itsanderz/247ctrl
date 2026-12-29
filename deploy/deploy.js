@@ -82,6 +82,8 @@ $('deploy').onsubmit=async event=>{
  event.preventDefault()
  if(!quoted||busy||!confirmCost.checked)return
  busy=true;updateButton()
+ const digestInput=new TextEncoder().encode('247:'+pw.value)
+ pw.value=''
  const key=token.value.trim(),location=$('region').value,server_type=$('plan').value
  token.value=''
  for(const x of [token,$('region'),$('plan'),confirmCost])x.disabled=true
@@ -94,7 +96,8 @@ $('deploy').onsubmit=async event=>{
    if(prior.name!==name||prior.labels?.['app']!=='stream247')throw Error('The name stream-247 is taken. Use a dedicated project.')
    await watch(prior.public_net.ipv4.ip,true);return
   }
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('247:'+pw.value))
+  const hash=await crypto.subtle.digest('SHA-256',digestInput)
+  digestInput.fill(0)
   const digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
   const user_data=cloudInit.replace('__DIGEST__',digest)
   if(!cloudInit.includes('__DIGEST__')||new TextEncoder().encode(user_data).length>32768)throw Error('Invalid installer package.')
@@ -104,7 +107,7 @@ $('deploy').onsubmit=async event=>{
   await watch(server.public_net.ipv4.ip,false)
  }catch(e){
   statusText(e.message+(sent?' Check Hetzner Console for stream-247 before retrying. This page will not resubmit automatically.':' Reload to start over.'))
- }finally{pw.value=''}
+ }finally{digestInput.fill(0)}
 }
 if(!window.isSecureContext||!crypto.subtle||location.protocol==='file:'){
  token.disabled=true;statusText('Open this page from the 247 dashboard or a trusted HTTPS site.')

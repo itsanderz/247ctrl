@@ -74,3 +74,28 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  await halt();await start()
  assert.equal((await state()).jobs.length,0)
 })
+
+test('browser clears credentials before the first provider call and submits only a password digest',async()=>{
+ const elements={}
+ const document={getElementById:id=>elements[id]??={}}
+ const {webcrypto}=await import('node:crypto')
+ const window={isSecureContext:true,addEventListener(){}}
+ const context=vm.createContext({window,crypto:webcrypto,document,location:{protocol:'https:'},
+  btoa,TextEncoder,AbortSignal,setTimeout,cloudInit:'test __DIGEST__',
+  fetch:async(path,opts)=>{
+   assert.equal(elements.password.value,'')
+   assert.equal(elements.token.value,'')
+   if(path.includes('?name='))return {ok:true,json:()=>({servers:[]})}
+   assert.equal(JSON.parse(opts.body).user_data,'test '+expected)
+   submitted=true
+   return {ok:false,status:422}
+  }})
+ vm.runInContext(read('deploy.js'),context)
+ const expected=createHash('sha256').update('247:'+elements.password.value).digest('hex')
+ let submitted=false
+ elements.token.value='fake'
+ elements.confirm.checked=true
+ vm.runInContext('quoted=true',context)
+ await elements.deploy.onsubmit({preventDefault(){}})
+ assert.ok(submitted)
+})
