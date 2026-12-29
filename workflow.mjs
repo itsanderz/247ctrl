@@ -1,0 +1,136 @@
+// Recipes are data, never executable instructions. No credentials or destinations in exports.
+export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:00',minutes:60,target:'rehearsal'}
+const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
+export function validate(w){
+ requireThat(w&&Object.keys(w).sort().join()===Object.keys(defaults).sort().join()&&w.version===1,'Expected a complete version 1 workflow.')
+ requireThat(typeof w.channel==='string'&&/^[a-z0-9_]{0,25}$/.test(w.channel),'Use a lowercase Twitch login, not a URL.')
+ requireThat(['playlist','recent','shuffle'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
+ requireThat(typeof w.start==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)&&Number.isInteger(w.minutes)&&w.minutes>=1&&w.minutes<=1440,'Choose a UTC start and 1–1440 minutes.')
+ requireThat(['rehearsal','broadcast'].includes(w.target),'Choose rehearsal or broadcast.')
+ return {...w}
+}
+export function windowAt(w,now){
+ const [h,m]=w.start.split(':').map(Number)
+ let start=Math.floor(now/86400000)*86400000+(h*60+m)*60000
+ if(start>now)start-=86400000
+ const end=start+w.minutes*60000,active=now<end
+ return {start,end,active,next:active?start:start+86400000}
+}
+export function select(w,videos,seed){
+ const entries=videos.slice()
+ if(w.order==='recent')entries.reverse()
+ if(w.order==='shuffle'){
+  let x=seed>>>0
+  for(let i=entries.length-1;i>0;i--){
+   x=(Math.imul(x,1664525)+1013904223)>>>0
+   const j=Math.floor(x/4294967296*(i+1))
+   ;[entries[i],entries[j]]=[entries[j],entries[i]]
+  }
+ }
+ return entries.slice(0,w.limit||undefined)
+}
+export function discoverer(id,secret,request=fetch){
+ let token,expires=0
+ async function call(url,options){
+  const r=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)})
+  if(!r.ok)throw Error('Twitch unavailable')
+  return r.json()
+ }
+ return async channel=>{
+  if(Date.now()>=expires){
+   const auth=await call('https://id.twitch.tv/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:id,client_secret:secret,grant_type:'client_credentials'})})
+   token=auth.access_token
+   expires=Date.now()+Math.max(0,auth.expires_in-120)*1000
+  }
+  const get=async path=>(await call('https://api.twitch.tv/helix/'+path,{headers:{'Client-Id':id,Authorization:'Bearer '+token}})).data
+  try{
+   const [user]=await get('users?login='+encodeURIComponent(channel))
+   if(!user||!/^\d+$/.test(user.id))throw Error('Unknown channel')
+   if((await get('streams?user_id='+user.id)).length)return null
+   const [video]=await get('videos?user_id='+user.id+'&type=archive&sort=time&first=1')
+   return video?.user_id===user.id&&video.viewable==='public'&&/^[1-9]\d{0,19}$/.test(video.id)?video.id:null
+  }catch(e){expires=0;throw e}
+ }
+}
+
+export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ingest,clock=Date.now}){
+ let ownedUntil=0,checking=false,revision=0,nextCheck=0,status='Paused',poll='Idle'
+ const config=()=>state.pilot?.recipe||defaults
+ const enabled=()=>!!state.pilot?.enabled
+ function plan(recipe){
+  const w=validate(recipe),now=clock(),slot=windowAt(w,now),runtime=inspect()
+  const items=select(w,state.videos,slot.next)
+  return {recipe:w,slot,count:items.length,seconds:items.reduce((s,x)=>s+x.duration,0),first:items.slice(0,5).map(x=>x.name),
+   outputs:state.outputs.map(o=>o.id),canDiscover:!!discover,live:!!state.live,ready:runtime.ready}
+ }
+ function persist(pilot){
+  const old=state.pilot
+  state.pilot=pilot
+  try{save()}catch(e){state.pilot=old;throw e}
+  revision++
+ }
+ function pause(){
+  if(enabled())persist({...state.pilot,enabled:false})
+  if(ownedUntil)stop()
+  if(poll==='Importing latest archive')cancel?.()
+  ownedUntil=0
+  status='Paused';poll='Idle';nextCheck=0
+ }
+ function configure(d){
+  if(d.action==='preview')return plan(d.recipe)
+  if(d.action==='pause'){pause();note('Autopilot paused.');return view()}
+  requireThat(['save','arm'].includes(d.action)&&!enabled(),'Pause Autopilot before editing.')
+  const p=plan(d.recipe),w=p.recipe,arm=d.action==='arm'
+  if(arm){
+   requireThat(!inspect().running&&!state.broadcast&&p.ready,'Stop playback and check FFmpeg before arming.')
+   requireThat(p.count||w.channel,'Add a clip or choose a Twitch channel.')
+   requireThat(!w.channel||(discover&&d.authorized===true),'Configure Twitch discovery and confirm permission.')
+   if(w.target==='broadcast')requireThat(d.confirm===true&&p.outputs.length&&JSON.stringify(p.outputs)===JSON.stringify(d.outputs),'Confirm all current destinations before arming.')
+  }
+  persist({recipe:w,enabled:arm,outputs:p.outputs})
+  note(arm?'Autopilot armed for '+w.target+'.':'Workflow saved.')
+  status=arm?'Waiting for schedule':'Paused'
+  if(arm)tick()
+  return view()
+ }
+ function view(){return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canDiscover:!!discover,slot:windowAt(config(),clock())}}
+ async function scan(w){
+  const rev=revision
+  checking=true;poll='Checking Twitch'
+  try{
+   const id=await discover(w.channel)
+   if(rev!==revision)return
+   if(!id||state.pilot.last===id){poll='No new archive';return}
+   if(state.videos.some(v=>v.twitchId===id)){state.pilot.last=id;save();poll='Already in library';return}
+   if(inspect().busy){poll='Import busy';return}
+   if(!(inspect().free>=11e9)){poll='Need 11 GB free';return}
+   // Mark before starting so a failed, removed or cancelled VOD cannot loop.
+   state.pilot.last=id;save()
+   poll='Importing latest archive'
+   await ingest(id)
+   if(rev===revision)poll=state.videos.some(v=>v.twitchId===id)?'Archive added':'Import skipped · see activity'
+  }catch{if(rev===revision){poll='Archive check failed';note('Autopilot archive check failed. Retrying in 15 minutes.','warning')}}
+  finally{checking=false}
+ }
+ function tick(){
+  if(!enabled())return
+  const now=clock(),w=validate(config()),slot=windowAt(w,now)
+  if(ownedUntil&&(!slot.active||now>=ownedUntil)){ownedUntil=0;stop();note('Autopilot window ended.')}
+  if(w.channel&&!checking&&now>=nextCheck){
+   nextCheck=now+900000
+   void scan(w)
+  }
+  if(ownedUntil){status='Running · '+w.target;return}
+  if(!slot.active){status='Waiting for schedule';return}
+  const runtime=inspect()
+  if(runtime.running||!state.videos.length){status='Waiting for media or idle player';return}
+  if(w.target==='broadcast'&&JSON.stringify(state.pilot.outputs)!==JSON.stringify(state.outputs.map(o=>o.id))){
+   pause();note('Autopilot paused because destinations changed.','warning');return
+  }
+  const playlist=select(w,state.videos,slot.start)
+  ownedUntil=slot.end
+  try{play(w.target==='rehearsal',playlist);status='Running · '+w.target}
+  catch{pause();note('Autopilot could not start. Check media and destinations.','error')}
+ }
+ return {configure,view,tick,pause,enabled}
+}

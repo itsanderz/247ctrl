@@ -1,0 +1,104 @@
+;(()=>{
+ const root=document.querySelector('#pilot')
+ root.innerHTML=`<div class="wfBar"><div><strong>Autopilot</strong> <span id="wfBadge">Connecting</span></div><button id="wfPause" hidden>Pause Autopilot</button><button id="wfEdit" aria-expanded="false" aria-controls="wfPanel">Edit workflow</button></div>
+ <p id="wfSummary"></p><div id="wfPanel" hidden>
+ <div class="wfBar"><strong>Daily workflow</strong><select aria-label="Workflow template" id="wfPreset"><option value="">Load a template…</option><option value="demo">Rehearse now · 5 min</option><option value="morning">Morning replays</option><option value="shuffle">All-day shuffle</option></select></div>
+ <fieldset id="wfFields"><legend>Follow the path from source to output</legend>
+ <div class="wfPath">
+ <section><b>01 &nbsp; Source</b><label>Twitch login · optional<input maxlength="25" id="wfChannel" placeholder="Playlist only" autocomplete="off"></label><small id="wfDiscovery"></small></section>
+ <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option></select></label><label>Max clips · 0 for all<input type="number" min="0" max="500" id="wfLimit"></label></section>
+ <section><b>03 &nbsp; Schedule</b><label>Daily start · UTC<input type="time" id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" id="wfMinutes"></label></section>
+ <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small></section>
+ </div></fieldset>
+ <p id="wfTrace"></p><div class="wfBar"><button id="wfPreview">Preview run</button><button id="wfSave">Save draft</button><button id="wfExport">Export JSON</button><button id="wfImport">Import JSON</button><input hidden type="file" accept=".json" id="wfFile"><button class="primary" id="wfArm">Arm Autopilot</button></div>
+ <p>Arming repeats daily, including after restarts. An active window starts immediately. Pause stops scheduled playback. Queue changes apply next start. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
+ const $=id=>root.querySelector('#wf'+id)
+ let loaded=false,armed=false,working=false,generation=0
+ const time=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+ function fill(w){
+  for(const key of ['Channel','Order','Limit','Start','Minutes','Target'])$(key).value=w[key.toLowerCase()]
+  changed()
+ }
+ function recipe(){
+  return {version:1,channel:$('Channel').value.trim().toLowerCase(),order:$('Order').value,limit:$('Limit').valueAsNumber,start:$('Start').value,minutes:$('Minutes').valueAsNumber,target:$('Target').value}
+ }
+ function changed(){
+  $('Output').textContent=$('Target').value==='broadcast'?'Public output. Confirm before arming.':'Stays on this server. No publishing.'
+  $('Trace').textContent='Preview to check this draft.'
+  $('Notice').textContent=''
+ }
+ $('Fields').oninput=changed
+ async function api(body){
+  const r=await fetch('/api/workflow',body?{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)}:{})
+  if(!r.ok)throw Error((await r.json()).error||'Workflow unavailable')
+  return r.json()
+ }
+ function show(s){
+  if(!loaded||s.enabled||armed!==s.enabled)fill(s.recipe)
+  loaded=true;armed=s.enabled
+  $('Badge').textContent=armed?'Armed · '+s.status:'Paused'
+  $('Pause').hidden=!armed
+  $('Summary').textContent=armed?(s.ownedUntil?'Until '+time(s.ownedUntil):s.slot.active?'Window open':'Next start '+time(s.slot.next))+(s.recipe.channel?' · '+s.poll:''):'Schedule your playlist or automatically import recent Twitch replays.'
+  $('Discovery').textContent=s.canDiscover?'Checks the latest public archive every 15 minutes, even outside the window.':'To enable discovery, install yt-dlp and set Twitch app credentials on the server.'
+  for(const key of ['Fields','Arm','Save','Import','Preset'])$(key).disabled=armed
+ }
+ async function sync(){
+  if(working)return
+  const g=++generation
+  try{const s=await api();if(g===generation)show(s)}catch{if(g===generation)$('Badge').textContent='Status unavailable'}
+ }
+ function bind(name,fn){
+  $(name).onclick=async()=>{
+   if(working||!loaded)return
+   working=true;generation++
+   $('Notice').textContent=''
+   try{await fn()}catch(e){$('Notice').textContent=e.message}
+   finally{working=false}
+  }
+ }
+ $('Edit').onclick=()=>{
+  const open=$('Panel').hidden
+  $('Panel').hidden=!open;$('Edit').setAttribute('aria-expanded',open);$('Edit').textContent=open?'Close editor':'Edit workflow'
+ }
+ $('Preset').onchange=e=>{
+  const key=e.target.value
+  if(!key)return
+  fill({channel:'',target:'rehearsal',order:key==='shuffle'?'shuffle':key==='morning'?'recent':'playlist',start:key==='demo'?new Date().toISOString().slice(11,16):key==='morning'?'09:00':'00:00',minutes:key==='demo'?5:key==='morning'?120:1440,limit:0})
+  e.target.value=''
+ }
+ async function preview(w){
+  const p=await api({action:'preview',recipe:w})
+  $('Trace').textContent=(p.slot.active?'Window open now':'Starts '+time(p.slot.next))+' · '+p.count+' clips · '+Math.round(p.seconds/60)+' min per loop · '+(p.live?'Live feed takes priority. Backup order':'Play order')+' → '+p.first.join(' → ')+(p.count>5?' …':'')+' · '+(w.target==='broadcast'?p.outputs.length+' outputs':'No publishing')
+  return p
+ }
+ bind('Preview',()=>preview(recipe()))
+ bind('Save',async()=>{show(await api({action:'save',recipe:recipe()}));$('Notice').textContent='Draft saved. Playback remains manual.'})
+ bind('Pause',async()=>{show(await api({action:'pause'}))})
+ bind('Arm',async()=>{
+  const w=recipe(),p=await preview(w)
+  if(w.channel&&(!p.canDiscover||!confirm('I have permission to import and replay the latest public archives from '+w.channel+'. Check every 15 minutes, even outside scheduled hours?'))){
+   if(!p.canDiscover)throw Error('Twitch discovery is not configured.')
+   return
+  }
+  const live=w.target==='broadcast'
+  if(!confirm((live?'Broadcast publicly to all '+p.outputs.length+' saved destinations':'Run a local rehearsal')+' every day at '+w.start+' UTC for '+w.minutes+' minutes, including after restart? '+(p.slot.active?'The window is open now. ':'')+(p.live?'Live input takes priority. ':'')+'Pause or Stop to disarm.'))return
+  show(await api({action:'arm',recipe:w,outputs:p.outputs,authorized:!!w.channel,confirm:live}))
+ })
+ bind('Export',async()=>{
+  const w=(await preview(recipe())).recipe
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(w,null,2)],{type:'application/json'}))
+  a.download='247-workflow.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ })
+ bind('Import',()=>$('File').click())
+ $('File').onchange=async e=>{
+  const file=e.target.files[0];e.target.value=''
+  if(!file||armed)return
+  try{
+   if(file.size>4096)throw Error('Choose a recipe smaller than 4 KB.')
+   const p=await api({action:'preview',recipe:JSON.parse(await file.text())})
+   if(!armed){fill(p.recipe);$('Notice').textContent='Imported as an unsaved draft. Review before arming.'}
+  }catch{$('Notice').textContent='Invalid workflow. Choose a version 1 JSON export.'}
+ }
+ sync();setInterval(()=>{if(!document.hidden)sync()},5000)
+})()
