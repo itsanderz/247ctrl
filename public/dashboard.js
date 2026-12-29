@@ -143,7 +143,7 @@ $('#upload').onchange=async e=>{
   },abort.signal)
   progress('')
  }catch(err){progress(abort.signal.aborted?'Paused. Select the same file to resume.':err.message+' Select the file again to retry.')}
- finally{uploading=false;$('#pauseUpload').hidden=true;e.target.value='';refresh()}
+ finally{uploading=false;$('#pauseUpload').hidden=true;e.target.value='';await pollState()}
 }
 $('#obsSetup').onsubmit=async e=>{
  e.preventDefault()

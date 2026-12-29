@@ -22,7 +22,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
- for(const path of ['intake.mjs','obs.mjs','public/intake.js','workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'continuity.mjs', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
+ for(const path of ['reliability.mjs','intake.mjs','obs.mjs','public/intake.js','workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'continuity.mjs', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
   files[path]=read('../'+path)
   assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
  }
@@ -58,7 +58,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  const post=(path,data={},h=headers)=>fetch(url+'/api/'+path,{headers:h,method:'POST',body:JSON.stringify(data)})
  const state=async()=> (await fetch(url+'/api/state',{headers})).json()
  await start()
- for(const path of ['/api/workflow','/workflow.js','/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
+ for(const path of ['/api/receivers','/api/workflow','/workflow.js','/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
  assert.equal((await fetch(url+'/api/diagnostics',{headers})).status,404)
  assert.equal((await fetch(url+'/_ready')).status,200)
  assert.equal((await post('stop',{}, {...headers,Origin:'https://elsewhere.example'})).status,403)
@@ -68,6 +68,9 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  const file=join(dir,'state.json')
  writeFileSync(file,JSON.stringify({videos:[{id:'fixture'}],outputs:[{id:'o',name:'mock',url:'rtmp://127.0.0.1:33262/live/test'}]}))
  await start()
+ assert.equal((await post('start',{test:true})).status,400)
+ assert.equal((await state()).jobs.length,0)
+ execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=s=160x90:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','1','-c:v','libx264','-c:a','aac',join(dir,'fixture.mp4')])
  assert.equal((await post('start',{test:true})).status,200)
  await halt();await start()
  assert.equal((await state()).jobs.length,0)

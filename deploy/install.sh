@@ -29,10 +29,11 @@ python3 -m venv /opt/247/tools
 tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
 tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader unavailable'
 # Fetch only pinned public runtime files. Verify before running the service.
-for asset in intake.mjs obs.mjs public/intake.js workflow.mjs public/workflow.js public/workflow.css continuity.mjs links.mjs prepare.mjs server.js relay.js supervisor.js; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/a1b0449b43e9ea9c69b8b40eb94ea2a28138deed/$asset" -o "$asset"
+for asset in reliability.mjs intake.mjs obs.mjs public/intake.js workflow.mjs public/workflow.js public/workflow.css continuity.mjs links.mjs prepare.mjs server.js relay.js supervisor.js; do
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/18ecb5084782e8c82448fc6b3ac0dc0153bda219/$asset" -o "$asset"
 done
 sha256sum -c - <<'WORKFLOW'
+aa5721c5c243c086a5714a9fa6a99b39ee3159c3905adfa8475fe6ae51a48bb3  reliability.mjs
 0b3a36e46938e817fd0e327604deafbd171531f93330cb1a13b12f8c67220933  intake.mjs
 53eb42af6d258a07493f0ea9f7476bf495bccd3840513005ba987f0e87433fdd  obs.mjs
 d0916d23cdff026a0b4839b1f82fe47e5f21855e0da7ee318d03d3a12a39c3c7  public/intake.js
@@ -42,8 +43,8 @@ ae2b5ad66ffec2b04f5f73f1cc939c19d246207ab17b172a0b3e096a14d48712  public/workflo
 41c0b436f0583dd625c4b79067d13ecb91d60137c847e75259609515d9f360cf  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 4424f29944e1df314dffe31d6a5d3d952891cb04f4583d4e8226576864cc1e81  prepare.mjs
-d994cf17476fa859a1abd0f06df4f298a75c6a1015c541cdf6909e7669780386  server.js
-e84cfe3b63388a2460c5bc190b305c57c2f554d7dee9f9e11cd88089dc54bd23  relay.js
+7ff6fab8099d833f3adc8f7ebcc0a104cac6827ed2ba5a66f05119acea9e9be7  server.js
+95de060f3093409fa11460cc21d85f0191af204c77a8b2bc1f6afea9a13eee63  relay.js
 3824acf65b058ec2fbedf7b6e88f9938ff3a4773ea6a6e3bfccc3e3c5fd3c206  supervisor.js
 WORKFLOW
 curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
