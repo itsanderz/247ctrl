@@ -189,6 +189,10 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  clip('white')
  const send=()=>ff('-re','-stream_loop','-1','-i',dir+'/white.mp4','-c','copy','-f','flv',live)
  await api('live',{url:live})
+ await assert.rejects(api('quality',{policy:['invalid']}))
+ await api('quality',{policy:['observe']})
+ assert.deepEqual((await api('state')).qualityPolicy,['observe'])
+ await api('quality',{policy:[]})
  frames=0
  const sink=receiver()
  await pause(400);await api('start',{})
@@ -219,6 +223,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await assert.rejects(api('verify',{id}))
  await until(s=>s.jobs[0].delivery==='confirmed',18000)
  assert.equal((await api('report')).outputs[0].delivery,'confirmed')
+ assert.deepEqual((await api('report')).outputs[0].issues.sort(),['freeze','silence'])
  await api('stop',{});await until(s=>!s.jobs.length)
  await api('drop',{id})
  await api('output',{name:'missing',url:receiverURL,monitor:receiverURL+'-missing'})

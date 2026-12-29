@@ -37,7 +37,7 @@
 <div class="zoomBar"><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="Reset zoom">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="expandBoard" aria-label="Toggle full screen">⛶</button></div>
 <div class="dock"><div id="advice" role="status"></div><p id="info" role="status"></p><div><a href="#library">＋ Media</a><a href="#routes">Outputs</a><a href="#history">Health</a><button id="help247">Assistant ↗</button></div></div>
 </section>
-<div id="jobs"></div>
+<div hidden id="qualitySummary"></div><div id="jobs"></div>
 <section id="pilot" aria-label="Autopilot"></section><div class="plans"><article id="library"><h3>Playlist</h3><p>Matching H.264 + AAC MP4s, up to 10 GB each. Edits during playback apply on the next start.</p><div id="videos"></div><label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p>Optimization re-encodes SDR video and can lose detail. Keep your original. Stop playback and pause Autopilot first.</p><label class="button">Add video<input type="file" accept="video/mp4" id="upload" hidden></label>
 <h3>Import from Twitch</h3><p>Public VODs up to 1080p and 10 GB. For private recordings, download a copy from Video Producer and use Add video.</p>
 <form id="twitch"><label>Twitch VOD link<input type="url" required placeholder="https://www.twitch.tv/videos/…"></label>
@@ -48,7 +48,16 @@
 <h3>Shield · Live takeover</h3><p id="source"></p>
 <p>Pull RTMP, RTMPS or SRT from your ingest server. Use Local test to rehearse a disconnect privately. Keep the playlist running as backup. Match H.264 encoder settings and AAC audio. Use two-second keyframes.</p>
 <form id="live"><label>Live source URL<input type="password" autocomplete="off" required placeholder="rtmp://host/live/key"></label><button>Save source</button></form>
-<button id="clear">Use playlist only</button></article></div>
+<button id="clear">Use playlist only</button>
+<form id="qualityRules" hidden><fieldset>
+<legend>Live quality protection</legend>
+<label><input type="checkbox" value="observe"> Monitor decoded video and audio</label>
+<p>Uses extra CPU. Start with monitoring only. Select which faults should switch to the backup playlist.</p>
+<label><input type="checkbox" value="freeze"> Still picture for 8 seconds</label>
+<label><input type="checkbox" value="silence"> Silence for 8 seconds</label>
+<label><input type="checkbox" value="drift"> Sustained audio clock slip</label>
+<p>For radio and still artwork, leave the picture rule off. Rehearse before broadcasting.</p>
+<button>Save protection</button><span role="status" id="ruleStatus"></span></fieldset></form></article></div>
 <div class="panel" id="history"><div class="row"><h3>Activity</h3><button class="small" id="assistant">Connect assistant</button><label><input id="problems" type="checkbox"> Problems only</label><a href="/api/report" download>Health report ↓</a><a href="https://streamertoolkits.com/" rel="noreferrer" target="_blank">Check OBS logs ↗</a><a href="/api/logs" download>Download logs ↓</a></div><p id="logWarning" hidden>Activity history could not be read or saved. Check disk permissions and space.</p><div id="activity"></div></div><dialog><button class="close icon">×</button><video preload="metadata" controls playsinline></video></dialog><dialog id="connect" aria-labelledby="connectTitle"><button class="close icon" aria-label="Close">×</button>
 <div class="eyebrow">247ctrl / Read only</div><h2 id="connectTitle">Connect an assistant</h2>
 <p>Check playback, retries and capacity. Your assistant cannot control your stream or read keys.</p>

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Monitor frozen pictures, silence and audio clock slip on live feeds. Choose which symptoms switch Shield to the playlist, then return automatically after recovery.
+- Inspect quality warnings separately from receiver availability. Read anonymous findings in Mission Control, the health report and read-only MCP tools.
+
 - Trace a channel through Mission Control, retry an output, and download anonymous health counters. Detect slow sender progress and handle FLV clock rollover.
 
 - Check a receiver feed for advancing decoded audio and video. See Shield backup readiness and rehearse source loss.

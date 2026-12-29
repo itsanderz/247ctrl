@@ -131,6 +131,12 @@
 }
 @media(prefers-reduced-motion:reduce){#cables path.flow{animation:none}}
 
+#qualityRules fieldset{border:1px solid #393840;padding:18px;border-radius:14px;margin:20px 0 0;min-width:0}
+#qualityRules legend{font-weight:550}
+#qualityRules input{display:inline;width:auto;accent-color:#b99bff}
+#qualityRules #ruleStatus{display:block;margin-top:10px;color:#bfaaff}
+#qualitySummary{padding:14px 18px;background:#1d1b26;color:#d8cafb;border-radius:12px;margin:0 0 16px}
+#qualitySummary[data-warning="true"],.dash #jobs .issue{color:#ffbc9b}
 /* Product overview */
 .hero .byline{margin-top:17px;color:#aaa9b7;font-size:14px}
 .byline a,.features article>a,#install p a{color:#c9b6ff}

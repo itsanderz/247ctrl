@@ -1,5 +1,40 @@
 const $=s=>document.querySelector(s)
-let data,last='',uploading=false
+let data,last='',uploading=false,policyKey
+const rules=$('#qualityRules')
+const boxes=[...rules.querySelectorAll('input')]
+function advice(issues=[]){
+ if(issues.includes('drift'))return 'Audio timing is slipping. Check the encoder clock and audio sample rate.'
+ if(issues.includes('freeze'))return 'Still picture detected. Check your camera or capture source.'
+ if(issues.includes('silence'))return 'Silence detected. Check the audio mixer and mute button.'
+ return ''
+}
+function renderRules(q,busy){
+ rules.hidden=!data.liveConfigured
+ rules.querySelector('fieldset').disabled=busy
+ const key=JSON.stringify(data.qualityPolicy)
+ if(key!==policyKey){
+  policyKey=key
+  for(const box of boxes)box.checked=data.qualityPolicy.includes(box.value)
+  $('#ruleStatus').textContent=''
+ }
+ const panel=$('#qualitySummary')
+ panel.hidden=!q
+ if(!q)return
+ panel.dataset.warning=String(q.holding||q.issues.length>0||q.status==='unavailable')
+ const hold=q.holding?(data.relay.source==='playlist'?'Backup selected. ':'Backup requested. '):''
+ panel.textContent=hold+'Live checks · '+q.status+(q.driftMs===null?'':' · Audio clock '+q.driftMs+' ms')+
+   (q.issues.length?' · '+q.issues.join(' + '):q.holding?' · Waiting for stable live input':'')
+}
+rules.onchange=e=>{
+ if(e.target===boxes[0]&&!boxes[0].checked)for(const b of boxes)b.checked=false
+ else if(e.target.checked)boxes[0].checked=true
+ $('#ruleStatus').textContent='Unsaved changes'
+}
+rules.onsubmit=async e=>{
+ e.preventDefault()
+ const policy=boxes.filter(b=>b.checked).map(b=>b.value)
+ if(await action('quality',{policy}))$('#ruleStatus').textContent='Saved for the next start'
+}
 function el(tag,label,fn){const e=document.createElement(tag);e.textContent=label;if(fn)e.onclick=fn;return e}
 function row(parent,...items){let r=el('div','');r.className='row';r.append(...items);$(parent).append(r)}
 async function action(path,body={},upload=false){
@@ -25,6 +60,7 @@ async function refresh(){
  $('#cancel').hidden=!['Downloading','Optimizing'].includes(job?.phase)
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
  const r=data.relay
+ renderRules(r?.quality,busy)
  const seconds=videos.reduce((sum,v)=>sum+(v.duration||0),0)
  const healthy=jobs.filter(j=>j.status==='running'&&Date.now()-j.updated<5000).length
  $('#program').textContent=!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
@@ -34,6 +70,9 @@ async function refresh(){
  $('#advice').textContent=!tools?'Install FFmpeg and restart 247ctrl.':job?'Wait for media preparation to finish.':
   !videos.length?'Add your first video, then choose Local test. Nothing goes public until you start a broadcast or arm a schedule.':
   jobs.some(j=>j.status==='failed')?'Retries stopped. Check this destination’s key and access permissions before restarting.':
+  r?.quality?.status==='unavailable'?'The quality check stopped. Retrying without restarting your broadcast.':
+  r?.quality?.issues.length?advice(r.quality.issues):
+  jobs.some(j=>j.issues?.length)?'Check the receiver warning below. Confirm the platform preview before changing your source.':
   jobs.some(j=>j.degraded)?'Sending below the expected frame rate. Check CPU and upload speed before changing your encoder.':
   jobs.some(j=>j.delivery==='unconfirmed')?'Open the platform preview and check its playback address. Publishing continues.':
   r?.live==='incompatible'?'Match the live encoder to the playlist. Your playlist stays on air.':
@@ -57,6 +96,10 @@ async function refresh(){
     const seconds=Math.max(0,Math.floor((Date.now()-j.checked)/1000))
     const result=j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
     line.append(el('div',result+(j.checked?' · '+seconds+'s ago':'')+(j.checked&&seconds>60?' · stale':'')))
+    if(j.issues?.length){
+     const warning=el('div',j.issues.join(' + ')+' · '+advice(j.issues)+(j.issues.includes('drift')?' Peak '+j.peakDriftMs+' ms.':''))
+     warning.className='issue';line.append(warning)
+    }
     if(j.delivery!=='unknown'&&j.status==='running'){
      const button=el('button','Check receiver',()=>action('verify',{id:outputs[i].id}))
      button.disabled=jobs.some(x=>x.delivery==='checking')

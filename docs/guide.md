@@ -127,7 +127,7 @@ Each destination receives the same playlist through an independent connection. Y
 3. Check every saved destination. **Go live** sends to all of them. Use a private or unlisted broadcast on the platform if available for your first test.
 4. Verify picture and audio at each platform. An increasing frame count in 247 measures sender progress only.
 
-**Check receiver** appears while sending if you supplied a receiver playback URL when adding the destination. Enter an authorized RTMP, RTMPS or SRT playback feed for that exact output. Never use a publish-only key as a playback URL. One check at a time pulls a short sample and verifies decoded audio and video timestamps advance by at least 1.5 seconds each. The result ages after a minute. It cannot identify the program, detect silence, prove viewer reach or certify continuous delivery. Unconfirmed can also mean that playback access failed. Keep receiver credentials private like stream keys.
+**Check receiver** appears while sending if you supplied a receiver playback URL when adding the destination. Enter an authorized RTMP, RTMPS or SRT playback feed for that exact output. Never use a publish-only key as a playback URL. One check at a time pulls a short sample and verifies decoded audio and video timestamps advance by at least three seconds each. It also flags three seconds of near-static video or silence, and persistent audio clock slip. The result ages after a minute. It cannot identify the program, prove viewer reach or certify continuous delivery. Unconfirmed can also mean that playback access failed. Keep receiver credentials private like stream keys.
 
 **Connect production systems** such as TVU or IRL Toolkit using the endpoint that your particular service exposes. For an RTMP server and key, join them with a single slash. For SRT use a remote listener that accepts MPEG-TS with H.264 and AAC. Use a caller URL such as `srt://receiver.example.org:9000?mode=caller&latency=200000`. Latency is in microseconds. A streamid and passphrase may be included. Use FFmpeg with libsrt. 247 only initiates connections. For push-only sources send to a separate ingest bridge, then give Shield the read URL. Rehearse before broadcasting. No vendor account access or native bonding is included.
 
@@ -137,7 +137,7 @@ Each destination receives the same playlist through an independent connection. Y
 
 ## Live backup
 
-Shield switches to a warm playlist when the live feed loses audio or video packets. It requires a separate readable source such as MediaMTX. Check that the dashboard shows the backup as ready before relying on it. A still image that continues sending packets will not trigger a switch. Shield cannot protect against the entire server going offline.
+Shield switches to a warm playlist when the live feed loses audio or video packets. It requires a separate readable source such as MediaMTX. Check that the dashboard shows the backup as ready before relying on it. Enable decoded quality checks if you need to detect a frozen picture that still sends packets. Shield cannot protect against the entire server going offline.
 
 1. Send OBS to the ingest server. Save its RTMP, RTMPS or SRT caller **read URL** under **Live takeover** in 247. Use separate destination URLs for viewers.
 2. Match the live encoder’s H.264 parameter sets and AAC settings to the backup. A two-second keyframe interval is a good starting point.
@@ -145,6 +145,20 @@ Shield switches to a warm playlist when the live feed loses audio or video packe
 4. Test again on a private destination to check the picture, sound and timing at the receiver.
 
 A short freeze can occur while the relay detects an outage or waits for a keyframe. If the input is incompatible, the playlist stays selected. The backup runs continuously and shares the server with the live relay. It cannot protect against loss of that server.
+
+## Live quality protection
+
+Save your live source under **Shield**. While stopped, pause Autopilot and select **Monitor decoded video and audio**. Save protection and run a local test. Check Mission Control and Activity before going live. Monitoring uses one extra local FFmpeg decoder per channel without another network pull. Replacing the saved source resets its rules.
+
+**Monitor only** leaves the source on air when quality warnings appear. Select individual symptoms to request a switch at the next available backup keyframe. The detector runs on a separate copy. Check CPU headroom and verify that your FFmpeg build includes freezedetect and silencedetect.
+
+- **Still picture** watches a small grayscale sample about five times a second. Eight seconds of very little change can trigger backup. Leave this off for radio artwork, slides and static scenes.
+- **Silence** looks for eight seconds below approximately −50 dB across all channels. Check mute and mixer settings. Keep this rule off if long pauses are intentional.
+- **Audio clock slip** compares audio timestamp progression with the duration of decoded samples. A difference of at least 250 ms lasting a second triggers a warning. It clears after two seconds below 100 ms. Check encoder clocks and reconnect the input if timing stays wrong. Constant lip-sync offsets and video-only drift need a separate playback check.
+
+**Recovery** keeps checking the source during backup. Shield waits for at least five healthy seconds and a compatible live keyframe. After analyzer startup it requires at least nine seconds of decoded history before lifting an existing hold. The normal switch on lost packets remains active without these checks. If analysis stalls, Shield restarts the analyzer without restarting publishers. A hold stays in place until fresh readings are available. If backup is unavailable, a usable live feed takes priority.
+
+**Receiver samples** report symptoms separately from sender progress. They never switch your source. A confirmed sample may still show a quality warning. Check your platform preview and download a Health report for support. Monitoring cannot guarantee continuous delivery or repair an upstream camera.
 
 ## Storage and bandwidth
 

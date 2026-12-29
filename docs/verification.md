@@ -29,3 +29,9 @@ To verify a client manually, run `node mcp.mjs --check` and connect using [the s
 Test one, three and five destinations with separate receivers. Record frame progression per receiver, decoded audio and video time ranges, process restarts, CPU and peak memory. Include a missing playback path and a stalled destination. Test with and without SHARED_READER=1. Confirm an explicit Stop survives a restart when auto-resume is enabled.
 
 The suite simulates rollover of the FLV millisecond clock, sustained frame-rate warnings and rate recovery. For a release soak use distinct media, multiple playlist boundaries, a slow consumer and enough runtime to include credential renewal. A clock simulation cannot establish continuous operation. An advancing timestamp cannot establish lip sync, non-silence, correct program identity or audience reach.
+
+## Decoded continuity
+
+Run the suite with MEDIAMTX set to cover the complete switch through an RTMP source and a persistent decoding receiver. The generated feed holds a still image while sending valid packets, then resumes motion. The test keeps silent audio throughout to verify that a disabled silence rule does not prevent the return to live.
+
+The offline tests also inject sustained silence, positive and negative audio clock slip, healthy moving frames, a short timing excursion and a failed analyzer. Inspect the reported hold and recovery times. A clean replacement input must clear a hold. For deployment sizing compare the same feed with monitoring off and on, counting all analyzer restarts separately from publisher restarts. Verify processor and memory headroom before enabling rules on every channel.
