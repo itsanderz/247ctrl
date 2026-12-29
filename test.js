@@ -6,7 +6,7 @@ import {setTimeout as pause} from 'node:timers/promises'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:35000},async t=>{
+for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:45000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-')),port=hosted?33249:33248
  const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir}
  const svr=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
@@ -63,17 +63,22 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal((await preview('bytes=99999999-')).status,416)
  assert.equal((await (await preview('bytes=0-1','HEAD')).arrayBuffer()).byteLength,0)
  await post('move',{id});assert.equal((await state()).videos[0].id,id)
- await post('start',{test:true});await pause(2900);assert.ok((await state()).jobs[0].frame>60)
+ await post('start',{test:true});
+ for(let i=0;i<100&&(await state()).jobs[0].frame<=60;i++)await pause(100)
+ const local=(await state()).jobs[0]
+ assert.ok(local.frame>60,JSON.stringify(local))
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
  const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-c','copy','-progress',dir+'/progress','-f','null','-'])
  t.after(()=>sink.kill('SIGKILL'));await pause(650)
  await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
- await post('start');await pause(4300)
+ await post('start')
+ const delivered=()=>fs.existsSync(dir+'/progress')&&[...fs.readFileSync(dir+'/progress','utf8').matchAll(/frame=\s*(\d+)/g)].some(m=>+m[1]>60)
+ for(let i=0;i<100&&!delivered();i++)await pause(100)
  const logs=await (await get('/api/logs')).text()
  assert.doesNotMatch(logs,/Receiver|temporary-test-key|rtmp:/)
  assert.deepEqual(JSON.parse(logs),JSON.parse(fs.readFileSync(dir+'/activity.json')))
- assert.ok([...fs.readFileSync(dir+'/progress','utf8').matchAll(/frame=(\d+)/g)].some(m=>+m[1]>60))
+ assert.ok(delivered(),'Receiver must advance beyond the first clip')
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100);await post('remove',{id});assert.equal((await state()).videos.length,1);assert.deepEqual(fs.readFileSync(dir+'/'+first.id+'.mp4'),bytes)
 })
 
@@ -127,7 +132,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  const secondURL='rtmp://127.0.0.1:33257/live/private-second'
  const second=ff('-listen','1','-analyzeduration','200000','-i',secondURL,'-c','copy','-progress','pipe:1','-f','null','-')
  let received=0
- second.stdout.on('data',b=>{const m=b.toString().match(/frame=(\d+)/);if(m)received=+m[1]})
+ second.stdout.on('data',b=>{const m=b.toString().match(/frame=\s*(\d+)/);if(m)received=+m[1]})
  await api('output',{name:'second',url:secondURL})
  await pause(350)
  await api('start',{})
@@ -141,6 +146,7 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  }
  const first=receiver()
  console.log('Recovered destination in ms',await until(s=>frames>5&&s.jobs[0]?.retries>0))
+ await until(()=>received>0)
  const prior=received
  assert.ok(prior>0)
  first.kill('SIGKILL')
