@@ -1,6 +1,8 @@
 import {assistant} from './assistant.mjs'
 import {vodId,download} from './twitch.js'
-import {supervise} from './supervisor.js'
+import {prepare} from './prepare.mjs'
+import {caller} from './links.mjs'
+import {supervise,verify} from './supervisor.js'
 import {createRelay} from './relay.js'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -56,6 +58,13 @@ function link(key){
 }
 function check(cond,msg){if(!cond)throw new Error(msg)}
 let relay
+function sampleReceiver(job){
+ const slot=jobs.indexOf(job)+1
+ verify(job,ok=>{
+  if(job.lastVerified!==ok)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
+  job.lastVerified=ok
+ })
+}
 function releaseIfFailed(){
  if(relay&&jobs.every(j=>j.status==='failed')){
   relay.stop();relay=null;note('All publishers failed. Live and backup readers stopped.','error')
@@ -67,10 +76,33 @@ function stop(){
  for(const j of [...jobs])j.stop()
 }
 function validURL(value){
+ if(caller(value))return true
  if(typeof value!=='string'||!/^(rtmp|rtmps):\/\/[^\s/]+\/\S+$/.test(value))return false
  try{return Boolean(new URL(value).hostname)}catch{return false}
 }
 let importing=null,controller
+async function digestFile(path,signal){
+ const hash=createHash('sha256')
+ for await(const chunk of fs.createReadStream(path,{signal}))hash.update(chunk)
+ return hash.digest('hex')
+}
+async function optimize(id,name,path,preset){
+ const prepared=path+'.ready'
+ controller=new AbortController()
+ importing={phase:'Optimizing',bytes:fs.statSync(path).size,preset}
+ try{
+  const result=await prepare(path,prepared,preset,controller.signal)
+  const digest=await digestFile(prepared,controller.signal)
+  fs.renameSync(prepared,path)
+  await register(id,name,path,null,digest)
+  note('Prepared '+result.width+'×'+result.height+' · '+Math.round(result.before/1e6)+' MB → '+Math.round(result.after/1e6)+' MB')
+ }catch(e){
+  note(controller.signal.aborted?'Optimization cancelled':e.code?'Conversion failed. Check FFmpeg and free space.':e.message,'warning')
+  fs.rmSync(path,{force:true})
+ }finally{
+  fs.rmSync(prepared,{force:true});controller=null;importing=null;busy=false
+ }
+}
 async function register(id,name,path,twitchId,digest){
       const size=fs.statSync(path).size
       check(size>0&&size<=10e9,'Use a video up to 10 GB.')
@@ -100,7 +132,7 @@ async function importTwitch(twitchId){
  try{
   await download(twitchId,path,importing,controller.signal)
   importing.phase='Checking'
-  await register(id,'Twitch VOD '+twitchId,path,twitchId)
+  await register(id,'Twitch VOD '+twitchId,path,twitchId,await digestFile(path,controller.signal))
  }catch(e){
   note(e.code?'Could not validate or save Twitch video.':e.message,'warning')
   fs.rmSync(path,{force:true})
@@ -162,7 +194,7 @@ function diagnostics(){
   liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
   live:source?.live||'inactive',switches:source?.switches||0,sourceAgeMs:age(source?.changed),
   outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
-   fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
+   delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
 }
 function broadcast(test,playlist=state.videos,scheduled=false){
@@ -171,10 +203,12 @@ function broadcast(test,playlist=state.videos,scheduled=false){
     fs.writeFileSync(dir+'/queue.txt',playlist.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
-    if(state.live)relay=createRelay(dir,state.live,note)
+    const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
+    const expected=Number(num)/Number(den)
+    if(state.live||(!test&&state.outputs.length>1&&process.env.SHARED_READER==='1'))relay=createRelay(dir,state.live,note)
     for(const o of test?[{name:'Local test'}]:state.outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
-      jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed))
+      jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
       note('Started '+label)
     }
 }
@@ -242,17 +276,21 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
     tar.stdout.pipe(res);return
   }
-  if(!post&&url==='/api/site')return json({hosted,community:link('COMMUNITY_URL'),sponsor:link('SPONSOR_URL'),repo:link('REPO_URL')})
+  if(!post&&url==='/api/site')return json({hosted,community:link('COMMUNITY_URL'),coffee:link('COFFEE_URL'),sponsor:link('SPONSOR_URL'),repo:link('REPO_URL')})
   if(!origin&&!post&&url==='/community')return sendFile(res,'public/community.html')
   if(!origin&&!post&&url==='/community.js')return sendFile(res,'public/community.js')
   if(!origin&&!post&&url==='/roadmap')return sendFile(res,'docs/roadmap.md')
   if(!origin&&!post&&url==='/changes')return sendFile(res,'CHANGELOG.md')
+  if(!hosted&&!post&&url==='/api/report'){
+    res.setHeader('Content-Disposition','attachment; filename="247-health.json"')
+    return json(diagnostics())
+  }
   if(!hosted&&!post&&url==='/api/logs'){
     res.setHeader('Content-Disposition','attachment; filename="247-activity.json"')
     return json(events)
@@ -260,13 +298,16 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
   if(url==='/api/upload'){
     check(!busy,'Wait for the current transfer.')
+    const preset=req.headers['x-prepare']||'original'
+    check(['original','1080','720'].includes(preset),'Unknown preparation mode.')
+    check(preset==='original'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion.')
     const size=Number(req.headers['content-length']);check(size>0&&size<=10e9,'Choose an MP4 up to 10 GB.')
     const id=randomUUID(),path=dir+'/'+id+'.mp4'
     busy=true
@@ -275,8 +316,12 @@ const server=http.createServer(async(req,res)=>{
       const hash=createHash('sha256')
       const track=new Transform({transform(chunk,_,next){hash.update(chunk);next(null,chunk)}})
       await pipeline(req,track,fs.createWriteStream(path,{flags:'wx'}))
+      if(preset!=='original'){
+        void optimize(id,name,path,preset)
+        return json({ok:true},202)
+      }
       await register(id,name,path,null,hash.digest('hex'))
-    }finally{busy=false;if(!state.videos.some(v=>v.id===id))fs.rmSync(path,{force:true})}
+    }finally{if(!importing){busy=false;if(!state.videos.some(v=>v.id===id))fs.rmSync(path,{force:true})}}
     return json({ok:true})
   }
   req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=4096,'Request too large')}
@@ -301,16 +346,29 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true})
   }
   if(url==='/api/twitch/cancel'){
-    check(importing?.phase==='Downloading','No active download.')
+    check(['Downloading','Optimizing'].includes(importing?.phase),'No active download.')
     controller.abort();return json({ok:true})
   }
-  if(url==='/api/workflow')return json(pilot.configure(d))
+  if(url==='/api/workflow'){check(!busy||d.action!=='arm','Wait for media preparation.');return json(pilot.configure(d))}
   if(url==='/api/stop'){
    stop()
    if(resume)state.broadcast=false
    pilot.pause()
    if(resume)save()
    return json({ok:true})
+  }
+  if(url==='/api/retry'){
+    const job=jobs.find(j=>j.outputId&&j.outputId===d.id)
+    check(job&&!testing,'Choose a destination waiting to retry.')
+    job.retry()
+    return json({ok:true})
+  }
+  if(url==='/api/verify'){
+    check(d.id&&!testing&&!jobs.some(j=>j.probe),'Only one broadcast check can run at a time.')
+    const job=jobs.find(j=>j.outputId===d.id&&j.monitor)
+    check(job,'Choose a monitored destination.')
+    sampleReceiver(job)
+    return json({ok:true},202)
   }
   const staging=['/api/twitch','/api/move','/api/repeat'].includes(url)
   check((staging||!jobs.length)&&!busy,'Stop playout before making changes.')
@@ -325,15 +383,16 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true},202)
   }
   if(url==='/api/live'){
-    check(d.url===''||validURL(d.url),'Enter a full live RTMP or RTMPS pull URL.')
-    check(!state.outputs.some(o=>o.url===d.url),'Use separate live and destination URLs.')
+    check(d.url===''||validURL(d.url),'Enter a full live RTMP, RTMPS or SRT caller URL.')
+    check(!state.outputs.some(o=>o.url===d.url||o.monitor&&o.monitor===d.url),'Use separate live and destination URLs.')
     state.live=d.url
   }else if(url==='/api/output'){
-    check(validURL(d.url)&&d.url!==state.live&&!state.outputs.some(o=>o.url===d.url),'Use a unique RTMP or RTMPS destination.')
+    check(validURL(d.url)&&d.url!==state.live&&!state.outputs.some(o=>o.url===d.url),'Use a unique RTMP, RTMPS or SRT caller destination.')
 
-    check(typeof d.name==='string'&&d.name.trim()&&d.name.length<50&&typeof d.url==='string'&&/^rtmps?:\/\/[^\s/]+\/\S+$/.test(d.url),'Use a name and full RTMP or RTMPS URL with stream key.')
+    check(typeof d.name==='string'&&d.name.trim()&&d.name.length<50,'Enter a destination name.')
     check(state.outputs.length<5,'Up to five outputs.')
-    state.outputs.push({id:randomUUID(),name:d.name.trim(),url:d.url})
+    check(!d.monitor||(validURL(d.monitor)&&d.monitor!==state.live&&!state.outputs.some(o=>o.monitor===d.monitor)),'Use a unique receiver playback URL.')
+    state.outputs.push({id:randomUUID(),name:d.name.trim(),url:d.url,monitor:d.monitor||undefined,autoCheck:Boolean(d.monitor&&d.autoCheck===true)})
   }else if(url==='/api/drop')state.outputs=state.outputs.filter(x=>x.id!==d.id)
   else if(url==='/api/repeat'&&i>=0){
     const v=state.videos[i],id=randomUUID(),path=dir+'/'+id+'.mp4'
@@ -355,7 +414,15 @@ const server=http.createServer(async(req,res)=>{
 server.requestTimeout=6*3600*1000
 server.listen(port,bind,()=>{
  if(pilot){
-  const tick=()=>{try{pilot.tick()}catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error')}}
+  const tick=()=>{try{
+   pilot.tick()
+  }catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error');return}
+  try{
+   if(!testing&&!jobs.some(j=>j.probe)){
+    const due=jobs.find(j=>j.status==='running'&&j.monitor&&Date.now()-j.started>15000&&Date.now()-j.checked>=300000&&state.outputs.some(o=>o.id===j.outputId&&o.autoCheck))
+    if(due)sampleReceiver(due)
+   }
+  }catch{note('Receiver check unavailable. Publishing continues.','warning')}}
   interval=setInterval(tick,5000)
   tick()
  }

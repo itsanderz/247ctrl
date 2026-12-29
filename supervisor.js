@@ -6,16 +6,41 @@ export const playlist = dir => ['-re','-stream_loop','-1','-f','concat','-safe',
 export const copy = ['-map','0:v:0','-map','0:a:0','-c','copy']
 export const quiet = ['-hide_banner','-loglevel','error','-nostdin']
 
+// Sender cadence is a warning only. Never tear down a healthy socket on load alone.
+export function cadence(expected){
+ let base,slow=0,good=0,degraded=false
+ return (now,frames)=>{
+  if(!(expected>0&&frames>0))return
+  if(!base){base={now,frames};return}
+  if(now-base.now<10000)return
+  const rate=1000*(frames-base.frames)/(now-base.now)
+  base={now,frames}
+  if(rate<expected*.92){slow++;good=0}else{good++;slow=0}
+  if(slow>=3)degraded=true
+  if(good>=2)degraded=false
+  return {rate:Math.round(rate*10)/10,degraded}
+ }
+}
+
 // Each output owns its timer and process. Only public counters enter API state.
-export function supervise(output,dir,relay,note,remove,onFailed){
+export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
  const job={name:output.name,frame:0,fps:0,updated:0,retries:0,failures:0,nextRetry:0,lastError:''}
  let proc,timer,watch,stopped=false,reason
+ Object.defineProperties(job,{outputId:{value:output.id},monitor:{value:output.monitor},probe:{value:null,writable:true}})
+ function resetProbe(){
+  job.probe?.kill('SIGKILL');job.probe=null
+  job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
+ }
  function start(){
+  resetProbe()
   Object.assign(job,{status:'starting',started:Date.now(),outputUs:0,frame:0,updated:0,fps:0,nextRetry:0})
   reason=''
+  const sample=cadence(expected)
+  job.degraded=false;job.rate=null
   const input=relay?['-analyzeduration','500000','-f','flv','-i','pipe:0']:playlist(dir)
-  const target=output.url?['-f','flv',output.url]:['-f','null','-']
-  proc=spawn('ffmpeg',[...quiet,'-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe','ignore']})
+  const target=!output.url?['-f','null','-']:output.url.startsWith('srt://')?
+   ['-f','mpegts',output.url]:['-f','flv',output.url]
+  proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe','ignore']})
   const child=proc
   const detach=relay?.subscribe(child)
   child.on('error',()=>{reason='Could not launch FFmpeg'})
@@ -32,6 +57,11 @@ export function supervise(output,dir,relay,note,remove,onFailed){
    else return
    if(!job.updated&&job.retries){note('Output progress resumed.');job.lastError=''}
    job.updated=Date.now();job.status='running'
+   const window=sample(performance.now(),job.frame)
+   if(window){
+    if(window.degraded!==job.degraded)note(window.degraded?'Frame rate low for 30 seconds. Check upload and CPU.':'Frame rate recovered.',window.degraded?'warning':'info')
+    Object.assign(job,window)
+   }
    if(job.updated-job.started>60000)job.failures=0
   })
   watch=setInterval(()=>{
@@ -40,7 +70,7 @@ export function supervise(output,dir,relay,note,remove,onFailed){
    }
   },1000)
   child.once('close',code=>{
-   clearInterval(watch);detach?.();proc=null
+   clearInterval(watch);detach?.();proc=null;resetProbe()
    if(stopped){remove(job);return}
    job.lastError=reason||'Publisher exited ('+(code??'signal')+')'
    if(++job.failures>15||!output.url&&!relay){
@@ -52,13 +82,53 @@ export function supervise(output,dir,relay,note,remove,onFailed){
    timer=setTimeout(start,delay)
   })
  }
+ Object.defineProperty(job,'retry',{value(){
+  if(stopped||proc||job.status!=='retrying')throw Error('Wait for the next retry window.')
+  clearTimeout(timer);note('Retry requested.');start()
+ }})
  Object.defineProperty(job,'stop',{value(){
   if(stopped)return
-  stopped=true;job.status='stopping';clearTimeout(timer);clearInterval(watch)
+  resetProbe();stopped=true;job.status='stopping';clearTimeout(timer);clearInterval(watch)
   if(!proc)return remove(job)
   proc.kill('SIGTERM')
   setTimeout(()=>proc?.kill('SIGKILL'),2500).unref()
  }})
  start()
  return job
+}
+
+// A short, operator-requested receiver sample. Decode both tracks, discard the
+// content and require time to advance independently on each. Never log the URL.
+export function verify(job,report=()=>{}){
+ if(job.status!=='running'||!job.monitor||job.probe)throw Error('Start sending to a monitored output first.')
+ const child=spawn('ffmpeg',[...quiet,'-rw_timeout','5000000','-analyzeduration','3000000','-threads','2',
+  '-i',job.monitor,'-map','0:v:0','-map','0:a:0','-t','7','-vf','scale=32:18',
+  '-fps_mode','passthrough','-f','framecrc','pipe:1'],{stdio:['ignore','pipe','ignore']})
+ job.probe=child
+ job.delivery='checking';job.checked=0
+ const tracks=[{},{}]
+ const timeout=setTimeout(()=>child.kill('SIGKILL'),15000)
+ child.on('error',()=>{})
+ createInterface({input:child.stdout}).on('line',line=>{
+  const base=line.match(/^#tb ([01]): (\d+)\/(\d+)/)
+  if(base){tracks[base[1]].unit=Number(base[2])/Number(base[3]);return}
+  if(!/^[01],/.test(line))return
+  const [id,,pts]=line.split(',').map(Number),track=tracks[id]
+  track.first??=pts
+  track.last=pts
+  if(tracks.every(x=>(x.last-x.first)*x.unit>=2)){
+   if(job.probe===child){
+    job.probe=null;job.checked=Date.now();job.delivery='confirmed';report(true)
+    child.kill('SIGKILL')
+   }
+  }
+ })
+ child.once('close',code=>{
+  clearTimeout(timeout)
+  if(job.probe!==child)return
+  job.probe=null
+  job.checked=Date.now()
+  job.delivery=code===0&&tracks.every(t=>(t.last-t.first)*t.unit>=1.5)?'confirmed':'unconfirmed'
+  report(job.delivery==='confirmed')
+ })
 }

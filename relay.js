@@ -43,8 +43,12 @@ function avc(tag){
  }
  return b.subarray(0,pos)
 }
+export function unwrap(raw,clock){
+ const wrap=2**32
+ return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
+}
 export function createRelay(dir,url,note){
- const state={source:'waiting',live:'connecting',switches:0,changed:0}
+ const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
  const clients=new Map(),children=new Set(),timers=new Set()
  let active,base=0,last=-1,offset=0,stopped=false
  const vod={},live={}
@@ -53,19 +57,32 @@ export function createRelay(dir,url,note){
  }
  function compatible(){
   const a=avc(vod.video),b=avc(live.video)
-  return a&&b&&a.equals(b)&&
+  // Accept AAC-LC with explicit mono/stereo channel configuration.
+  const ac=config(live.audio)
+  return ac.length>=2&&(ac[0]>>3)===2&&[1,2].includes((ac[1]>>3)&15)&&a&&b&&a.equals(b)&&
    config(vod.audio).subarray(0,2).equals(config(live.audio).subarray(0,2))
  }
  function accept(s,t){
   const video=t[0]===9,now=Date.now()
-  if(t[12]===0){s[video?'video':'audio']=Buffer.from(t);return}
+  if(t[12]===0){
+   const field=video?'video':'audio'
+   if(s===live&&s[field]&&!config(s[field]).equals(config(t)))state.live='checking'
+   s[field]=Buffer.from(t);return
+  }
   if(t[12]!==1)return
   s[video?'v':'a']=now
   const key=video&&(t[11]>>4)===1
-  const pts=t.readUIntBE(4,3)+t[7]*16777216
+  const raw=t.readUIntBE(4,3)+t[7]*16777216
+  // Unwrap 32-bit FLV milliseconds across the ~49.7 day boundary.
+  const pts=unwrap(raw,s.clock)
+  s.clock=Math.max(s.clock,pts)
   if(key&&ready(s,now)){
+   if(s===vod)state.backup='ready'
    if(s===live&&vod.video&&vod.audio){
-    if(!compatible()){state.live='incompatible';return}
+    if(!compatible()){
+     if(state.live!=='incompatible')note('Shield rejected an incompatible live feed','warning')
+     state.live='incompatible';return
+    }
     state.live='healthy'
    }
    if(s!==active&&(s===live?state.live==='healthy':!active||!ready(live,now)||state.live!=='healthy')){
@@ -94,29 +111,40 @@ export function createRelay(dir,url,note){
  }
  function launch(s,failures=0){
   if(stopped)return
-  Object.assign(s,{a:0,v:0,audio:null,video:null})
+  Object.assign(s,{clock:0,a:0,v:0,audio:null,video:null})
   const input=s===vod?playlist(dir):['-rw_timeout','5000000','-i',url]
-  const p=spawn('ffmpeg',[...quiet,...input,...copy,'-flvflags','no_duration_filesize','-f','flv','pipe:1'],{stdio:['ignore','pipe','ignore']})
+  const p=spawn('ffmpeg',[...quiet,'-threads','1',...input,...copy,'-flvflags','no_duration_filesize','-f','flv','pipe:1'],{stdio:['ignore','pipe','ignore']})
   children.add(p)
   const started=Date.now()
   const watch=setInterval(()=>{
    if(Date.now()-(s.v||started)>8000||Date.now()-(s.a||started)>8000)p.kill('SIGKILL')
-   if(s===live&&state.live==='healthy'&&!ready(live,Date.now()))state.live='stalled'
+   if(s===vod&&state.backup==='ready'&&!ready(s,Date.now())){
+    state.backup='stalled';note('Playlist feed stalled','warning')
+   }
+   if(s===live&&state.live==='healthy'&&!ready(live,Date.now())){
+    state.live='stalled';note('Shield detected missing audio or video','warning')
+   }
   },500)
   p.on('error',()=>note('Source worker could not start','error'))
-  p.stdout.on('data',parser(t=>accept(s,t)))
+  const parse=parser(t=>accept(s,t))
+  p.stdout.on('data',chunk=>{
+   // Coalesce the tags in each source read into a writev per publisher.
+   for(const p of clients.keys())p.stdin.cork()
+   try{parse(chunk)}finally{for(const p of clients.keys())p.stdin.uncork()}
+  })
   p.once('close',()=>{
    clearInterval(watch);children.delete(p)
    if(stopped)return
    s.a=s.v=0
    if(s===live)state.live='offline'
+   else state.backup='offline'
    if(active===s){active=null;state.source='waiting'}
    if(Date.now()-started>30000&&s.video)failures=0
    const timer=setTimeout(()=>{timers.delete(timer);launch(s,failures+1)},Math.min(5000,retryDelay(failures+1)))
    timers.add(timer)
   })
  }
- launch(vod);launch(live)
+ launch(vod);if(url)launch(live)
  return {state,subscribe(child){
   child.stdin.on('error',()=>{})
   clients.set(child,{start:null})

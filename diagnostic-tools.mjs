@@ -16,7 +16,8 @@ const tools=Object.entries(descriptions).map(([name,description])=>({name,descri
 export function report(tool,d){
  const mode=choice(d.mode,'idle test broadcast')
  const outputs=d.outputs.slice(0,5).map((o,i)=>({
-  slot:i+1,status:choice(o.status,'starting running stopping retrying failed'),
+  delivery:choice(o.delivery,'unknown unchecked checking confirmed unconfirmed'),checkedAgeMs:integer(o.checkedAgeMs),
+  degraded:o.degraded===true,rate:number(o.rate),slot:i+1,status:choice(o.status,'starting running stopping retrying failed'),
   frame:integer(o.frame),fps:number(o.fps),outputUs:integer(o.outputUs),
   progressAgeMs:integer(o.progressAgeMs),retries:integer(o.retries),retryInMs:integer(o.retryInMs)
  }))
@@ -27,6 +28,8 @@ export function report(tool,d){
   if(!d.logSaved)warnings.push('Check disk space and permissions for activity history.')
   if(outputs.some(o=>['failed','retrying'].includes(o.status)))warnings.push('Inspect the affected receiver and its ingest settings.')
   if(outputs.some(o=>o.status==='running'&&o.progressAgeMs>5000))warnings.push('Output progress is stale. Check receiver playback.')
+  if(outputs.some(o=>o.degraded))warnings.push('Low sending rate. Check server load and upload headroom.')
+  if(outputs.some(o=>o.delivery==='unconfirmed'))warnings.push('Inspect receiver playback and read permissions.')
   if(d.live==='incompatible')warnings.push('Match the live encoder settings to the playlist.')
   if(d.liveConfigured&&d.source==='playlist')warnings.push('Playlist selected. Check the live input and encoder connection.')
   return {mode,ffmpegReady:d.ready===true,twitchImportReady:d.twitch===true,importing:d.importing===true,

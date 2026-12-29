@@ -73,6 +73,8 @@
   "public/workflow.css",
   "public/workflow.js",
   "relay.js",
+  "links.mjs",
+  "prepare.mjs",
   "server.js",
   "site.mjs",
   "skills/setup-247/SKILL.md",
