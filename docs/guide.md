@@ -139,16 +139,20 @@ Review any report before sharing. Leave out keys, private URLs, recordings and p
 
 ## Assistant diagnostics
 
-Use an MCP assistant to check 247 without handing over a stream key. Start 247 first. Keep the extracted folder in a permanent location. You need Node.js 22 or newer on the assistant’s computer, including when 247 runs in Docker.
+Open **Activity → Connect assistant** in the channel dashboard. No stream keys, terminal or SSH tunnel are needed for a local dashboard or a current Hetzner HTTPS installation.
 
-1. Open a terminal in the extracted 247 folder. With Codex CLI installed, run `node mcp.mjs --codex`. It checks the dashboard first and preserves existing entries named 247ctrl.
-2. For another stdio client, run `node mcp.mjs --config` instead. Merge the printed 247ctrl entry into the client’s MCP settings. Keep existing entries. Run the command on the computer that starts the assistant.
-3. Restart your assistant session. Ask “Use 247ctrl to check my channel. Is the backup playing? Which outputs retried?”
-4. If the connection fails, run `node mcp.mjs --check`. Confirm the dashboard is running on port 3247. For another port set the PORT environment variable before registration. If you move the folder, remove the previous entry with `codex mcp remove 247ctrl` and register again. To disconnect, remove that entry and restart the session.
+1. **VS Code or Cursor** — Choose the app and accept its install prompt. If the browser blocks the app link, use **Copy URL** instead.
+2. **Local Codex** — Select **Add to Codex** and confirm. This option appears with the native desktop launcher when Codex CLI is available. Reopen your Codex session. Existing entries stay untouched.
+3. **Remote Codex or another desktop client** — Select **Copy URL**. In the client’s MCP settings, add a Streamable HTTP server named 247ctrl, paste the URL and choose OAuth if prompted. The client must support OAuth discovery, dynamic registration and a supported callback.
+4. **Approve HTTP access** — Sign in to the 247 dashboard if prompted. Check that you started the request and recognize the return address. Choose **Allow access**. Ask “Use 247ctrl to check my channel. Is the backup playing? Which outputs retried?”
 
-**Private server access.** For Docker on another server, first open the SSH tunnel in Server setup. Keep the tunnel open during diagnosis. The browser-only Hetzner installation and public marketing site do not expose this interface. Never expose port 3247 publicly.
+**Disconnect.** HTTP access lasts 30 days. Choose **Revoke HTTP access** to end all HTTP grants immediately without stopping playback. If a client cannot reconnect after a restart, remove its saved connection and add it again. Remove the separate local Codex entry in Codex settings to disconnect it.
 
-**What your assistant receives.** The local adapter only reads `/api/diagnostics` on loopback. Your assistant may share results with its model provider. The tools omit keys, URLs, names, raw logs, recordings and feedback. Other tools enabled in your assistant have their own permissions.
+**Existing servers.** The browser installer includes this feature for new servers. Older installations require a runtime update. A private Docker server with no HTTPS endpoint is reachable only from its own machine or private network. Use an authenticated HTTPS installation for remote access. Never publish the unauthenticated dashboard or forward port 3247 to the internet.
+
+**Optional local stdio setup.** For clients without HTTP support, keep the extracted folder in place. With Node.js 22+, run `node mcp.mjs --config` on the assistant computer to generate stdio settings. Use `node mcp.mjs --check` to check local connectivity or `node mcp.mjs --codex` for manual registration.
+
+**What your assistant receives.** The HTTP server exposes four read-only tools. The local adapter only reads `/api/diagnostics` on loopback. Your assistant may share results with its model provider. The tools omit keys, URLs, names, raw logs, recordings and feedback. Other tools enabled in your assistant have their own permissions.
 
 - **channel_health** checks readiness, the selected source and backup status.
 - **output_status** shows numbered publishers, local progress, retry counts and delays. Check the destination preview to confirm viewer delivery.

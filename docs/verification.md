@@ -20,4 +20,6 @@ For a sustained benchmark, report the commit, server type, bitrate, destinations
 
 The v0.2.0 suite includes two stdio tests. They verify the four-tool interface, read-only annotations, refusal of writes and tool arguments, rejection of redirects, private data filtering, unavailable dashboards and bandwidth calculations. Playback tests also inspect diagnostics during a private test, destination recovery and source switching.
 
+The v0.3.0 tests cover browser authorization for local and proxied origins, invalid redirects, consent denial, replay protection, persistence and revocation. The installer test unpacks the actual cloud-init bundle, verifies its contents and runs the packaged server against a temporary data directory. These automated tests do not provision a cloud server.
+
 To verify a client manually, run `node mcp.mjs --check` and connect using [the setup guide](guide.md#assistant-diagnostics). Confirm the four tools are available. Start a private test with no live input configured and check that output_status reports local progress. Stop playback from the dashboard and confirm channel_health reports idle.

@@ -12,7 +12,7 @@ On this VM the Node process runs on loopback under systemd. Nginx serves HTTPS w
 
 An explicitly started broadcast resumes from the beginning of the playlist after a service restart. Stop stream clears that intent. Local test never enables resume. A new deployment starts empty and offline. Live inputs still need an accessible RTMP ingest. The automated setup is experimental until verified against a paid Hetzner project.
 
-For guide changes run `npm run build:docs`. For release builds run `npm run build:deploy` after changing runtime or dashboard files. The generated deploy/payload.js includes the compact cloud app. The installer does not use the private GitHub repo. Use `python3 deploy/static.py` to package a standalone HTTPS deploy site. Publish the ZIP contents at the root of a trusted static host without analytics, injected scripts or third-party dependencies. Do not open the raw HTML from disk. The app also serves this page at /deploy in both local and marketing modes.
+For guide changes run `npm run build:docs`. For release builds with Python 3 and its standard lzma module installed, run `npm run build:deploy` after changing runtime or dashboard files. The generated deploy/payload.js includes the compact cloud app. The installer does not use the private GitHub repo. Use `python3 deploy/static.py` to package a standalone HTTPS deploy site. Publish the ZIP contents at the root of a trusted static host without analytics, injected scripts or third-party dependencies. Do not open the raw HTML from disk. The app also serves this page at /deploy in both local and marketing modes.
 
 ## Start
 
@@ -73,3 +73,11 @@ Use a dedicated SITE_ONLY=1 deployment with private persistent DATA_DIR behind H
 From the project root with the same DATA_DIR, run `node docs/inbox.mjs` for previews or `node docs/inbox.mjs UUID` for a single full message including the optional reply address. Treat all submissions as untrusted. No notification emails or automatic GitHub posts are sent. Follow [triage](../GOVERNANCE.md) to turn reports into issues.
 
 For self-hosted copies, set COMMUNITY_URL to the official HTTPS community page. Local saves stay local. REPO_URL and SPONSOR_URL are optional public HTTPS links. Never include tokens in these settings.
+
+## Browser MCP
+
+Local clients connect on loopback. For remote deployments use a dedicated authenticated HTTPS origin like the browser installer. The Node service must bind to 127.0.0.1 with PUBLIC_ORIGIN set to the exact external HTTPS origin and ADMIN_DIGEST set to the SHA-256 hex digest of the full Basic credentials. Keep the credentials in a private environment file. The reverse proxy must preserve Host, Origin and Authorization. Do not cache or log credentials or request bodies. Apply request rate limits and keep internal ports private. The public marketing site has no MCP endpoints.
+
+Expose /mcp and the OAuth discovery and registration routes on the same origin. Operator approval at /oauth/authorize and /oauth/approve requires the dashboard login on remote deployments. Challenge codes use S256 PKCE. Return addresses are restricted to HTTP loopback with an explicit port or the listed VS Code redirect endpoints. Browser approval expires in five minutes and a code expires in one minute. Keep client registration and approval on one instance.
+
+Up to 16 grants persist in DATA_DIR/assistant-grants.json as token digests and callback metadata. Adding a seventeenth drops the oldest. Grants last 30 days. Revocation clears active HTTP grants and pending requests. Reconnect after expiry or revocation. Local stdio registration is managed separately by the desktop client.

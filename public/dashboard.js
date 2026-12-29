@@ -81,3 +81,40 @@ function paintLog(events){
  $('#activity').replaceChildren(...(rows.length?rows.map(e=>el('div',new Date(e.at).toLocaleString()+'  '+e.level+' · '+e.message)):[el('div','No matching events.')]))
 }
 $('#problems').onchange=()=>paintLog(data?.events||[])
+
+const connect=$('#connect')
+const address=location.origin+'/mcp'
+$('#mcpUrl').value=address
+$('#vscode').href='vscode:mcp/install?'+encodeURIComponent(JSON.stringify({name:'247ctrl',type:'http',url:address}))
+$('#cursor').href='cursor://anysphere.cursor-deeplink/mcp/install?name=247ctrl&config='+encodeURIComponent(btoa(JSON.stringify({url:address})))
+async function paired(revoke=false){
+ try{
+  const r=await fetch('/api/assistants',revoke?{method:'POST',headers:{'X-247':'1'}}:{})
+  if(!r.ok)throw Error()
+  const {count,nativeCodex}=await r.json()
+  $('#codexLocal').hidden=!nativeCodex
+  $('#paired').textContent=count?count+' active HTTP connection'+(count===1?'':'s'):'No active HTTP connections.'
+  $('#revoke').hidden=!count
+ }catch{$('#paired').textContent='Could not verify connections. Refresh and try again.'}
+}
+$('#assistant').onclick=()=>{connect.showModal();paired()}
+$('#connect .close').onclick=()=>connect.close()
+window.addEventListener('focus',()=>{if(connect.open)paired()})
+$('#revoke').onclick=()=>{if(confirm('Disconnect all HTTP assistants? Playout will continue.'))paired(true)}
+$('#copyUrl').onclick=async()=>{
+ try{await navigator.clipboard.writeText(address);$('#copyUrl').textContent='Copied'}
+ catch{$('#mcpUrl').select();$('#copyUrl').textContent='Copy the selected URL'}
+}
+$('#codexLocal').onclick=async()=>{
+ if(!confirm('Add read-only 247ctrl tools to Codex on this computer? This local connection stays active until removed in Codex settings.'))return
+ const status=$('#codexStatus')
+ status.hidden=false
+ status.textContent='Connecting…'
+ $('#codexLocal').disabled=true
+ try{
+  const r=await fetch('/api/connect-codex',{method:'POST',headers:{'X-247':'1'}})
+  if(!r.ok)throw Error()
+  status.textContent=(await r.json()).existing?'An entry already exists. Check 247ctrl in Codex settings.':'Added. Open a new Codex session to use 247ctrl.'
+ }catch{status.textContent='Connection failed. Use the HTTP address below.'}
+ finally{$('#codexLocal').disabled=false}
+}

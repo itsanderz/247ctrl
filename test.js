@@ -42,7 +42,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal((await get('/dashboard-preview.png')).headers.get('content-type'),'image/png')
  for(const [,id] of (await (await get('/')).text()).matchAll(/href="\/docs#([a-z-]+)"/g))assert.ok(docs.includes('id="'+id+'"'))
  assert.equal((await get('/api/diagnostics')).status,hosted?404:200)
- if(hosted){assert.equal((await get('/api/health')).status,404);assert.equal((await get('/dashboard')).status,404);assert.equal((await get('/api/state')).status,404);return}
+ if(hosted){for(const path of ['/mcp','/api/assistants','/.well-known/oauth-authorization-server'])assert.equal((await get(path)).status,404);assert.equal((await get('/api/health')).status,404);assert.equal((await get('/dashboard')).status,404);assert.equal((await get('/api/state')).status,404);return}
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',dir+'/demo.mp4'])
  for(let i=0;i<2;i++)await post('upload',fs.readFileSync(dir+'/demo.mp4'))
  assert.equal((await (await get('/api/health')).json()).ready,true)

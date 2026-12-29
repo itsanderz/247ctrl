@@ -3,23 +3,38 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {spawn,execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
-import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {gunzipSync} from 'node:zlib'
+
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
 const read=f=>readFileSync(new URL(f,here),'utf8')
-test('cloud-init size, shell syntax and runtime integrity',()=>{
+test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
  assert.ok(Buffer.byteLength(script)<=32768)
  execFileSync('bash',['-n'],{input:script})
  execFileSync('bash',['-n'],{input:read('install.sh')})
- const blob=script.match(/b64decode\('([^']+)'/)[1]
- const files=JSON.parse(gunzipSync(Buffer.from(blob,'base64')))
- for(const path of ['server.js','relay.js','supervisor.js','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
+ const blob=script.match(/b85decode\('([^']+)'/)[1]
+ const files=JSON.parse(execFileSync('python3',['-c','import sys,lzma,base64;sys.stdout.buffer.write(lzma.decompress(base64.b85decode(sys.stdin.buffer.read())))'],{input:blob}))
+ for(const path of ['assistant.mjs','diagnostic-tools.mjs','server.js','relay.js','supervisor.js','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
+ assert.match(files['public/dashboard.html'],/id="assistant"/)
+ assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
+ const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
+ mkdirSync(join(cwd,'public'))
+ mkdirSync(join(cwd,'deploy'))
+ for(const [name,text] of Object.entries(files))writeFileSync(join(cwd,name),text)
+ const base='http://127.0.0.1:33273',issuer=base.replace('http:','https:')
+ const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:'33273',BIND:'127.0.0.1',SITE_ONLY:'0',
+  DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:'a'.repeat(64)}})
+ t.after(async()=>{if(app.exitCode===null){app.kill();await once(app,'exit')}rmSync(cwd,{recursive:true,force:true})})
+ await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Packaged app exited before startup')})])
+ assert.equal((await fetch(base+'/dashboard')).status,401)
+ assert.equal((await fetch(base+'/mcp')).status,401)
+ assert.equal((await (await fetch(base+'/.well-known/oauth-protected-resource/mcp')).json()).resource,issuer+'/mcp')
+ assert.equal((await (await fetch(base+'/_ready')).json()).ready,true)
  assert.ok(!Object.keys(files).some(p=>/data\/|\.env|token/.test(p)))
 })
 

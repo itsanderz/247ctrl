@@ -24,7 +24,7 @@ Keep port 3247 private. The local dashboard has no password. Run `docker compose
 
 ## Ask your assistant about your channel
 
-With 247 running, use Node.js 22+ in the extracted folder. Run `node mcp.mjs --codex` to register the read-only tools with Codex CLI, then reopen your session. For other stdio clients, `node mcp.mjs --config` prints the configuration. No npm install or API key is needed.
+Open **Activity → Connect assistant** on the dashboard. Choose VS Code, Cursor or **Add to Codex** when available. For other compatible desktop clients, copy the Streamable HTTP URL into MCP settings and approve access in the browser. Current Hetzner HTTPS deployments need no SSH tunnel. HTTP grants expire after 30 days and can be revoked in the dashboard.
 
 Try “Is my backup playing? Which destination retried?” See [MCP setup, privacy and removal](docs/guide.md#assistant-diagnostics).
 

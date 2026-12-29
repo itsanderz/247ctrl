@@ -13,4 +13,11 @@
 <p>Optional RTMP pull from your ingest server. Keep the playlist running as backup. Match H.264 encoder settings and AAC audio. Use two-second keyframes.</p>
 <form id="live"><label>Live source URL<input type="password" autocomplete="off" required placeholder="rtmp://host/live/key"></label><button>Save source</button></form>
 <button id="clear">Use playlist only</button></article></div>
-<div class="panel"><div class="row"><h3>Activity</h3><a href="/docs#assistant-diagnostics">Connect assistant ↗</a><label><input id="problems" type="checkbox"> Problems only</label><a href="/api/logs" download>Download logs ↓</a></div><p id="logWarning" hidden>Activity history could not be read or saved. Check disk permissions and space.</p><div id="activity"></div></div><dialog><button class="close icon">×</button><video preload="metadata" controls playsinline></video></dialog></main></body></html>
+<div class="panel"><div class="row"><h3>Activity</h3><button class="small" id="assistant">Connect assistant</button><label><input id="problems" type="checkbox"> Problems only</label><a href="/api/logs" download>Download logs ↓</a></div><p id="logWarning" hidden>Activity history could not be read or saved. Check disk permissions and space.</p><div id="activity"></div></div><dialog><button class="close icon">×</button><video preload="metadata" controls playsinline></video></dialog><dialog id="connect" aria-labelledby="connectTitle"><button class="close icon" aria-label="Close">×</button>
+<div class="eyebrow">247ctrl / Read only</div><h2 id="connectTitle">Connect an assistant</h2>
+<p>Check playback, retries and capacity. Your assistant cannot control your stream or read keys.</p>
+<div class="row"><a class="button primary" id="vscode">VS Code ↗</a><a class="button" id="cursor">Cursor ↗</a><button hidden id="codexLocal">Add to Codex</button></div>
+<p role="status" id="codexStatus" hidden></p><p>For Codex or another OAuth client, add this address as a Streamable HTTP MCP server in settings.</p>
+<label>Server URL<input readonly id="mcpUrl"></label><button id="copyUrl" class="small">Copy URL</button>
+<p>Approve the browser prompt only if you started the connection. HTTP access lasts 30 days.</p>
+<p id="paired" role="status"></p><button id="revoke" hidden>Revoke HTTP access</button></dialog></main></body></html>

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.3.0 — Connect assistants from the dashboard
+
+### Added
+- Connect read-only assistants from the dashboard on local and authenticated HTTPS installations, including new Hetzner servers.
+- Open VS Code or Cursor setup links, register local Codex from the desktop launcher or copy a Streamable HTTP URL.
+- Approve 30-day read-only access in the browser and revoke all HTTP connections without stopping playback.
+
 ## 0.2.0 — Read-only MCP diagnostics
 
 ### Added

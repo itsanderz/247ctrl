@@ -1,3 +1,4 @@
+import {assistant} from './assistant.mjs'
 import {vodId,download} from './twitch.js'
 import {supervise} from './supervisor.js'
 import {createRelay} from './relay.js'
@@ -177,6 +178,9 @@ function broadcast(test){
       note('Started '+label)
     }
 }
+const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
+let connecting=false
+const handleAssistant=hosted?null:assistant(dir,diagnostics,nativeCodex)
 const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
@@ -184,8 +188,23 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
  const json=(o,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(o))}
  try{
+  if(origin&&req.headers.host!==new URL(origin).host)return json({},403)
+  if(!origin&&!hosted&&!['localhost','127.0.0.1'].some(h=>req.headers.host===h+':'+port))return json({},403)
+  if(/^Bearer /i.test(req.headers.authorization||'')&&url!=='/mcp')return json({},403)
+  if(url==='/api/connect-codex'){
+   if(!nativeCodex||!post||req.headers.origin!=='http://'+req.headers.host||req.headers['x-247']!=='1'||req.headers.authorization||connecting)return json({},403)
+   connecting=true
+   try{
+    const {stdout}=await run(process.execPath,['mcp.mjs','--codex'],{timeout:12000})
+    return json({existing:stdout.includes('already registered')})
+   }catch{return json({error:'Could not register Codex.'},503)}
+   finally{connecting=false}
+  }
+  if(handleAssistant&&(url==='/mcp'||url==='/api/assistants'||url.startsWith('/oauth/')||url.startsWith('/.well-known/oauth-'))){
+    try{return await handleAssistant(req,res,json,origin||'http://'+req.headers.host,url,!origin||authorized(req.headers.authorization))}
+    catch{return json({error:'invalid_request'},400)}
+  }
   if(origin){
-    if(req.headers.host!==new URL(origin).host)return json({},403)
     if(url==='/_ready'&&req.method==='GET')return json({ready:tools},tools?200:503)
     if(!authorized(req.headers.authorization)){
       res.setHeader('WWW-Authenticate','Basic realm="247"')
@@ -193,7 +212,6 @@ const server=http.createServer(async(req,res)=>{
     }
     if(url==='/'){res.writeHead(302,{Location:'/dashboard'});return res.end()}
   }
-  if(!hosted&&!origin&&!['localhost','127.0.0.1'].some(h=>req.headers.host===h+':'+port))return json({},403)
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))))return json({},403)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
@@ -208,7 +226,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
