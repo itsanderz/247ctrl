@@ -6,7 +6,7 @@ import {resolve,dirname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 const run=promisify(execFile)
 const input=['-v','error','-protocol_whitelist','file','-f','mov']
-async function inspect(path){
+export async function inspect(path){
  const {stdout}=await run('ffprobe',[...input,'-show_streams','-show_format','-of','json',path],{timeout:30000})
  const {streams,format}=JSON.parse(stdout)
  const v=streams.find(x=>x.codec_type==='video'),a=streams.find(x=>x.codec_type==='audio')

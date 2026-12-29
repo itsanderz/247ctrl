@@ -85,5 +85,9 @@
   "test.js",
   "twitch.js",
   "workflow.mjs",
-  "workflow.test.mjs"
+  "workflow.test.mjs",
+  "intake.mjs",
+  "obs.mjs",
+  "public/intake.js",
+  "intake.test.mjs"
 ]

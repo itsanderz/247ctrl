@@ -1,6 +1,8 @@
+import {intake,prefetch} from './intake.mjs'
+import {configureOBS} from './obs.mjs'
 import {assistant} from './assistant.mjs'
 import {vodId,download} from './twitch.js'
-import {prepare} from './prepare.mjs'
+import {prepare,inspect} from './prepare.mjs'
 import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify} from './supervisor.js'
@@ -73,7 +75,17 @@ function releaseIfFailed(){
   relay.stop();relay=null;note('All publishers failed. Live and backup readers stopped.','error')
  }
 }
+const uploads=intake(dir)
+if(!hosted){
+ const sweep=()=>{
+  if(!busy)try{uploads.expire()}catch{note('Could not clear expired upload. Check storage permissions.','warning')}
+ }
+ sweep()
+ setInterval(sweep,3600000).unref()
+}
+let uncache
 function stop(){
+ uncache?.()
  if(jobs.length)note('Stop requested.')
  relay?.stop();relay=null
  for(const j of [...jobs])j.stop()
@@ -214,6 +226,8 @@ function broadcast(test,playlist=state.videos,scheduled=false){
       jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
       note('Started '+label)
     }
+    uncache?.()
+    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }
 let pilot,interval
 if(!hosted){
@@ -265,7 +279,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
   if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
-  if(!hosted&&!post&&['/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
+  if(!hosted&&!post&&['/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
@@ -279,7 +293,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -301,11 +315,17 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
+  if(url==='/api/chunk'){
+    check(!busy,'Wait for the active transfer.')
+    busy=true
+    try{return json(await uploads.append(req.headers['x-id'],Number(req.headers['x-offset']),req.headers['x-hash'],req))}
+    finally{busy=false}
+  }
   if(url==='/api/upload'){
     check(!busy,'Wait for the current transfer.')
     const preset=req.headers['x-prepare']||'original'
@@ -329,6 +349,44 @@ const server=http.createServer(async(req,res)=>{
   }
   req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=4096,'Request too large')}
   const d=JSON.parse(body||'{}')
+  if(url==='/api/transfer'){
+    check(!busy,'Wait for the active transfer.')
+    if(d.action==='discard'){uploads.discard();return json({ok:true})}
+    if(d.action==='begin')return json(uploads.begin(d))
+    check(d.action==='finish','Unknown transfer action.')
+    busy=true
+    try{
+     const m=await uploads.finish(d.id)
+     let preset=m.preset
+     if(preset==='auto'){
+      const {v}=await inspect(m.part)
+      preset=v.width>1920||v.height>1080?'1080':'original'
+     }
+     check(preset==='original'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion. Reselect to finish.')
+     const path=dir+'/'+m.id+'.mp4'
+     if(state.videos.some(v=>v.id===m.id)){uploads.discard();return json({ok:true})}
+     if(fs.existsSync(path)){
+      const staged=fs.statSync(m.part),prior=fs.statSync(path)
+      check(staged.dev===prior.dev&&staged.ino===prior.ino,'Discard the previous upload and retry.')
+     }else fs.linkSync(m.part,path)
+     try{
+      if(preset!=='original'){
+       uploads.discard()
+       void optimize(m.id,m.name,path,preset)
+       return json({ok:true},202)
+      }
+      await register(m.id,m.name,path,null,m.digest)
+      uploads.discard()
+      return json({ok:true})
+     }finally{if(!importing&&!state.videos.some(v=>v.id===m.id))fs.rmSync(path,{force:true})}
+    }finally{if(!importing)busy=false}
+  }
+  if(url==='/api/obs'&&!origin&&bind==='127.0.0.1'){
+    check(!busy&&!jobs.length&&!pilot.enabled(),'Stop playout and pause Autopilot first.')
+    busy=true
+    try{await configureOBS(d.target,d.password);return json({ok:true})}
+    finally{busy=false}
+  }
   if(!origin&&url==='/api/feedback'){
     const message=typeof d.message==='string'?d.message.trim():''
     const email=typeof d.email==='string'?d.email.trim():''

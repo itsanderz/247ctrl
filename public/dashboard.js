@@ -51,6 +51,8 @@ async function refresh(){
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
+ $('#obsPanel').hidden=!data.localOBS
+ $('#discardUpload').hidden=!data.pausedUpload||uploading
  $('#upload').disabled=!!data.importing||uploading;$('#destination button').disabled=busy
  $('#quality').disabled=!!data.importing||uploading||running
  if(running)$('#quality').value='original'
@@ -122,7 +124,35 @@ async function refresh(){
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
  }catch{$('#state').textContent='Server unreachable'}
 }
-$('#upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;uploading=true;$('#info').textContent='Uploading and checking video…';await action('upload',f,true);uploading=false;e.target.value='';refresh()}
+$('#discardUpload').onclick=()=>{if(confirm('Delete the incomplete upload?'))action('transfer',{action:'discard'})}
+$('#upload').onchange=async e=>{
+ const f=e.target.files[0]
+ if(!f)return
+ const abort=new AbortController(),progress=msg=>$('#info').textContent=msg
+ uploading=true
+ $('#pauseUpload').hidden=false
+ $('#pauseUpload').onclick=()=>abort.abort()
+ const preset=$('#quality').value
+ refresh()
+ try{
+  await sendVideo(f,preset,msg=>{
+   progress(msg)
+   if(msg==='Verifying video…')$('#pauseUpload').hidden=true
+  },abort.signal)
+  progress('')
+ }catch(err){progress(abort.signal.aborted?'Paused. Select the same file to resume.':err.message+' Select the file again to retry.')}
+ finally{uploading=false;$('#pauseUpload').hidden=true;e.target.value='';refresh()}
+}
+$('#obsSetup').onsubmit=async e=>{
+ e.preventDefault()
+ if(!confirm('Replace the streaming service in your active OBS profile? OBS will remain offline.'))return
+ const form=e.target
+ const settings=Object.fromEntries(new FormData(form))
+ form.reset()
+ const ok=await action('obs',settings)
+ $('#obsResult').textContent=ok?'OBS configured. Start streaming in OBS when ready.':$('#info').textContent
+}
+
 $('#destination').onsubmit=async e=>{e.preventDefault();const [name,url,monitor]=e.target.querySelectorAll('input');if(await action('output',{name:name.value,url:url.value,monitor:monitor.value,autoCheck:$('#autoCheck').checked}))$('#destination').reset()}
 $('#test').onclick=()=>action('start',{test:true})
 $('#start').onclick=()=>confirm('Broadcast this playlist to all configured destinations?')&&action('start')

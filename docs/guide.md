@@ -100,6 +100,14 @@ For a restricted recording you own, download a compatible MP4 from Twitch Video 
 
 ## Preparing uploads
 
+Select an MP4 in Mission Control. Pause and reselect the same file to resume after a restart. Your browser checks the saved portion locally and sends only missing 4 MiB chunks. One incomplete upload is kept per installation for about 24 hours. Use **Discard paused upload** to switch files. Keep at least 1 GB free beyond the upload, plus space for any conversion.
+
+Choose **Auto** to keep compatible clips through 1080p byte-for-byte and downscale larger SDR landscape clips to fit 1080p. Downscaling is lossy. Stop playout and pause Autopilot before conversion. Your original local file stays intact. Playlist matching still applies.
+
+For multi-clip playlists, the server reads up to 2 MiB from the next distinct file into the operating system cache near its estimated start. Timing can differ during failover or retries. Set `READ_AHEAD=0` to disable this.
+
+**Connect local OBS Studio** is available when the server and OBS run directly on the same computer with the default loopback binding. Enable password-protected WebSocket on port 4455 in OBS. Enter your relay’s RTMP publish URL including its key and your WebSocket password. Confirm to replace the current OBS profile’s streaming service. This does not start streaming. Save the relay’s playback URL separately as the live source. For Docker or remote servers, configure OBS manually.
+
 Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. The 10 GB upload limit still applies.
 
 The 1080p and 720p options cap the output within 1920 × 1080 or 1280 × 720, preserve aspect ratio and avoid upscaling. Both re-encode video with H.264 and may lose fine detail. Compatible AAC audio passes through. Check your encoder compatibility again before using Shield. For an existing playlist, the new output must match the first clip. Conversion requires temporary disk space and may take longer than the clip.
