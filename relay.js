@@ -1,3 +1,4 @@
+import {guard} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {quiet,playlist,copy,retryDelay} from './supervisor.js'
 
@@ -47,8 +48,9 @@ export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
-export function createRelay(dir,url,note){
+export function createRelay(dir,url,note,policy=[]){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
+ const detector=url&&policy.length?guard(policy,state,note):null
  const clients=new Map(),children=new Set(),timers=new Set()
  let active,base=0,last=-1,offset=0,stopped=false
  const vod={},live={}
@@ -76,6 +78,8 @@ export function createRelay(dir,url,note){
   // Unwrap 32-bit FLV milliseconds across the ~49.7 day boundary.
   const pts=unwrap(raw,s.clock)
   s.clock=Math.max(s.clock,pts)
+  if(s===live&&detector&&s.video&&s.audio)
+   detector.write(t,key?()=>[header,s.video,s.audio]:null)
   if(key&&ready(s,now)){
    if(s===vod)state.backup='ready'
    if(s===live&&vod.video&&vod.audio){
@@ -85,7 +89,9 @@ export function createRelay(dir,url,note){
     }
     state.live='healthy'
    }
-   if(s!==active&&(s===live?state.live==='healthy':!active||!ready(live,now)||state.live!=='healthy')){
+   const hold=state.quality?.holding
+   const takeLive=state.live==='healthy'&&(!hold||!ready(vod,now)||state.backup!=='ready')
+   if(s!==active&&(s===live?takeLive:!active||!ready(live,now)||!takeLive)){
     if(state.changed)state.switches++
     active=s;base=pts;offset=last+1
     state.source=s===live?'live':'playlist';state.changed=now
@@ -121,6 +127,7 @@ export function createRelay(dir,url,note){
    if(s===vod&&state.backup==='ready'&&!ready(s,Date.now())){
     state.backup='stalled';note('Playlist feed stalled','warning')
    }
+   if(s===live)detector?.tick()
    if(s===live&&state.live==='healthy'&&!ready(live,Date.now())){
     state.live='stalled';note('Shield detected missing audio or video','warning')
    }
@@ -136,7 +143,7 @@ export function createRelay(dir,url,note){
    clearInterval(watch);children.delete(p)
    if(stopped)return
    s.a=s.v=0
-   if(s===live)state.live='offline'
+   if(s===live){state.live='offline';detector?.disconnect()}
    else state.backup='offline'
    if(active===s){active=null;state.source='waiting'}
    if(Date.now()-started>30000&&s.video)failures=0
@@ -150,7 +157,7 @@ export function createRelay(dir,url,note){
   clients.set(child,{start:null})
   return ()=>clients.delete(child)
  },stop(){
-  stopped=true
+  stopped=true;detector?.stop()
   for(const t of timers)clearTimeout(t)
   for(const p of children)p.kill('SIGKILL')
   clients.clear()

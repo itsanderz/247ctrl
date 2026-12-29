@@ -4,6 +4,7 @@ const name='247ctrl'
 const integer=n=>Number.isSafeInteger(n)&&n>=0?n:null
 const number=n=>Number.isFinite(n)&&n>=0?n:null
 const choice=(value,options)=>options.split(' ').includes(value)?value:'unknown'
+const flags=v=>['freeze','silence','drift'].filter(k=>Array.isArray(v)&&v.includes(k))
 const descriptions={
  channel_health:'Inspect local 247 readiness, playback mode, playlist and live backup status. Does not verify audience delivery.',
  output_status:'Inspect anonymous output slots, frame or time progress and retries. No destination addresses.',
@@ -16,7 +17,7 @@ const tools=Object.entries(descriptions).map(([name,description])=>({name,descri
 export function report(tool,d){
  const mode=choice(d.mode,'idle test broadcast')
  const outputs=d.outputs.slice(0,5).map((o,i)=>({
-  delivery:choice(o.delivery,'unknown unchecked checking confirmed unconfirmed'),checkedAgeMs:integer(o.checkedAgeMs),
+  issues:flags(o.issues),peakDriftMs:integer(o.peakDriftMs),delivery:choice(o.delivery,'unknown unchecked checking confirmed unconfirmed'),checkedAgeMs:integer(o.checkedAgeMs),
   degraded:o.degraded===true,rate:number(o.rate),slot:i+1,status:choice(o.status,'starting running stopping retrying failed'),
   frame:integer(o.frame),fps:number(o.fps),outputUs:integer(o.outputUs),
   progressAgeMs:integer(o.progressAgeMs),retries:integer(o.retries),retryInMs:integer(o.retryInMs)
@@ -30,6 +31,9 @@ export function report(tool,d){
   if(outputs.some(o=>o.status==='running'&&o.progressAgeMs>5000))warnings.push('Output progress is stale. Check receiver playback.')
   if(outputs.some(o=>o.degraded))warnings.push('Low sending rate. Check server load and upload headroom.')
   if(outputs.some(o=>o.delivery==='unconfirmed'))warnings.push('Inspect receiver playback and read permissions.')
+  if(d.quality?.holding)warnings.push('Shield requested backup until the live signal stabilizes.')
+  if(d.quality?.status==='unavailable')warnings.push('Live analysis unavailable. Check FFmpeg and CPU capacity.')
+  for(const k of flags(d.quality?.issues))warnings.push('Live input symptom: '+k)
   if(d.live==='incompatible')warnings.push('Match the live encoder settings to the playlist.')
   if(d.liveConfigured&&d.source==='playlist')warnings.push('Playlist selected. Check the live input and encoder connection.')
   return {mode,ffmpegReady:d.ready===true,twitchImportReady:d.twitch===true,importing:d.importing===true,

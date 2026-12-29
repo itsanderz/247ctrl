@@ -1,3 +1,4 @@
+import {decodeArgs,meter,observe} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -29,6 +30,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
  Object.defineProperties(job,{outputId:{value:output.id},monitor:{value:output.monitor},probe:{value:null,writable:true}})
  function resetProbe(){
   job.probe?.kill('SIGKILL');job.probe=null
+  job.issues=[];job.peakDriftMs=null
   job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
  }
  function start(){
@@ -101,34 +103,21 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
 // content and require time to advance independently on each. Never log the URL.
 export function verify(job,report=()=>{}){
  if(job.status!=='running'||!job.monitor||job.probe)throw Error('Start sending to a monitored output first.')
- const child=spawn('ffmpeg',[...quiet,'-rw_timeout','5000000','-analyzeduration','3000000','-threads','2',
-  '-i',job.monitor,'-map','0:v:0','-map','0:a:0','-t','7','-vf','scale=32:18',
-  '-fps_mode','passthrough','-f','framecrc','pipe:1'],{stdio:['ignore','pipe','ignore']})
- job.probe=child
- job.delivery='checking';job.checked=0
- const tracks=[{},{}]
+ const child=spawn('ffmpeg',['-nostdin','-nostats','-hide_banner','-rw_timeout','5000000',
+  '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3)],
+  {stdio:['ignore','pipe','pipe']})
+ job.probe=child;job.delivery='checking';job.checked=0;job.issues=[];job.peakDriftMs=null
+ const m=meter()
+ observe(child,m)
  const timeout=setTimeout(()=>child.kill('SIGKILL'),15000)
  child.on('error',()=>{})
- createInterface({input:child.stdout}).on('line',line=>{
-  const base=line.match(/^#tb ([01]): (\d+)\/(\d+)/)
-  if(base){tracks[base[1]].unit=Number(base[2])/Number(base[3]);return}
-  if(!/^[01],/.test(line))return
-  const [id,,pts]=line.split(',').map(Number),track=tracks[id]
-  track.first??=pts
-  track.last=pts
-  if(tracks.every(x=>(x.last-x.first)*x.unit>=2)){
-   if(job.probe===child){
-    job.probe=null;job.checked=Date.now();job.delivery='confirmed';report(true)
-    child.kill('SIGKILL')
-   }
-  }
- })
  child.once('close',code=>{
   clearTimeout(timeout)
   if(job.probe!==child)return
-  job.probe=null
-  job.checked=Date.now()
-  job.delivery=code===0&&tracks.every(t=>(t.last-t.first)*t.unit>=1.5)?'confirmed':'unconfirmed'
+  job.probe=null;job.checked=Date.now()
+  job.delivery=code===0&&m.advanced(3)?'confirmed':'unconfirmed'
+  job.issues=[...m.seen]
+  if(m.advanced(1))job.peakDriftMs=m.peakMs
   report(job.delivery==='confirmed')
  })
 }

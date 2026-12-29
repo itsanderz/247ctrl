@@ -8,7 +8,7 @@
     "build:docs": "node docs/build.mjs",
     "build:deploy": "node deploy/build.mjs",
     "start": "node server.js",
-    "test": "node docs/build.mjs --check && node --test workflow.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs",
+    "test": "node docs/build.mjs --check && node --test continuity.test.mjs workflow.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs",
     "mcp:check": "node mcp.mjs --check",
     "mcp:codex": "node mcp.mjs --codex"
   },

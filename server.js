@@ -1,6 +1,7 @@
 import {assistant} from './assistant.mjs'
 import {vodId,download} from './twitch.js'
 import {prepare} from './prepare.mjs'
+import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify} from './supervisor.js'
 import {createRelay} from './relay.js'
@@ -61,8 +62,10 @@ let relay
 function sampleReceiver(job){
  const slot=jobs.indexOf(job)+1
  verify(job,ok=>{
-  if(job.lastVerified!==ok)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
-  job.lastVerified=ok
+  const key=[ok,...job.issues].join()
+  if(job.lastVerified!==key&&job.issues.length)note('Destination '+slot+' • Sample detected '+job.issues.join(', ')+'.','warning')
+  if(job.lastVerified!==key&&!job.issues.length)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
+  job.lastVerified=key
  })
 }
 function releaseIfFailed(){
@@ -191,10 +194,10 @@ function diagnostics(){
  })
  return {app:'247',schema:1,ready:tools,twitch,mode,importing:!!importing,logSaved,
   queued:state.videos.length,configured:state.outputs.length,freeBytes,playlistBytes:bytes,durationSeconds:elapsed,
-  liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
+  quality:source?.quality,liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
   live:source?.live||'inactive',switches:source?.switches||0,sourceAgeMs:age(source?.changed),
   outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
-   delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
+   issues:j.issues,peakDriftMs:j.peakDriftMs,delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
 }
 function broadcast(test,playlist=state.videos,scheduled=false){
@@ -205,7 +208,7 @@ function broadcast(test,playlist=state.videos,scheduled=false){
     testing=test
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
     const expected=Number(num)/Number(den)
-    if(state.live||(!test&&state.outputs.length>1&&process.env.SHARED_READER==='1'))relay=createRelay(dir,state.live,note)
+    if(state.live||(!test&&state.outputs.length>1&&process.env.SHARED_READER==='1'))relay=createRelay(dir,state.live,note,state.qualityPolicy)
     for(const o of test?[{name:'Local test'}]:state.outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
       jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
@@ -276,7 +279,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -298,7 +301,7 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
@@ -382,9 +385,18 @@ const server=http.createServer(async(req,res)=>{
     void importTwitch(id)
     return json({ok:true},202)
   }
+  if(url==='/api/quality'){
+    check(state.live,'Save a live source first.')
+    const policy=d.policy
+    check(Array.isArray(policy)&&policy.every(x=>[...symptoms,'observe'].includes(x)),'Choose valid monitoring options.')
+    state.qualityPolicy=policy.length?[...new Set(['observe',...policy])]:[]
+    save()
+    return json({ok:true})
+  }
   if(url==='/api/live'){
     check(d.url===''||validURL(d.url),'Enter a full live RTMP, RTMPS or SRT caller URL.')
     check(!state.outputs.some(o=>o.url===d.url||o.monitor&&o.monitor===d.url),'Use separate live and destination URLs.')
+    if(!d.url||state.live!==d.url)state.qualityPolicy=[]
     state.live=d.url
   }else if(url==='/api/output'){
     check(validURL(d.url)&&d.url!==state.live&&!state.outputs.some(o=>o.url===d.url),'Use a unique RTMP, RTMPS or SRT caller destination.')

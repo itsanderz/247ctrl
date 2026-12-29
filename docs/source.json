@@ -73,6 +73,8 @@
   "public/workflow.css",
   "public/workflow.js",
   "relay.js",
+  "continuity.mjs",
+  "continuity.test.mjs",
   "links.mjs",
   "prepare.mjs",
   "server.js",
