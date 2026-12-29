@@ -70,11 +70,15 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ing
   revision++
  }
  function pause(){
-  if(enabled())persist({...state.pilot,enabled:false})
+  const wasEnabled=enabled()
+  if(wasEnabled){state.pilot.enabled=false;revision++}
   if(ownedUntil)stop()
   if(poll==='Importing latest archive')cancel?.()
   ownedUntil=0
   status='Paused';poll='Idle';nextCheck=0
+  if(wasEnabled){
+   try{save()}catch{throw Error('Stopped in memory. Could not save pause. Fix storage before restarting.')}
+  }
  }
  function configure(d){
   if(d.action==='preview')return plan(d.recipe)
