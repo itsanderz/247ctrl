@@ -38,6 +38,8 @@
   "docs/source.json",
   "docs/verification.md",
   "healthcheck.js",
+  "mcp.mjs",
+  "mcp.test.mjs",
   "package.json",
   "public/app.js",
   "public/community.html",

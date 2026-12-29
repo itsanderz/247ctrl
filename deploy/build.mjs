@@ -5,7 +5,7 @@ process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const files={}
 for(const file of ['server.js','relay.js','supervisor.js','twitch.js','package.json','public/dashboard.js','public/dashboard.html','public/style.css','public/mark.svg','deploy/install.sh']){
  let text=fs.readFileSync(file,'utf8')
- if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Deploy on your server ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
+ if(file==='public/dashboard.html')text=text.replace('<a href="/docs#assistant-diagnostics">Connect assistant ↗</a>','').replace('<a class="tag" href="/docs#server-setup">Deploy on your server ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
  if(file==='public/dashboard.js')text=text.replace('Broadcast this playlist to all configured destinations?','Broadcast to all destinations and resume after server restarts until you press Stop stream?')
  if(file==='public/style.css')text=text.slice(text.indexOf('*{box-sizing'))
  files[file]=text

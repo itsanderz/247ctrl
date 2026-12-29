@@ -130,11 +130,46 @@ function sendFile(res,path,req){
  if(req?.method==='HEAD'||!size)return res.end()
  void pipeline(fs.createReadStream(path,{start,end}),res).catch(()=>res.destroy())
 }
+let testing=false
+// Keep credentials, labels and untrusted free text outside the assistant boundary.
+function diagnostics(){
+ const now=Date.now()
+ const age=at=>at?Math.max(0,now-at):null
+ const elapsed=state.videos.reduce((sum,v)=>sum+v.duration,0)
+ const bytes=state.videos.reduce((sum,v)=>sum+v.size,0)
+ let freeBytes=null
+ try{const disk=fs.statfsSync(dir);freeBytes=disk.bavail*disk.bsize}catch{}
+ const mode=!jobs.length?'idle':testing?'test':'broadcast'
+ const source=relay?.state
+ const recent=events.slice(0,20).map(({at,level,message})=>{
+  let event='other'
+  if(message==='Source • live')event='live'
+  else if(message==='Source • playlist')event='playlist'
+  else if(message.includes('retry in '))event=message.includes('stalled')?'stall':'retry'
+  else if(message.endsWith('Output progress resumed.'))event='recovered'
+  else if(message.startsWith('Started '))event='start'
+  else if(message==='Stop requested.')event='stop'
+  else if(message.startsWith('Resumed after'))event='restart'
+  else if(message.includes('Twitch')||message.includes('VOD'))event='import'
+  else if(level==='error')event='failure'
+  else if(level==='warning')event='warning'
+  else if(message==='Recording added.'||message==='Repeat added to queue.')event='queue'
+  return {ageMs:age(at),event,slot:Number(message.match(/^(?:Started )?destination ([1-5])\b/)?.[1])||null}
+ })
+ return {app:'247',schema:1,ready:tools,twitch,mode,importing:!!importing,logSaved,
+  queued:state.videos.length,configured:state.outputs.length,freeBytes,playlistBytes:bytes,durationSeconds:elapsed,
+  liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
+  live:source?.live||'inactive',switches:source?.switches||0,sourceAgeMs:age(source?.changed),
+  outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
+   fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
+  recent}
+}
 function broadcast(test){
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
     fs.writeFileSync(dir+'/queue.txt',state.videos.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
     if(resume&&!test){state.broadcast=true;save()}
+    testing=test
     if(state.live)relay=createRelay(dir,state.live,note)
     for(const o of test?[{name:'Local test'}]:state.outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
@@ -189,6 +224,7 @@ const server=http.createServer(async(req,res)=>{
     return json(events)
   }
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
+  if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
   if(!hosted&&!post&&url==='/api/state')return json({importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){

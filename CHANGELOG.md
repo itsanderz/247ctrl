@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0 — Read-only MCP diagnostics
+
+### Added
+- Ask an assistant about channel health, source changes, retry history and output progress without giving it stream keys.
+- Check free disk space and estimate upload needs for a continuously looping playlist.
+- Register with Codex CLI in one command or generate settings for another local stdio client.
+
 ## 0.1.0 — First public release
 
 Run a looping channel with MP4s or public Twitch recordings. Test privately before connecting up to five destinations. Live backup and the guided Hetzner installer are experimental.

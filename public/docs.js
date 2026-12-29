@@ -34,3 +34,10 @@ window.addEventListener('hashchange',reset)
 window.addEventListener('scroll',select,{passive:true})
 fetch('/api/site').then(r=>r.json()).then(s=>{if(s.hosted===false)document.querySelector('#openDash').hidden=false}).catch(()=>{})
 search()
+document.querySelector('#copyMcp').onclick=async()=>{
+ const status=document.querySelector('#mcpStatus')
+ try{
+  await navigator.clipboard.writeText('node mcp.mjs --codex')
+  status.textContent='Copied. Run it in your extracted 247 folder.'
+ }catch{status.textContent='Run node mcp.mjs --codex in your extracted 247 folder.'}
+}

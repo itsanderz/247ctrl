@@ -41,6 +41,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.ok((await (await get('/docs.md')).text()).includes('## Your first stream'))
  assert.equal((await get('/dashboard-preview.png')).headers.get('content-type'),'image/png')
  for(const [,id] of (await (await get('/')).text()).matchAll(/href="\/docs#([a-z-]+)"/g))assert.ok(docs.includes('id="'+id+'"'))
+ assert.equal((await get('/api/diagnostics')).status,hosted?404:200)
  if(hosted){assert.equal((await get('/api/health')).status,404);assert.equal((await get('/dashboard')).status,404);assert.equal((await get('/api/state')).status,404);return}
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',dir+'/demo.mp4'])
  for(let i=0;i<2;i++)await post('upload',fs.readFileSync(dir+'/demo.mp4'))
@@ -67,6 +68,8 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  const looped=j=>j.frame>0?j.frame>60:j.outputUs>2000000
  for(let i=0;i<100&&!looped((await state()).jobs[0]);i++)await pause(100)
  const local=(await state()).jobs[0]
+ const diag=await (await get('/api/diagnostics')).json()
+ assert.equal(diag.mode,'test');assert.ok(looped(diag.outputs[0]))
  assert.ok(looped(local),JSON.stringify(local))
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
@@ -148,6 +151,9 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  const first=receiver()
  console.log('Recovered destination in ms',await until(s=>frames>5&&s.jobs[0]?.retries>0))
  await until(()=>received>0)
+ const diag=await api('diagnostics')
+ assert.equal(diag.mode,'broadcast');assert.ok(diag.outputs[0].retries>0);assert.equal(diag.outputs[1].retries,0)
+ assert.doesNotMatch(JSON.stringify(diag),/private-|rtmp:/)
  const prior=received
  assert.ok(prior>0)
  first.kill('SIGKILL')
@@ -170,8 +176,10 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  const before=frames
  publisher.kill('SIGKILL')
  console.log('Live loss to backup picture in ms',await until(s=>s.relay.source==='playlist'&&frames>before&&!bright))
+ assert.equal((await api('diagnostics')).source,'playlist')
  send()
  console.log('Restored live picture in ms',await until(s=>s.relay.source==='live'&&bright,17000))
+ assert.equal((await api('diagnostics')).source,'live')
  assert.equal(sink.exitCode,null)
  assert.equal((await api('state')).jobs[0].retries,0)
  await api('stop',{});await until(s=>!s.jobs.length)

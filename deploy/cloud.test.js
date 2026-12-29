@@ -40,6 +40,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  const state=async()=> (await fetch(url+'/api/state',{headers})).json()
  await start()
  for(const path of ['/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
+ assert.equal((await fetch(url+'/api/diagnostics',{headers})).status,404)
  assert.equal((await fetch(url+'/_ready')).status,200)
  assert.equal((await post('stop',{}, {...headers,Origin:'https://elsewhere.example'})).status,403)
  assert.equal((await fetch(url+'/dashboard',{headers})).status,200)

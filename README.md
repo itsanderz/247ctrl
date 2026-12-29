@@ -22,6 +22,12 @@ Open the [local dashboard](http://127.0.0.1:3247/dashboard). Select **Add video*
 
 Keep port 3247 private. The local dashboard has no password. Run `docker compose stop` to stop the app and retain the media volume.
 
+## Ask your assistant about your channel
+
+With 247 running, use Node.js 22+ in the extracted folder. Run `node mcp.mjs --codex` to register the read-only tools with Codex CLI, then reopen your session. For other stdio clients, `node mcp.mjs --config` prints the configuration. No npm install or API key is needed.
+
+Try “Is my backup playing? Which destination retried?” See [MCP setup, privacy and removal](docs/guide.md#assistant-diagnostics).
+
 ## Where to run it
 
 | Goal | Start here | What you manage |

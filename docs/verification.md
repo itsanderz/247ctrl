@@ -12,6 +12,12 @@ The recovery test generates 1920×1080 video at 60 fps with solid colors and sil
 
 ## Local result
 
-A local run passed all seven groups. One receiver recovered in 2.306 seconds. The backup picture appeared after 0.830 seconds and the live picture returned after 4.616 seconds. These are single observations on loopback with synthetic media. They do not establish a production SLA, cloud capacity or cost per user.
+The v0.1.0 local run passed all seven groups. One receiver recovered in 2.306 seconds. The backup picture appeared after 0.830 seconds and the live picture returned after 4.616 seconds. These are single observations on loopback with synthetic media. They do not establish a production SLA, cloud capacity or cost per user.
 
 For a sustained benchmark, report the commit, server type, bitrate, destinations, run time, receiver-side interruptions, transfer totals and provider charges. Keep operator logs and credentials private.
+
+## MCP verification
+
+The v0.2.0 suite includes two stdio tests. They verify the four-tool interface, read-only annotations, refusal of writes and tool arguments, rejection of redirects, private data filtering, unavailable dashboards and bandwidth calculations. Playback tests also inspect diagnostics during a private test, destination recovery and source switching.
+
+To verify a client manually, run `node mcp.mjs --check` and connect using [the setup guide](guide.md#assistant-diagnostics). Confirm the four tools are available. Start a private test with no live input configured and check that output_status reports local progress. Stop playback from the dashboard and confirm channel_health reports idle.

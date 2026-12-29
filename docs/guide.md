@@ -136,3 +136,21 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 Open **Activity** in the dashboard to see the last 40 events. Select **Problems only** for warnings and failures. **Download logs** saves up to 200 recent events including retries, source changes and stops. Times in the download are Unix milliseconds. Destination numbers follow the order at startup.
 
 Review any report before sharing. Leave out keys, private URLs, recordings and personal details. Open **Community** to suggest a feature or report a bug. Check which server receives your message before submitting.
+
+## Assistant diagnostics
+
+Use an MCP assistant to check 247 without handing over a stream key. Start 247 first. Keep the extracted folder in a permanent location. You need Node.js 22 or newer on the assistant’s computer, including when 247 runs in Docker.
+
+1. Open a terminal in the extracted 247 folder. With Codex CLI installed, run `node mcp.mjs --codex`. It checks the dashboard first and preserves existing entries named 247ctrl.
+2. For another stdio client, run `node mcp.mjs --config` instead. Merge the printed 247ctrl entry into the client’s MCP settings. Keep existing entries. Run the command on the computer that starts the assistant.
+3. Restart your assistant session. Ask “Use 247ctrl to check my channel. Is the backup playing? Which outputs retried?”
+4. If the connection fails, run `node mcp.mjs --check`. Confirm the dashboard is running on port 3247. For another port set the PORT environment variable before registration. If you move the folder, remove the previous entry with `codex mcp remove 247ctrl` and register again. To disconnect, remove that entry and restart the session.
+
+**Private server access.** For Docker on another server, first open the SSH tunnel in Server setup. Keep the tunnel open during diagnosis. The browser-only Hetzner installation and public marketing site do not expose this interface. Never expose port 3247 publicly.
+
+**What your assistant receives.** The local adapter only reads `/api/diagnostics` on loopback. Your assistant may share results with its model provider. The tools omit keys, URLs, names, raw logs, recordings and feedback. Other tools enabled in your assistant have their own permissions.
+
+- **channel_health** checks readiness, the selected source and backup status.
+- **output_status** shows numbered publishers, local progress, retry counts and delays. Check the destination preview to confirm viewer delivery.
+- **recent_events** summarizes up to 20 recent events. A switch to playlist can also happen during startup.
+- **capacity_estimate** reports filesystem space and projects 30 days of continuous playback using the playlist’s average bitrate and all configured outputs. Repeated clips count toward play time. This excludes protocol overhead, live traffic and retries. It cannot measure your provider’s bill.
