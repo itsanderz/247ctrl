@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0 — First public release
+
+Run a looping channel with MP4s or public Twitch recordings. Test privately before connecting up to five destinations. Live backup and the guided Hetzner installer are experimental.
+
 ### Added
 - Choose between an existing Linux server and the guided Hetzner installer. Browse the project roadmap in Community.
 - Download recent channel activity and filter the dashboard to show problems only. Up to 200 events survive a restart.

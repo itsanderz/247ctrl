@@ -11,6 +11,6 @@
 ## Exploring
 - Managed hosting with one channel and 1 TB of storage. The waitlist is open and pricing is provisional.
 - OBS overlays and alerts that work independently of the broadcast server.
-- Read-only diagnostics for assistants.
+- Read-only MCP diagnostics for assistants. Check channel health, frame progress, retry counts and recent source changes without exposing keys or granting broadcast controls.
 
 These are priorities, not delivery dates. Use Community to suggest a different priority. Include the task, your current workaround and the result you need.
