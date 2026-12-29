@@ -141,8 +141,10 @@ test('active handoff keeps the first receiver connected and rejects stale sessio
  fs.writeFileSync(dir+'/state.json',JSON.stringify({videos:[{id:'clip'}],outputs}))
  const frames=[0,0]
  const receivers=outputs.map((o,i)=>{
-  const p=start('ffmpeg',['-v','error','-listen','1','-analyzeduration','200000','-i',o.url,'-map','0','-c','copy','-progress','pipe:1','-f','null','-'])
-  p.stdout.on('data',b=>{const n=b.toString().match(/frame=\s*(\d+)/);if(n)frames[i]=+n[1]})
+  // Count decoded pixels. Stream-copy progress can omit frame counters.
+  const p=start('ffmpeg',['-v','error','-listen','1','-analyzeduration','200000','-i',o.url,
+   '-map','0:v:0','-vf','scale=2:2,format=gray','-threads','1','-f','rawvideo','pipe:1'])
+  p.stdout.on('data',b=>{frames[i]+=b.length/4})
   return p
  })
  const app=start(process.execPath,['server.js'],{DATA_DIR:dir,PORT:'33380',SITE_ONLY:'0',BIND:'127.0.0.1',RESUME_BROADCAST:'0'})
@@ -155,7 +157,7 @@ test('active handoff keeps the first receiver connected and rejects stale sessio
  await api('start',{initialOutputs:['0'],confirm:true})
  for(let i=0;i<110&&(!frames[0]||!(await api('state')).standby?.ready);i++)await pause(100)
  const s=await api('state'),prior=frames[0]
- assert.ok(s.standby.ready&&prior>0)
+ assert.ok(s.standby.ready&&prior>0,JSON.stringify({prior,standbyReady:s.standby.ready,relay:s.relay,jobs:s.jobs}))
  assert.equal(frames[1],0)
  assert.equal(s.jobs.length,1)
  const request={session:s.standby.session,confirm:true}
