@@ -13,6 +13,7 @@
 <a href="#autopilot-and-visual-workflows">Autopilot and visual workflows</a>
 <a href="#automatic-twitch-archives">Automatic Twitch archives</a>
 <a href="#twitch-imports">Twitch imports</a>
+<a href="#checking-recordings-and-delivery">Checking recordings and delivery</a>
 <a href="#preparing-uploads">Preparing uploads</a>
 <a href="#playlist-compatibility">Playlist compatibility</a>
 <a href="#multistreaming">Multistreaming</a>
@@ -61,6 +62,9 @@
 <ol><li>In <strong>Import from Twitch</strong>, paste a link such as <code>https://www.twitch.tv/videos/123456789</code>.</li><li>Confirm your rights and select <strong>Import VOD</strong>. Keep the server online. The transfer continues if you leave the page.</li><li>Check <strong>Activity</strong> if the recording does not appear. Select the clip to preview it before broadcasting.</li></ol>
 <p>247 imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. The input and output must each fit within 10 GB. One import can run at a time.</p>
 <p>For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use <strong>Add video</strong>. The importer does not use browser cookies or account credentials.</p></section>
+<section id="checking-recordings-and-delivery"><h2><a href="#checking-recordings-and-delivery">Checking recordings and delivery</a></h2><p>Stop playout and pause Autopilot, then choose <strong>Check library</strong>. The scan reads each distinct file once and compares its SHA-256 with the original upload. Leave the dashboard open until the scan finishes. Storage totals count file bytes once per hard-linked file and exclude temporary data and filesystem overhead. Older clips without a checksum appear as unverified.</p>
+<p>If the scan finds a missing or damaged recording, 247ctrl blocks playlists containing it. Remove the affected positions or restore the original files and run the scan again. Each start also checks file type and size. Run the full scan after restoring a backup to catch changes that preserve file length.</p>
+<p>Open <strong>Receiver history</strong> for the ten latest playback checks. Export up to 500 local samples as JSON, including the output position, time, check duration, result and quality warnings. A confirmed sample means that audio and video advanced during the check. A frozen picture or silence can still be present. Checks cannot establish uninterrupted delivery between samples.</p></section>
 <section id="preparing-uploads"><h2><a href="#preparing-uploads">Preparing uploads</a></h2><p>Select an MP4 in Mission Control. Pause and reselect the same file to resume after a restart. Your browser checks the saved portion locally and sends only missing 4 MiB chunks. One incomplete upload is kept per installation for about 24 hours. Use <strong>Discard paused upload</strong> to switch files. Keep at least 1 GB free beyond the upload, plus space for any conversion.</p>
 <p>Choose <strong>Auto</strong> to keep compatible clips through 1080p byte-for-byte and downscale larger SDR landscape clips to fit 1080p. Downscaling is lossy. Stop playout and pause Autopilot before conversion. Your original local file stays intact. Playlist matching still applies.</p>
 <p>For multi-clip playlists, the server reads up to 2 MiB from the next distinct file into the operating system cache near its estimated start. Timing can differ during failover or retries. Set <code>READ_AHEAD=0</code> to disable this.</p>

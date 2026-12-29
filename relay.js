@@ -3,20 +3,39 @@ import {spawn} from 'node:child_process'
 import {quiet,playlist,copy,retryDelay} from './supervisor.js'
 
 // Read complete FLV tags, including PreviousTagSize, from our FFmpeg remuxers.
-function parser(accept){
- let buf=Buffer.alloc(0),header=true
+export function parser(accept){
+ // Contiguous tags are views. A split tag gets exactly one payload allocation.
+ const prefix=Buffer.allocUnsafe(11)
+ let skip=13,used=0,partial
  return chunk=>{
-  buf=buf.length?Buffer.concat([buf,chunk]):chunk
-  if(header){
-   if(buf.length<13)return
-   buf=buf.subarray(13);header=false
-  }
-  while(buf.length>=11){
-   const size=15+buf.readUIntBE(1,3)
-   if(buf.length<size)return
-   const tag=buf.subarray(0,size)
-   buf=buf.subarray(size)
-   if(size>=17&&(tag[0]===8||tag[0]===9))accept(tag)
+  let pos=Math.min(skip,chunk.length)
+  skip-=pos
+  while(pos<chunk.length){
+   if(!partial){
+    if(!used&&chunk.length-pos>=11){
+     const size=15+chunk.readUIntBE(pos+1,3)
+     if(chunk.length-pos>=size){
+      const tag=chunk.subarray(pos,pos+size)
+      pos+=size
+      if(size>=17&&(tag[0]===8||tag[0]===9))accept(tag)
+      continue
+     }
+    }
+    const n=Math.min(11-used,chunk.length-pos)
+    chunk.copy(prefix,used,pos,pos+n)
+    used+=n;pos+=n
+    if(used<11)return
+    partial=Buffer.allocUnsafe(15+prefix.readUIntBE(1,3))
+    prefix.copy(partial)
+   }
+   const n=Math.min(partial.length-used,chunk.length-pos)
+   chunk.copy(partial,used,pos,pos+n)
+   used+=n;pos+=n
+   if(used===partial.length){
+    const tag=partial
+    partial=null;used=0
+    if(tag.length>=17&&(tag[0]===8||tag[0]===9))accept(tag)
+   }
   }
  }
 }

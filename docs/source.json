@@ -89,5 +89,7 @@
   "intake.mjs",
   "obs.mjs",
   "public/intake.js",
-  "intake.test.mjs"
+  "intake.test.mjs",
+  "reliability.mjs",
+  "reliability.test.mjs"
 ]

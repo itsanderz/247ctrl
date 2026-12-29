@@ -1,3 +1,4 @@
+import {audit,identity,journal,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
 import {configureOBS} from './obs.mjs'
 import {assistant} from './assistant.mjs'
@@ -61,9 +62,15 @@ function link(key){
 }
 function check(cond,msg){if(!cond)throw new Error(msg)}
 let relay
+const receiptsLog=hosted?null:journal(dir)
+
 function sampleReceiver(job){
+ const began=Date.now()
  const slot=jobs.indexOf(job)+1
  verify(job,ok=>{
+  const at=Date.now()
+  if(!receiptsLog.append({slot,at,elapsedMs:Math.max(0,at-began),confirmed:ok,issues:job.issues}))
+   note('Receiver history could not be saved. Check free space.','warning')
   const key=[ok,...job.issues].join()
   if(job.lastVerified!==key&&job.issues.length)note('Destination '+slot+' • Sample detected '+job.issues.join(', ')+'.','warning')
   if(job.lastVerified!==key&&!job.issues.length)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
@@ -122,8 +129,13 @@ async function register(id,name,path,twitchId,digest){
       const size=fs.statSync(path).size
       check(size>0&&size<=10e9,'Use a video up to 10 GB.')
       // Identical uploads share disk blocks but remain independently removable.
-      const prior=digest&&state.videos.find(v=>v.digest===digest&&v.size===size)
+      const prior=digest&&state.videos.find(v=>!v.quarantined&&v.digest===digest&&v.size===size)
+      let reusable=false
       if(prior){
+       try{reusable=(await verifyMedia(dir,prior)).status==='verified'}catch{}
+       if(!reusable){prior.quarantined=true;save();note('A stored copy failed verification. Check the library before starting.','warning')}
+      }
+      if(reusable){
         const link=path+'.link'
         try{fs.linkSync(dir+'/'+prior.id+'.mp4',link);fs.renameSync(link,path)}
         catch{fs.rmSync(link,{force:true})}
@@ -215,6 +227,10 @@ function diagnostics(){
 function broadcast(test,playlist=state.videos,scheduled=false){
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
+    for(const v of playlist){
+     check(!v.quarantined,'A recording failed verification. Remove or restore it and check the library.')
+     try{identity(dir,v)}catch{throw Error('A recording is missing or has changed. Check the library.')}
+    }
     fs.writeFileSync(dir+'/queue.txt',playlist.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
@@ -293,7 +309,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -308,6 +324,7 @@ const server=http.createServer(async(req,res)=>{
     res.setHeader('Content-Disposition','attachment; filename="247-health.json"')
     return json(diagnostics())
   }
+  if(!hosted&&!post&&url==='/api/receivers')return json(receiptsLog.view())
   if(!hosted&&!post&&url==='/api/logs'){
     res.setHeader('Content-Disposition','attachment; filename="247-activity.json"')
     return json(events)
@@ -435,6 +452,17 @@ const server=http.createServer(async(req,res)=>{
   check((staging||!jobs.length)&&!busy,'Stop playout before making changes.')
   check(staging||!pilot.enabled(),'Pause Autopilot before changing destinations, deleting clips or starting manually.')
   const i=state.videos.findIndex(v=>v.id===d.id)
+  if(url==='/api/audit'){
+    busy=true
+    try{
+     const report=await audit(dir,state.videos)
+     const failures=new Set(report.failed)
+     state.videos.forEach((v,i)=>{if(failures.has(i+1))v.quarantined=true;else delete v.quarantined})
+     save()
+     note('Library check • '+report.verified+' verified, '+report.failed.length+' failed, '+report.unknown+' without checksums.',report.failed.length?'warning':'info')
+     return json(report)
+    }finally{busy=false}
+  }
   if(url==='/api/twitch'){
     const id=vodId(d.url)
     check(id,'Paste a Twitch video link such as https://www.twitch.tv/videos/123456.')

@@ -98,6 +98,14 @@ Use a public Twitch recording that you own or have permission to rebroadcast. Na
 
 For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
 
+## Checking recordings and delivery
+
+Stop playout and pause Autopilot, then choose **Check library**. The scan reads each distinct file once and compares its SHA-256 with the original upload. Leave the dashboard open until the scan finishes. Storage totals count file bytes once per hard-linked file and exclude temporary data and filesystem overhead. Older clips without a checksum appear as unverified.
+
+If the scan finds a missing or damaged recording, 247ctrl blocks playlists containing it. Remove the affected positions or restore the original files and run the scan again. Each start also checks file type and size. Run the full scan after restoring a backup to catch changes that preserve file length.
+
+Open **Receiver history** for the ten latest playback checks. Export up to 500 local samples as JSON, including the output position, time, check duration, result and quality warnings. A confirmed sample means that audio and video advanced during the check. A frozen picture or silence can still be present. Checks cannot establish uninterrupted delivery between samples.
+
 ## Preparing uploads
 
 Select an MP4 in Mission Control. Pause and reselect the same file to resume after a restart. Your browser checks the saved portion locally and sends only missing 4 MiB chunks. One incomplete upload is kept per installation for about 24 hours. Use **Discard paused upload** to switch files. Keep at least 1 GB free beyond the upload, plus space for any conversion.

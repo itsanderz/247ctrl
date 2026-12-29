@@ -1,3 +1,4 @@
+let checkingLibrary=false
 const $=s=>document.querySelector(s)
 let data,last='',uploading=false,policyKey
 const rules=$('#qualityRules')
@@ -51,6 +52,7 @@ async function refresh(){
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
+ $('#audit').disabled=busy||!videos.length||checkingLibrary
  $('#obsPanel').hidden=!data.localOBS
  $('#discardUpload').hidden=!data.pausedUpload||uploading
  $('#upload').disabled=!!data.importing||uploading;$('#destination button').disabled=busy
@@ -311,4 +313,34 @@ function paintCanvas(r,healthy){
  const flow=healthy&&r?.source!=='waiting'?(r?.source==='live'?'live air mix':'media queue mix'):''
  if(patch.dataset.flow!==flow){patch.dataset.flow=flow;requestAnimationFrame(wires)}
  if(!$('#advice').textContent)$('#advice').textContent=data.mode==='test'?'Rehearsing locally. No broadcast is leaving this server.':jobs.some(j=>j.status==='starting')?'Starting publishers…':'Check delivery at each destination. The canvas shows local progress.'
+}
+
+async function showReceivers(){
+ const list=$('#recentSamples')
+ try{
+  const {rows,saved}=await (await fetch('/api/receivers')).json()
+  const count=rows.filter(r=>r.confirmed).length
+  list.replaceChildren(el('p',rows.length?count+' of '+rows.length+' samples confirmed. Showing the latest 10.':'No receiver checks yet. Add a playback address to an output to start.'))
+  if(!saved)list.append(el('p','History could not be saved or loaded. Check disk space and permissions.'))
+  for(const r of rows.slice(0,10)){
+   list.append(el('p',new Date(r.at).toLocaleString()+' · Output '+r.slot+' · '+(r.confirmed?'Received':'Unconfirmed')+(r.issues.length?' · '+r.issues.join(', '):'')))
+  }
+ }catch{list.textContent='Could not load receiver history. Try refreshing.'}
+}
+$('#samples').ontoggle=()=>{if($('#samples').open)showReceivers()}
+$('#reloadSamples').onclick=showReceivers
+$('#audit').onclick=async()=>{
+ const message=$('#auditResult')
+ checkingLibrary=true
+ $('#audit').disabled=true
+ message.textContent='Checking saved recordings. This reads each distinct file once…'
+ try{
+  const r=await fetch('/api/audit',{method:'POST',headers:{'X-247':'1'},body:'{}'})
+  const d=await r.json()
+  if(!r.ok)throw Error(d.error)
+  message.textContent=d.verified+' of '+d.checked+' verified · '+(d.uniqueBytes/1e9).toFixed(2)+' GB of files · '+(d.sharedBytes/1e9).toFixed(2)+' GB saved by sharing.'+
+   (d.unknown?' No original checksum for '+d.unknown+' clips.':'')+
+   (d.failed.length?' Remove or restore clips at positions '+d.failed.join(', ')+' and check again before starting.':'')
+ }catch(e){message.textContent=e.message}
+ finally{checkingLibrary=false;refresh()}
 }

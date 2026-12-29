@@ -64,6 +64,20 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(fs.statSync(dir+'/'+id+'.mp4').ino,fs.statSync(dir+'/'+repeated.id+'.mp4').ino)
  await post('remove',{id:repeated.id})
  const bytes=fs.readFileSync(dir+'/demo.mp4')
+ const broken=Buffer.from(bytes)
+ broken[broken.length-1]^=1
+ fs.writeFileSync(dir+'/'+id+'.mp4',broken)
+ assert.deepEqual((await post('audit')).failed,[1,2])
+ await assert.rejects(post('start',{test:true}),/verification/)
+ assert.equal(JSON.parse(fs.readFileSync(dir+'/state.json')).videos[0].quarantined,true)
+ await post('upload',bytes)
+ const fresh=(await state()).videos[2]
+ assert.deepEqual(fs.readFileSync(dir+'/'+fresh.id+'.mp4'),bytes)
+ await post('remove',{id:fresh.id})
+ fs.writeFileSync(dir+'/'+id+'.mp4',bytes)
+ const report=await post('audit')
+ assert.equal(report.verified,2)
+ assert.equal(report.sharedBytes,bytes.length)
  const preview=(range,method='GET')=>fetch('http://127.0.0.1:'+port+'/video/'+id,{method,headers:{range}})
  for(const [range,lo,hi] of [['bytes=0-31',0,32],['bytes=-8',bytes.length-8,bytes.length],['bytes=33-',33,bytes.length]]){
   const r=await preview(range)
@@ -231,6 +245,9 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await until(s=>s.jobs[0]?.status==='running')
  await api('verify',{id:(await api('state')).outputs[0].id})
  await until(s=>s.jobs[0].delivery==='unconfirmed',18000)
+ const history=await api('receivers')
+ assert.deepEqual(history.rows.map(x=>x.confirmed),[false,true])
+ assert.doesNotMatch(JSON.stringify(history),/private-check/)
  await api('stop',{});await until(s=>!s.jobs.length)
 })
 
