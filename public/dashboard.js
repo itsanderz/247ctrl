@@ -52,6 +52,11 @@ async function refresh(){
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
+ $('#standby').hidden=running
+ $('#standby').disabled=busy||!tools||!videos.length||!outputs.length
+ $('#promote').hidden=!data.standby
+ $('#promote').disabled=!data.standby?.ready
+ $('#promote').textContent=data.standby?.ready?'Take over':'Standby not ready'
  $('#audit').disabled=busy||!videos.length||checkingLibrary
  $('#obsPanel').hidden=!data.localOBS
  $('#discardUpload').hidden=!data.pausedUpload||uploading
@@ -67,7 +72,7 @@ async function refresh(){
  renderRules(r?.quality,busy)
  const seconds=videos.reduce((sum,v)=>sum+(v.duration||0),0)
  const healthy=jobs.filter(j=>j.status==='running'&&Date.now()-j.updated<5000).length
- $('#program').textContent=!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
+ $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
  $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
  $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
  $('#protection').textContent=!data.liveConfigured?'Off':r?.backup==='ready'?'Ready':r?.backup||'Configured'
@@ -82,12 +87,14 @@ async function refresh(){
   r?.live==='incompatible'?'Match the live encoder to the playlist. Your playlist stays on air.':
   jobs.some(j=>j.status==='retrying')?'Reconnecting the affected output automatically. Other destinations keep running.':
   !outputs.length?'Add a destination when you’re ready to broadcast.':
+  data.standby?.active?'Only the selected outputs are live here. Take over adds the remaining outputs. Stop their previous publisher first.':
+  data.standby?'This server is playing locally. Before taking over, stop the previous publisher and disable its automatic restart. Restart standby after playlist changes.':
   !running?'Choose Local test to rehearse, or Go live to start your playlist.':''
 
  $('#source').textContent=r?'Source · '+r.source+(data.liveConfigured?' · Shield backup '+r.backup+' · Live input '+r.live+' · '+r.switches+' switches':' · Shared reader'):data.liveConfigured?'Live source saved':'Playlist only'
  $('#live button').disabled=$('#clear').disabled=busy
  $('#clear').hidden=!data.liveConfigured
- if(data.mode==='test'&&healthy===1)$('#state').textContent='Local rehearsal'
+ if(data.mode==='test'&&healthy===1)$('#state').textContent=data.standby?(data.standby.ready?'Standby ready':'Checking standby'):'Local rehearsal'
  if(data.mode==='broadcast'&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
  if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed'))$('#state').textContent='Check outputs'
  $('#jobs').replaceChildren(...jobs.map((j,i)=>{
@@ -156,6 +163,11 @@ $('#obsSetup').onsubmit=async e=>{
 }
 
 $('#destination').onsubmit=async e=>{e.preventDefault();const [name,url,monitor]=e.target.querySelectorAll('input');if(await action('output',{name:name.value,url:url.value,monitor:monitor.value,autoCheck:$('#autoCheck').checked}))$('#destination').reset()}
+$('#standby').onclick=()=>action('start',{test:true,standby:true})
+$('#promote').onclick=()=>{
+ const session=data.standby?.session
+ if(session&&confirm('Is the previous publisher stopped? Take over all configured outputs now?'))action('promote',{session,confirm:true})
+}
 $('#test').onclick=()=>action('start',{test:true})
 $('#start').onclick=()=>confirm('Broadcast this playlist to all configured destinations?')&&action('start')
 $('#stop').onclick=()=>action('stop')

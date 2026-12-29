@@ -123,6 +123,51 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
 })
 
 import {retryDelay} from './supervisor.js'
+test('active handoff keeps the first receiver connected and rejects stale sessions',{timeout:35000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'handoff-'))
+ const children=[]
+ function start(cmd,args,env={}){
+  const p=spawn(cmd,args,{env:{...process.env,...env},stdio:['ignore','pipe','ignore']})
+  children.push(p)
+  return p
+ }
+ t.after(async()=>{
+  for(const p of children)if(p.exitCode===null&&p.signalCode===null)p.kill()
+  await Promise.all(children.map(p=>p.exitCode===null&&p.signalCode===null?once(p,'exit'):null))
+  fs.rmSync(dir,{force:true,recursive:true})
+ })
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','sine=frequency=500','-t','4','-c:v','libx264','-g','30','-c:a','aac',dir+'/clip.mp4'])
+ const outputs=[0,1].map(i=>({id:String(i),name:'output'+i,url:'rtmp://127.0.0.1:'+(33381+i)+'/live/test'}))
+ fs.writeFileSync(dir+'/state.json',JSON.stringify({videos:[{id:'clip'}],outputs}))
+ const frames=[0,0]
+ const receivers=outputs.map((o,i)=>{
+  const p=start('ffmpeg',['-v','error','-listen','1','-analyzeduration','200000','-i',o.url,'-map','0','-c','copy','-progress','pipe:1','-f','null','-'])
+  p.stdout.on('data',b=>{const n=b.toString().match(/frame=\s*(\d+)/);if(n)frames[i]=+n[1]})
+  return p
+ })
+ const app=start(process.execPath,['server.js'],{DATA_DIR:dir,PORT:'33380',SITE_ONLY:'0',BIND:'127.0.0.1',RESUME_BROADCAST:'0'})
+ await once(app.stdout,'data')
+ const api=async(route,body)=>{
+  const r=await fetch('http://127.0.0.1:33380/api/'+route,body?{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)}:{})
+  return r.json()
+ }
+ await pause(400)
+ await api('start',{initialOutputs:['0'],confirm:true})
+ for(let i=0;i<110&&(!frames[0]||!(await api('state')).standby?.ready);i++)await pause(100)
+ const s=await api('state'),prior=frames[0]
+ assert.ok(s.standby.ready&&prior>0)
+ assert.equal(frames[1],0)
+ assert.equal(s.jobs.length,1)
+ const request={session:s.standby.session,confirm:true}
+ assert.equal((await api('promote',request)).ok,true)
+ assert.ok((await api('promote',request)).error)
+ for(let i=0;i<100&&!frames[1];i++)await pause(100)
+ assert.ok(frames[0]>prior&&frames[1]>0)
+ assert.ok(receivers.every(p=>p.exitCode===null))
+ assert.equal((await api('state')).jobs.length,2)
+ await api('stop',{})
+})
+
 test('retry delay grows and caps',()=>{
  assert.deepEqual([1,2,3,15].map(retryDelay),[2000,3000,4500,30000])
 })
@@ -174,6 +219,11 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  let received=0
  second.stdout.on('data',b=>{const m=b.toString().match(/frame=\s*(\d+)/);if(m)received=+m[1]})
  await api('output',{name:'second',url:secondURL})
+ const [firstId,secondId]=(await api('state')).outputs.map(o=>o.id)
+ await assert.rejects(api('start',{initialOutputs:[firstId]}),/Confirm/)
+ for(const list of [[],[secondId],[firstId,secondId],['invalid']]){
+  await assert.rejects(api('start',{initialOutputs:list,confirm:true}),/first configured/)
+ }
  await pause(350)
  await api('start',{})
  await assert.rejects(api('start',{}),/Stop playout/)
@@ -209,7 +259,20 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await api('quality',{policy:[]})
  frames=0
  const sink=receiver()
- await pause(400);await api('start',{})
+ await pause(400)
+ await assert.rejects(api('start',{standby:true}),/manual local test/)
+ await api('start',{test:true,standby:true})
+ await until(s=>s.standby?.ready)
+ const session=(await api('state')).standby.session
+ assert.equal(frames,0)
+ assert.equal((await api('state')).mode,'test')
+ await assert.rejects(api('promote',{session}),/Confirm/)
+ await assert.rejects(api('promote',{session:'stale',confirm:true}),/Confirm/)
+ assert.doesNotMatch(JSON.stringify(await api('report')),new RegExp(session))
+ await api('promote',{session,confirm:true})
+ await assert.rejects(api('promote',{session,confirm:true}),/Confirm/)
+ assert.equal((await api('state')).standby,null)
+ assert.equal((await api('state')).mode,'broadcast')
  await until(s=>s.relay.source==='playlist'&&frames>10&&!bright)
  const publisher=send()
  await until(s=>s.relay.source==='live'&&bright)

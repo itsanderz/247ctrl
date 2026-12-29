@@ -92,6 +92,7 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ standby=null
  uncache?.()
  if(jobs.length)note('Stop requested.')
  relay?.stop();relay=null
@@ -190,7 +191,7 @@ function sendFile(res,path,req){
  if(req?.method==='HEAD'||!size)return res.end()
  void pipeline(fs.createReadStream(path,{start,end}),res).catch(()=>res.destroy())
 }
-let testing=false
+let testing=false,standby=null
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
 function diagnostics(){
  const now=Date.now()
@@ -224,7 +225,37 @@ function diagnostics(){
    issues:j.issues,peakDriftMs:j.peakDriftMs,delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
 }
-function broadcast(test,playlist=state.videos,scheduled=false){
+function snapshot(){
+ return JSON.stringify([state.videos.map(v=>v.id),state.outputs.map(o=>o.id),state.live,state.qualityPolicy])
+}
+function promotionReady(){
+ const r=relay?.state
+ return Boolean(standby&&jobs.length===(standby.active||1)&&testing===!standby.active&&
+  jobs.every(j=>j.status==='running'&&!j.degraded&&Date.now()-j.updated<2500)&&r?.backup==='ready'&&
+  (r.source==='playlist'||r.source==='live'&&r.live==='healthy'&&!r.quality?.holding)&&
+  !pilot.enabled()&&standby.snapshot===snapshot())
+}
+function promote(d){
+ check(d.confirm===true&&standby&&d.session===standby.session,'Confirm this standby session first.')
+ check(promotionReady(),'Standby is not ready or the queue changed. Check the source and restart standby.')
+ if(resume){state.broadcast=true;save()}
+ const {active,expected}=standby
+ standby=null;testing=false
+ if(!active){
+  const rehearsal=jobs[0]
+  jobs=[]
+  rehearsal.stop()
+ }
+ publish(false,expected,state.outputs.slice(active))
+ note('Standby promoted. Check receiver playback.')
+}
+function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=null){
+    let active=0
+    if(subset!==null){
+     check(!resume&&!test&&!scheduled&&!warm&&Array.isArray(subset)&&subset.length>0&&subset.length<state.outputs.length&&subset.every((id,i)=>id===state.outputs[i].id),'Choose the first configured outputs in order and disable automatic resume.')
+     active=subset.length
+    }
+    check(!warm||test&&!scheduled&&state.outputs.length,'Standby requires a manual local test and a configured output.')
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
     for(const v of playlist){
@@ -236,14 +267,18 @@ function broadcast(test,playlist=state.videos,scheduled=false){
     testing=test
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
     const expected=Number(num)/Number(den)
-    if(state.live||(!test&&state.outputs.length>1&&process.env.SHARED_READER==='1'))relay=createRelay(dir,state.live,note,state.qualityPolicy)
-    for(const o of test?[{name:'Local test'}]:state.outputs){
+    if(active||warm||state.live||(!test&&state.outputs.length>1&&process.env.SHARED_READER==='1'))relay=createRelay(dir,state.live,note,state.qualityPolicy)
+    standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
+    publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
+    uncache?.()
+    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
+}
+function publish(test,expected,outputs){
+    for(const o of test?[{name:'Local test'}]:outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
       jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
       note('Started '+label)
     }
-    uncache?.()
-    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }
 let pilot,interval
 if(!hosted){
@@ -332,7 +367,7 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
@@ -435,6 +470,10 @@ const server=http.createServer(async(req,res)=>{
    if(resume)save()
    return json({ok:true})
   }
+  if(url==='/api/promote'){
+    promote(d)
+    return json({ok:true})
+  }
   if(url==='/api/retry'){
     const job=jobs.find(j=>j.outputId&&j.outputId===d.id)
     check(job&&!testing,'Choose a destination waiting to retry.')
@@ -504,7 +543,8 @@ const server=http.createServer(async(req,res)=>{
   else if(url==='/api/remove'&&i>=0){state.videos.splice(i,1);save();fs.rmSync(dir+'/'+d.id+'.mp4',{force:true})}
   else if(url==='/api/move'&&i>=0){const j=i+(d.down?1:-1);if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]}
   else if(url==='/api/start'){
-    broadcast(d.test===true)
+    if('initialOutputs' in d)check(d.confirm===true&&d.initialOutputs!==null,'Confirm the initial output selection.')
+    broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)
   }else return json({},404)
   save();return json({ok:true})
  }catch(e){if(!res.headersSent)json({error:e.code?'Could not read media or save data. Check the file and disk space.':e.message},400)}

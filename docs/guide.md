@@ -98,6 +98,24 @@ Use a public Twitch recording that you own or have permission to rebroadcast. Na
 
 For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
 
+## Taking over from another server
+
+Prepare a separate installation with matching media, outputs and a live source reachable from both servers. Choose **Warm standby**. It runs the playlist and Shield locally without publishing. It uses CPU and may pull another copy of the live feed. A standby does not copy files or synchronize the exact playback position.
+
+1. Wait for **Standby ready**. If the queue changes, stop and restart standby.
+2. Ensure the previous publisher cannot reconnect. Stop it and disable its restart policy. If you cannot confirm it has stopped, do not take over.
+3. Choose **Take over** and confirm. The prepared relay stays open and the outputs start at a keyframe. Verify each receiver.
+
+This is an operator-controlled handoff. The two servers cannot elect a leader on their own. For orchestration, use a single external authority that can prevent the old host from publishing. Disable independent broadcast auto-resume on both hosts. A session ID guards against stale clicks on one server only.
+
+Use two-second keyframes for faster joins. Platform buffering, network faults and longer keyframe intervals can increase recovery time. Rehearse on private test destinations before using this for a live show.
+
+### Sharing destinations between two active servers
+
+Advanced operators can keep selected outputs running during takeover. Configure this server’s own destinations first and the peer’s destinations last. With automatic resume disabled, send a local authenticated POST to `/api/start` with `{"initialOutputs":["first-output-id"],"confirm":true}`. Use the actual first output ID from `/api/state`. The selection must be a nonempty prefix shorter than the full list. Use complementary, non-overlapping selections on the peer. Each server must be able to read the same source independently.
+
+After confirming the peer cannot publish, use **Take over**. For automation, read `standby.ready` and `standby.session` from the state endpoint and POST `{"session":"current-session-id","confirm":true}` to `/api/promote` with the same operator authentication and `X-247: 1` header. Promotion adds the remaining publishers to the running relay. A repeated request is rejected. Do not use ordinary **Go live** for partial operation, as it starts every output.
+
 ## Checking recordings and delivery
 
 Stop playout and pause Autopilot, then choose **Check library**. The scan reads each distinct file once and compares its SHA-256 with the original upload. Leave the dashboard open until the scan finishes. Storage totals count file bytes once per hard-linked file and exclude temporary data and filesystem overhead. Older clips without a checksum appear as unverified.
