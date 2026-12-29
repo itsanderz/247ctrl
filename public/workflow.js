@@ -2,7 +2,7 @@
  const root=document.querySelector('#pilot')
  root.innerHTML=`<div class="wfBar"><div><strong>Autopilot</strong> <span id="wfBadge">Connecting</span></div><button id="wfPause" hidden>Pause Autopilot</button><button id="wfEdit" aria-expanded="false" aria-controls="wfPanel">Edit workflow</button></div>
  <p id="wfSummary"></p><div id="wfPanel" hidden>
- <div class="wfBar"><strong>Daily workflow</strong><select aria-label="Workflow template" id="wfPreset"><option value="">Load a template…</option><option value="demo">Rehearse now · 5 min</option><option value="morning">Morning replays</option><option value="shuffle">All-day shuffle</option></select></div>
+ <div class="wfBar"><strong>Daily workflow</strong><select aria-label="Workflow template" id="wfPreset"><option value="">Load a template…</option><option value="demo">5 min daily from now</option><option value="morning">Morning replays</option><option value="shuffle">All-day shuffle</option></select></div>
  <fieldset id="wfFields"><legend>Follow the path from source to output</legend>
  <div class="wfPath">
  <section><b>01 &nbsp; Source</b><label>Twitch login · optional<input maxlength="25" id="wfChannel" placeholder="Playlist only" autocomplete="off"></label><small id="wfDiscovery"></small></section>
@@ -34,6 +34,7 @@
   return r.json()
  }
  function show(s){
+  if(loaded&&(armed!==s.enabled||$('Badge').textContent!==('Armed · '+s.status)&&s.enabled))document.dispatchEvent(new Event('workflowchange'))
   if(!loaded||s.enabled||armed!==s.enabled)fill(s.recipe)
   loaded=true;armed=s.enabled
   $('Badge').textContent=armed?'Armed · '+s.status:'Paused'
@@ -100,5 +101,7 @@
    if(!armed){fill(p.recipe);$('Notice').textContent='Imported as an unsaved draft. Review before arming.'}
   }catch{$('Notice').textContent='Invalid workflow. Choose a version 1 JSON export.'}
  }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+ document.querySelector('#stop').addEventListener('click',()=>setTimeout(sync,350))
  sync();setInterval(()=>{if(!document.hidden)sync()},5000)
 })()
