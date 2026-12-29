@@ -1,0 +1,21 @@
+services:
+  stream:
+    build: .
+    init: true
+    ports: ["127.0.0.1:3247:3247"]
+    volumes: ["media:/app/data"]
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 2m
+      start_period: 12s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "2"
+    restart: unless-stopped
+volumes:
+  media:

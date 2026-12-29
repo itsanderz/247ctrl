@@ -1,0 +1,1 @@
+Set up 247 from the attached source on this machine. Read skills/setup-247/SKILL.md and follow it. Reuse existing data and working dependencies. Start the private dashboard, verify /api/health and /dashboard, and tell me the URL, storage location and how to stop it. Do not expose the admin port, provision paid services, import content or go live.

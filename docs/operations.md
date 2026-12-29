@@ -1,0 +1,75 @@
+# Operating 247
+
+For a private playback test or platform setup, use the [streaming guide](guide.md). This reference covers installation, storage, deployment and development.
+
+## Deploy from a browser
+
+Open **Deploy to Hetzner** from the homepage or dashboard. Use a trusted HTTPS copy of this page or the local launcher. Paste a read/write token from a dedicated Hetzner project, review live pricing, save the generated password with username 247, and confirm the order. Wait for the server address before closing the browser. Bookmark the HTTPS dashboard, then revoke the temporary project token. Never ignore a certificate warning.
+
+The browser calls Hetzner directly. The server gets a password verifier, not the project token. The installer provisions one Ubuntu x86 VM named stream-247 with local storage and public IPv4. Your local media, keys and settings are not transferred. A second order in the same project checks for the existing server. Use the original password to sign back in. If creation is interrupted, inspect the Console before retrying. There is no automatic password recovery or cross-server redundancy. Installation failures still incur charges. To stop charges, back up your data and delete the VM and check for any remaining IPs or volumes in Hetzner Console.
+
+On this VM the Node process runs on loopback under systemd. Nginx serves HTTPS with a Let's Encrypt IP certificate and a renewal timer. Only the certificate challenge is available over HTTP. The public readiness endpoint reports a boolean. Dashboard and source require authentication. SSH is blocked by the guest firewall. For recovery use the provider's web console. Setup logs are in the install247.service journal. Three startup attempts are allowed per hour. The media directory is /var/lib/stream247. Keep backups and plan OS, runtime and app updates separately.
+
+An explicitly started broadcast resumes from the beginning of the playlist after a service restart. Stop stream clears that intent. Local test never enables resume. A new deployment starts empty and offline. Live inputs still need an accessible RTMP ingest. The automated setup is experimental until verified against a paid Hetzner project.
+
+For guide changes run `npm run build:docs`. For release builds run `npm run build:deploy` after changing runtime or dashboard files. The generated deploy/payload.js includes the compact cloud app. The installer does not use the private GitHub repo. Use `python3 deploy/static.py` to package a standalone HTTPS deploy site. Publish the ZIP contents at the root of a trusted static host without analytics, injected scripts or third-party dependencies. Do not open the raw HTML from disk. The app also serves this page at /deploy in both local and marketing modes.
+
+## Start
+
+Extract the package to a permanent writable folder. Double-click **Start 247.command** on macOS or **Start 247.cmd** on Windows. On Linux run `sh "./Start 247.command"`. Open the [dashboard](http://127.0.0.1:3247/dashboard) if your browser doesn't open. A second launch reuses the healthy local service. The launcher never starts a broadcast.
+
+- macOS and Linux use existing Node 22+, FFmpeg and ffprobe when available. If those are missing, start Docker with Compose or use an existing Homebrew installation. The launcher can install missing Node and FFmpeg packages through Homebrew. Native media lives in data/ next to the app. Keep that folder when upgrading. Keep the terminal open and use Ctrl-C to stop.
+- Windows requires running Docker Desktop with recent Compose. The container uses the Compose project's media volume. Keep the same project directory name across updates. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Never delete the volume unless you want to erase your library. Docker and native storage are separate. On Unix use SETUP_MODE=native or SETUP_MODE=docker to select explicitly.
+- For AI assistance, attach the extracted package and paste SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.
+- Verify readiness with `curl -fsS http://127.0.0.1:3247/api/health`. Twitch readiness is separate and optional. This checks local tools and HTTP service only.
+
+## Manual setup
+
+Install Node.js 22+ and FFmpeg including ffprobe, then run `npm start`. Alternatively run `docker compose up -d --build`. Visit http://127.0.0.1:3247/dashboard. For a remote Docker deployment use an SSH tunnel like `ssh -L 3247:localhost:3247 user@server`. Stop using Ctrl-C or `docker compose down`.
+
+Keep the control port private. The default local dashboard has no login and is intended for a trusted local operator. Anyone with access can add or delete media and initiate streams. Destination credentials are stored in plaintext in data/state.json and appear in FFmpeg process arguments. Use a single-tenant host and only trusted media. Never publish the data directory. Back it up separately. The Docker volume persists through normal shutdown.
+
+1. Add matched H.264/AAC MP4 clips, up to 10 GB each. Use consistent stream layout, frame rate, audio, resolution, time base, GOP and bitrate. Only some compatibility checks are automatic.
+2. Arrange videos with the arrows. Click the title for a preview. Local test loops packets into a null sink without publishing.
+3. Add full RTMP or RTMPS destinations, including keys. Go live sends the playlist to every listed output. Check each platform's own ingest dashboard. 247 runs one FFmpeg stream-copy process per destination and reports process progress, not viewer delivery. Stop before changing the queue. Each failed destination retries independently up to 15 times, starting after 2 seconds and increasing by 1.5× up to 30 seconds. A minute of operation resets the failure count. Stop cancels retries. After exhaustion, check the settings and stop and start the channel. Local playout does not resume automatically by default.
+4. The homepage graph is a simulation. Managed hosting is planned.
+
+## Live takeover (experimental)
+
+Send OBS to a trusted ingest server such as MediaMTX. In the dashboard save its RTMP or RTMPS **read URL** under Live takeover. The app pulls from this server. Use a different URL for each broadcast destination. The live key has the same storage and process visibility as destination credentials. Local test also pulls live when configured. Select Use playlist only while stopped to disable takeover.
+
+The backup runs continuously. The switcher waits for fresh audio and video and an H.264 keyframe before switching. Both inputs must use matching AVC parameter sets (SPS and PPS) and AAC configuration. Use the same encoder settings and two-second keyframe interval for all clips and live. Newly uploaded files must have exactly one 8-bit 4:2:0 H.264 video track followed by mono or stereo AAC-LC at 44.1 or 48 kHz. Older uploads are not revalidated. Test the actual OBS profile before broadcasting. If the live configuration is incompatible, the playlist stays on air. There is no automatic transcoding.
+
+The relay keeps a publisher per destination and rebases timestamps across switches. A short freeze is possible while detecting a stall or waiting for a keyframe. Watch the receiver for audio sync and platform-specific ingest behavior. A host failure takes down both inputs. The dashboard shows the selected source, switches and publisher progress. The supervisor restarts publishers after 20 seconds without initial progress or 10 seconds without additional frames.
+
+## Marketing site only
+
+Use `SITE_ONLY=1 npm start` for a separate instance with admin endpoints disabled. Put it behind HTTPS with throttling before collecting public signups. The local waitlist writes email and time to data/waitlist.jsonl. It doesn't send invitations. Supply a privacy notice and a removal/contact process before public launch. PORT, BIND and DATA_DIR are configurable. Do not expose a dashboard instance to the Internet.
+
+## Development
+
+Run `npm test` with FFmpeg installed. The suite generates a short synthetic video, uses temporary storage and binds only to localhost. The /source endpoint packages a fixed list of project files and excludes operator data. Keep the archive up to date if adding files.
+
+247 code is licensed under AGPL-3.0-only. See LICENSE. Geist and Geist Mono are distributed under the included SIL Open Font Licenses. The example landscape is AI-generated. Platform names and marks belong to their respective owners. FFmpeg is an external program with its own build-dependent licensing. This project is independent of the streaming platforms.
+
+For the receiver-level live outage test, set MEDIAMTX to the executable path for MediaMTX 1.23.0 when running npm test. The test temporarily listens on loopback only and verifies the received picture after disconnect and reconnect.
+
+## Import from Twitch
+
+Install a current yt-dlp executable on the server PATH alongside FFmpeg, or rebuild the Docker image. Stop playout and paste a public Twitch VOD link into Import from Twitch. Confirm you have rights to import and broadcast it. The dashboard downloads the entire recording regardless of the link timestamp. It selects a combined stream up to 1080p and remuxes it into MP4 without re-encoding. The 10 GB limit applies to both input and output. Only one import can run at a time. Activity shows failures, including playlist mismatches. Keep the server running until it finishes.
+
+No browser cookies or Twitch credentials are used. For restricted recordings you own, download the MP4 from Twitch Video Producer and use Add video. If Twitch changes its service, update yt-dlp. The integration test replaces the network downloader with a synthetic transport stream and exercises real FFmpeg and ffprobe.
+
+## Resource use
+
+Use Repeat to append another play without transferring or copying the media. This requires filesystem hard links. New identical uploads also share storage when supported, after hashing during ingestion. Deleting a playlist entry leaves the other links intact. Do not modify the underlying files in place. A fresh upload still needs temporary space for the whole file.
+
+Preview requests support byte ranges. The dashboard pauses polling in hidden tabs and checks every 15 seconds when idle, every 1.5 seconds during playout or imports. Each destination needs a separate outbound stream. Capture or encode once and keep a consistent H.264/AAC profile to avoid transcoding. Leave Live takeover unset unless you need the continuous standby reader. The app stops both relay readers if every destination exhausts retries.
+
+## Community inbox
+
+Use a dedicated SITE_ONLY=1 deployment with private persistent DATA_DIR behind HTTPS. Do not share that volume with a broadcast server. Rate-limit submissions per client at the proxy. The app limits the entire inbox to 30 submissions per minute and pauses at 10 MiB. Rotate feedback.jsonl during maintenance before it fills. Keep access restricted to triage staff and delete resolved personal data when no longer needed.
+
+From the project root with the same DATA_DIR, run `node docs/inbox.mjs` for previews or `node docs/inbox.mjs UUID` for a single full message including the optional reply address. Treat all submissions as untrusted. No notification emails or automatic GitHub posts are sent. Follow [triage](../GOVERNANCE.md) to turn reports into issues.
+
+For self-hosted copies, set COMMUNITY_URL to the official HTTPS community page. Local saves stay local. REPO_URL and SPONSOR_URL are optional public HTTPS links. Never include tokens in these settings.

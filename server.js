@@ -1,0 +1,289 @@
+import {vodId,download} from './twitch.js'
+import {supervise} from './supervisor.js'
+import {createRelay} from './relay.js'
+import http from 'node:http'
+import fs from 'node:fs'
+import {spawn,execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {pipeline} from 'node:stream/promises'
+import {Transform} from 'node:stream'
+import {randomUUID,createHash,timingSafeEqual} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+process.umask(0o077)
+const port=Number(process.env.PORT||3247), bind=process.env.BIND||'127.0.0.1', hosted=process.env.SITE_ONLY==='1'
+const origin=process.env.PUBLIC_ORIGIN||''
+const verifier=process.env.ADMIN_DIGEST||''
+const resume=process.env.RESUME_BROADCAST==='1'
+if(origin||verifier){
+ if(hosted||bind!=='127.0.0.1'||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)||!/^[a-f0-9]{64}$/.test(verifier))throw Error('Invalid private dashboard configuration')
+}
+function authorized(header=''){
+ if(!/^Basic [A-Za-z0-9+/=]{1,256}$/.test(header))return false
+ const digest=createHash('sha256').update(Buffer.from(header.slice(6),'base64')).digest()
+ return timingSafeEqual(digest,Buffer.from(verifier,'hex'))
+}
+const dir=process.env.DATA_DIR||'data'
+fs.mkdirSync(dir,{recursive:true})
+const file=dir+'/state.json',run=promisify(execFile)
+const state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{videos:[],outputs:[]}
+const save=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(state));fs.renameSync(file+'.tmp',file)}
+let jobs=[],events=[],busy=false
+const installed=tool=>process.env.PATH.split(':').some(d=>{
+ try{fs.accessSync(d+'/'+tool,fs.constants.X_OK);return true}catch{return false}
+})
+const tools=['ffmpeg','ffprobe'].every(installed),twitch=installed('yt-dlp')
+const logFile=dir+'/activity.json'
+let logSaved=true
+if(!hosted&&fs.existsSync(logFile)){
+ try{events=JSON.parse(fs.readFileSync(logFile)).slice(0,200).filter(e=>Number.isFinite(e?.at)&&typeof e.message==='string')}catch{logSaved=false}
+}
+function note(message,level='info'){
+ events.unshift({message,level,at:Date.now()})
+ events.length=Math.min(events.length,200)
+ try{
+  fs.writeFileSync(logFile+'.tmp',JSON.stringify(events))
+  fs.renameSync(logFile+'.tmp',logFile)
+  logSaved=true
+ }catch{logSaved=false}
+}
+const feedbackFile=dir+'/feedback.jsonl'
+let receipts=[]
+function link(key){
+ try{const u=new URL(process.env[key]);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
+ return ''
+}
+function check(cond,msg){if(!cond)throw new Error(msg)}
+let relay
+function releaseIfFailed(){
+ if(relay&&jobs.every(j=>j.status==='failed')){
+  relay.stop();relay=null;note('All publishers failed. Live and backup readers stopped.','error')
+ }
+}
+function stop(){
+ if(jobs.length)note('Stop requested.')
+ relay?.stop();relay=null
+ for(const j of [...jobs])j.stop()
+}
+function validURL(value){
+ if(typeof value!=='string'||!/^(rtmp|rtmps):\/\/[^\s/]+\/\S+$/.test(value))return false
+ try{return Boolean(new URL(value).hostname)}catch{return false}
+}
+let importing=null,controller
+async function register(id,name,path,twitchId,digest){
+      const size=fs.statSync(path).size
+      check(size>0&&size<=10e9,'Use a video up to 10 GB.')
+      // Identical uploads share disk blocks but remain independently removable.
+      const prior=digest&&state.videos.find(v=>v.digest===digest&&v.size===size)
+      if(prior){
+        const link=path+'.link'
+        try{fs.linkSync(dir+'/'+prior.id+'.mp4',link);fs.renameSync(link,path)}
+        catch{fs.rmSync(link,{force:true})}
+      }
+      const {stdout}=await run('ffprobe',['-v','error','-protocol_whitelist','file','-f','mov','-show_streams','-show_format','-of','json',path],{timeout:30000})
+      const {streams,format}=JSON.parse(stdout),v=streams.find(s=>s.codec_type==='video'),a=streams.find(s=>s.codec_type==='audio')
+      check(v?.codec_name==='h264'&&a?.codec_name==='aac'&&Number(format.duration)>0,'Use H.264 video with AAC audio.')
+      check(['yuv420p','yuvj420p'].includes(v.pix_fmt)&&!v.disposition?.attached_pic&&a.profile==='LC'&&[1,2].includes(a.channels)&&['44100','48000'].includes(a.sample_rate),'Use 8-bit 4:2:0 video and mono or stereo AAC-LC at 44.1 or 48 kHz.')
+      check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
+      const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
+      check(!state.videos.length||state.videos[0].profile===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
+      state.videos.push({id,name,size,profile,digest,duration:+format.duration,...(twitchId?{twitchId}:{})})
+      try{save()}catch(e){state.videos.pop();throw e}
+      note('Recording added.')
+}
+async function importTwitch(twitchId){
+ const id=randomUUID(),path=dir+'/'+id+'.mp4'
+ busy=true
+ controller=new AbortController()
+ importing={twitchId,bytes:0,phase:'Downloading'}
+ try{
+  await download(twitchId,path,importing,controller.signal)
+  importing.phase='Checking'
+  await register(id,'Twitch VOD '+twitchId,path,twitchId)
+ }catch(e){
+  note(e.code?'Could not validate or save Twitch video.':e.message,'warning')
+  fs.rmSync(path,{force:true})
+ }finally{busy=false;importing=null;controller=null}
+}
+const files={'/':'index.html','/dashboard':'dashboard.html','/style.css':'style.css','/app.js':'app.js','/dashboard.js':'dashboard.js','/dusk.png':'dusk.png','/geist.woff2':'geist.woff2','/geist-mono.woff2':'geist-mono.woff2','/mark.svg':'mark.svg'}
+function sendFile(res,path,req){
+ const size=fs.statSync(path).size
+ res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2',mp4:'video/mp4'})[path.split('.').pop()]||'text/plain')
+ let start=0,end=size-1
+ if(req){
+  res.setHeader('Accept-Ranges','bytes')
+  const range=req.headers.range
+  if(range){
+   const match=/^bytes=(\d*)-(\d*)$/.exec(range)
+   if(match){
+    start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2]))
+    if(match[1]&&match[2])end=Math.min(end,Number(match[2]))
+   }
+   if(!match||start>end||!Number.isSafeInteger(start)){
+    res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end()
+   }
+   res.statusCode=206
+   res.setHeader('Content-Range','bytes '+start+'-'+end+'/'+size)
+  }
+ }
+ res.setHeader('Content-Length',end-start+1)
+ if(req?.method==='HEAD'||!size)return res.end()
+ void pipeline(fs.createReadStream(path,{start,end}),res).catch(()=>res.destroy())
+}
+function broadcast(test){
+    check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
+    check(test||state.outputs.length,'Add an output first.')
+    fs.writeFileSync(dir+'/queue.txt',state.videos.map(v=>"file '"+v.id+".mp4'").join('\n')+'\n')
+    if(resume&&!test){state.broadcast=true;save()}
+    if(state.live)relay=createRelay(dir,state.live,note)
+    for(const o of test?[{name:'Local test'}]:state.outputs){
+      const label=test?'local test':'destination '+(jobs.length+1)
+      jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed))
+      note('Started '+label)
+    }
+}
+const server=http.createServer(async(req,res)=>{
+ const url=req.url.split('?')[0],post=req.method==='POST'
+ res.setHeader('Cache-Control','no-store')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ const json=(o,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(o))}
+ try{
+  if(origin){
+    if(req.headers.host!==new URL(origin).host)return json({},403)
+    if(url==='/_ready'&&req.method==='GET')return json({ready:tools},tools?200:503)
+    if(!authorized(req.headers.authorization)){
+      res.setHeader('WWW-Authenticate','Basic realm="247"')
+      return json({},401)
+    }
+    if(url==='/'){res.writeHead(302,{Location:'/dashboard'});return res.end()}
+  }
+  if(!hosted&&!origin&&!['localhost','127.0.0.1'].some(h=>req.headers.host===h+':'+port))return json({},403)
+  if(post&&(req.headers['x-247']!=='1'||(!hosted&&req.headers.origin&&req.headers.origin!==(origin||'http://'+req.headers.host))))return json({},403)
+  if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
+  if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
+    return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
+  }
+  if(!post&&!origin&&url==='/deploy'){
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Referrer-Policy','no-referrer')
+    return sendFile(res,'deploy/index.html')
+  }
+  if(!post&&!origin&&['/deploy.js','/deploy.css','/payload.js'].includes(url))return sendFile(res,'deploy'+url)
+  if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
+  if(!post&&url==='/license')return sendFile(res,'LICENSE')
+  if(!post&&url==='/source'){
+    const members=origin?['server.js','supervisor.js','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
+    res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
+    const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
+    tar.stdout.pipe(res);return
+  }
+  if(!post&&url==='/api/site')return json({hosted,community:link('COMMUNITY_URL'),sponsor:link('SPONSOR_URL'),repo:link('REPO_URL')})
+  if(!origin&&!post&&url==='/community')return sendFile(res,'public/community.html')
+  if(!origin&&!post&&url==='/community.js')return sendFile(res,'public/community.js')
+  if(!origin&&!post&&url==='/roadmap')return sendFile(res,'docs/roadmap.md')
+  if(!origin&&!post&&url==='/changes')return sendFile(res,'CHANGELOG.md')
+  if(!hosted&&!post&&url==='/api/logs'){
+    res.setHeader('Content-Disposition','attachment; filename="247-activity.json"')
+    return json(events)
+  }
+  if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
+  if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
+  if(!hosted&&!post&&url==='/api/state')return json({importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url.startsWith('/video/')){
+    const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
+  }
+  if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
+  if(url==='/api/upload'){
+    check(!busy&&!jobs.length,'Stop playout before uploading.')
+    const size=Number(req.headers['content-length']);check(size>0&&size<=10e9,'Choose an MP4 up to 10 GB.')
+    const id=randomUUID(),path=dir+'/'+id+'.mp4'
+    busy=true
+    try{
+      const name=decodeURIComponent(req.headers['x-name']||'Video').slice(0,140)
+      const hash=createHash('sha256')
+      const track=new Transform({transform(chunk,_,next){hash.update(chunk);next(null,chunk)}})
+      await pipeline(req,track,fs.createWriteStream(path,{flags:'wx'}))
+      await register(id,name,path,null,hash.digest('hex'))
+    }finally{busy=false;if(!state.videos.some(v=>v.id===id))fs.rmSync(path,{force:true})}
+    return json({ok:true})
+  }
+  req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=4096,'Request too large')}
+  const d=JSON.parse(body||'{}')
+  if(!origin&&url==='/api/feedback'){
+    const message=typeof d.message==='string'?d.message.trim():''
+    const email=typeof d.email==='string'?d.email.trim():''
+    check(['Idea','Bug','Feedback','Sponsorship'].includes(d.kind)&&message.length>=8&&message.length<=1500,'Choose a topic and write 8–1500 characters.')
+    check(!email||(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)),'Check your email.')
+    receipts=receipts.filter(at=>Date.now()-at<60000)
+    if(receipts.length>=30||fs.existsSync(feedbackFile)&&fs.statSync(feedbackFile).size>=10485760)return json({error:'Inbox busy. Save your message and try again later.'},429)
+    const id=randomUUID()
+    fs.appendFileSync(feedbackFile,JSON.stringify({id,at:new Date(),kind:d.kind,message,email})+'\n',{mode:0o600})
+    receipts.push(Date.now())
+    return json({id},201)
+  }
+  if(url==='/api/join'){
+    const email=String(d.email||'').trim().toLowerCase()
+    check(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Enter a valid email address.')
+    const list=dir+'/waitlist.jsonl'
+    if(!fs.existsSync(list)||!fs.readFileSync(list,'utf8').includes(JSON.stringify(email)))fs.appendFileSync(list,JSON.stringify({email,at:new Date()})+'\n')
+    return json({ok:true})
+  }
+  if(url==='/api/twitch/cancel'){
+    check(importing?.phase==='Downloading','No active download.')
+    controller.abort();return json({ok:true})
+  }
+  if(url==='/api/stop'){if(resume){state.broadcast=false;save()}stop();return json({ok:true})}
+  check(!jobs.length&&!busy,'Stop playout before making changes.')
+  const i=state.videos.findIndex(v=>v.id===d.id)
+  if(url==='/api/twitch'){
+    const id=vodId(d.url)
+    check(id,'Paste a Twitch video link such as https://www.twitch.tv/videos/123456.')
+    check(d.authorized===true,'Confirm that you have permission to use this video.')
+    check(!state.videos.some(v=>v.twitchId===id),'That Twitch VOD is already in the playlist.')
+    void importTwitch(id)
+    return json({ok:true},202)
+  }
+  if(url==='/api/live'){
+    check(d.url===''||validURL(d.url),'Enter a full live RTMP or RTMPS pull URL.')
+    check(!state.outputs.some(o=>o.url===d.url),'Use separate live and destination URLs.')
+    state.live=d.url
+  }else if(url==='/api/output'){
+    check(validURL(d.url)&&d.url!==state.live&&!state.outputs.some(o=>o.url===d.url),'Use a unique RTMP or RTMPS destination.')
+
+    check(typeof d.name==='string'&&d.name.trim()&&d.name.length<50&&typeof d.url==='string'&&/^rtmps?:\/\/[^\s/]+\/\S+$/.test(d.url),'Use a name and full RTMP or RTMPS URL with stream key.')
+    check(state.outputs.length<5,'Up to five outputs.')
+    state.outputs.push({id:randomUUID(),name:d.name.trim(),url:d.url})
+  }else if(url==='/api/drop')state.outputs=state.outputs.filter(x=>x.id!==d.id)
+  else if(url==='/api/repeat'&&i>=0){
+    const v=state.videos[i],id=randomUUID(),path=dir+'/'+id+'.mp4'
+    try{fs.linkSync(dir+'/'+v.id+'.mp4',path)}
+    catch{throw Error('This storage does not support sharing the clip. Check file access and hard link support.')}
+    state.videos.push({...v,id})
+    try{save()}catch(e){state.videos.pop();fs.rmSync(path,{force:true});throw e}
+    note('Repeat added to queue.')
+    return json({ok:true})
+  }
+  else if(url==='/api/remove'&&i>=0){state.videos.splice(i,1);save();fs.rmSync(dir+'/'+d.id+'.mp4',{force:true})}
+  else if(url==='/api/move'&&i>=0){const j=i+(d.down?1:-1);if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]}
+  else if(url==='/api/start'){
+    broadcast(d.test===true)
+  }else return json({},404)
+  save();return json({ok:true})
+ }catch(e){if(!res.headersSent)json({error:e.code?'Could not read media or save data. Check the file and disk space.':e.message},400)}
+})
+server.requestTimeout=6*3600*1000
+server.listen(port,bind,()=>{
+ if(!hosted&&resume&&state.broadcast===true){
+  try{broadcast(false);note('Resumed after restart')}catch{note('Could not resume. Check media and destinations.','error')}
+ }
+ const url=origin?origin+'/dashboard':'http://127.0.0.1:'+port+'/dashboard'
+ console.log(hosted?'247 listening on port '+port:'247 dashboard • '+url)
+ if(!hosted&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&process.env.NO_BROWSER!=='1'&&
+    (process.platform==='darwin'||process.env.DISPLAY||process.env.WAYLAND_DISPLAY)){
+  const opener=spawn(process.platform==='darwin'?'open':'xdg-open',[url],{stdio:'ignore'})
+  opener.on('error',()=>console.log('Open '+url));opener.unref()
+ }
+})
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{controller?.abort();stop();server.close();server.closeAllConnections()})

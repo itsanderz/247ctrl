@@ -1,0 +1,52 @@
+# 247 · Open-source, always-on streaming
+
+**Your videos. Your server. Your channel.**
+
+Run a 24/7 channel from your own video library. Import a Twitch recording or upload an MP4, put the clips in order and stream to up to five destinations.
+
+[First stream](docs/guide.md#your-first-stream) · [Setup guide](docs/guide.md) · [Operations](docs/operations.md) · [Contributing](CONTRIBUTING.md) · [AGPL-3.0](LICENSE)
+
+![247 dashboard during a private playback test with sample recordings](public/dashboard-preview.png)
+
+## Try a playlist without going live
+
+From this directory, with Docker Compose running, use
+
+```sh
+docker compose up -d --build --wait
+```
+
+Open the [local dashboard](http://127.0.0.1:3247/dashboard). Select **Add video**, choose a short H.264/AAC MP4, then select **Local test**. Let the frame count advance past the end of the clip. Select **Stop stream** when you’re done. No platform key is required.
+
+Keep port 3247 private. The local dashboard has no password. Run `docker compose stop` to stop the app and retain the media volume.
+
+## Where to run it
+
+| Goal | Start here | What you manage |
+| --- | --- | --- |
+| Try 247 on a computer | [Local setup](docs/guide.md#local-setup) | Your hardware, files and connection |
+| Deploy on your server | [Docker and SSH](docs/guide.md#server-setup) | A Linux server at home or with your preferred provider |
+| Keep playing with your laptop off | [Hetzner setup](docs/guide.md#hetzner-setup) | A paid server in your own account, updates and backups |
+| Join the managed hosting waitlist | 247 Cloud · proposed $19.99/month | One channel and 1 TB planned. No provisioning yet. |
+
+The Hetzner installer is experimental. Managed 247 Cloud is on the waitlist. The proposed 1 TB plan is separate from self-hosting.
+
+## Build your channel
+
+- [Import a public Twitch VOD](docs/guide.md#twitch-imports) you have permission to broadcast.
+- [Match your clips](docs/guide.md#playlist-compatibility) so FFmpeg can copy streams without re-encoding.
+- [Add destinations](docs/guide.md#multistreaming) and check playback on each platform.
+- [Test live backup](docs/guide.md#live-backup) with a compatible RTMP input. This feature is experimental.
+- [Estimate disk and upload needs](docs/guide.md#storage-and-bandwidth) before committing to a server.
+
+## Work on 247
+
+For native development, install Node.js 22+, FFmpeg and ffprobe. Run `npm start` to launch the app or `npm test` to run local tests. Start with the [contribution guide](CONTRIBUTING.md). For AI-assisted setup, use the [setup prompt](SETUP.txt) or [Codex skill](skills/setup-247/SKILL.md).
+
+247 is an early, single-operator release. See the [license](LICENSE) and [third-party notes](docs/operations.md#development). Use media you have the rights to broadcast and check each destination’s rules.
+
+## Community
+
+Open [Community](http://127.0.0.1:3247/community) on a running installation for patch notes and feedback. Local submissions stay on that installation. See [inbox operations](docs/operations.md#community-inbox) for hosted feedback.
+
+[Roadmap](docs/roadmap.md) · [Test results](docs/verification.md) · [Patch notes](CHANGELOG.md) · [Project decisions](GOVERNANCE.md) · [Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Sponsorship](SPONSORSHIP.md)

@@ -1,0 +1,7 @@
+data
+.fonts
+.git
+*.log
+
+247-product.zip*
+.env*

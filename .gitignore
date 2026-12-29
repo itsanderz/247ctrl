@@ -1,0 +1,9 @@
+data/
+.fonts/
+*.log
+
+247-product.zip
+247-product.zip.sha256
+.env
+.env.*
+.DS_Store

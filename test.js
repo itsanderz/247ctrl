@@ -1,0 +1,211 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn,execFileSync} from 'node:child_process'
+import {once} from 'node:events'
+import {setTimeout as pause} from 'node:timers/promises'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:35000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-')),port=hosted?33249:33248
+ const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir}
+ const svr=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
+ t.after(async()=>{svr.kill();if(svr.exitCode===null)await once(svr,'exit');fs.rmSync(dir,{recursive:true,force:true})})
+ await once(svr.stdout,'data')
+ const get=(endpoint)=>fetch('http://127.0.0.1:'+port+endpoint)
+ const state=async()=> (await get('/api/state')).json()
+ async function post(route,d={}){
+  const r=await fetch('http://127.0.0.1:'+port+'/api/'+route,{method:'POST',headers:{'x-247':'1'},body:Buffer.isBuffer(d)?d:JSON.stringify(d)})
+  const data=await r.json();assert.ok(r.ok,JSON.stringify(data));return data
+ }
+ for(let i=0;i<2;i++)await post('join',{email:'test@example.org'})
+ assert.equal(fs.readFileSync(dir+'/waitlist.jsonl','utf8').trim().split('\n').length,1)
+ const ticket=await post('feedback',{kind:'Idea',message:'Try a longer playlist 🎬'})
+ assert.equal(JSON.parse(fs.readFileSync(dir+'/feedback.jsonl')).id,ticket.id)
+ await assert.rejects(post('feedback',{kind:'Bug',message:' '}))
+ assert.equal((await get('/community')).status,200)
+ assert.match(await (await get('/roadmap')).text(),/Next to verify/)
+ const home=await (await get('/')).text()
+ assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
+ assert.equal((await get('/api/feedback')).status,404)
+ assert.equal((await get('/api/logs')).status,hosted?404:200)
+ const src=Buffer.from(await (await get('/source')).arrayBuffer())
+ const list=execFileSync('tar',['tzf','-'],{input:src}).toString()
+ assert.deepEqual(list.trim().split('\n').sort(),JSON.parse(fs.readFileSync('docs/source.json')).sort())
+ assert.match(list,/public\/index.html/);assert.doesNotMatch(list,/feedback.jsonl|activity.json|state.json|waitlist.jsonl|\.fonts|\.hetzner-token/)
+ for(const member of ['Start 247.command','Start 247.cmd','SETUP.txt','skills/setup-247/SKILL.md','healthcheck.js'])assert.ok(list.split('\n').includes(member))
+ assert.match(await (await get('/setup-prompt')).text(),/setup-247/)
+ for(const member of ['docs/guide.md','docs/build.mjs','CONTRIBUTING.md','public/dashboard-preview.png','.github/ISSUE_TEMPLATE/bug.yml'])assert.ok(list.split('\n').includes(member))
+ const docs=await (await get('/docs')).text()
+ assert.match(docs,/id="your-first-stream"/)
+ assert.ok((await (await get('/docs.md')).text()).includes('## Your first stream'))
+ assert.equal((await get('/dashboard-preview.png')).headers.get('content-type'),'image/png')
+ for(const [,id] of (await (await get('/')).text()).matchAll(/href="\/docs#([a-z-]+)"/g))assert.ok(docs.includes('id="'+id+'"'))
+ if(hosted){assert.equal((await get('/api/health')).status,404);assert.equal((await get('/dashboard')).status,404);assert.equal((await get('/api/state')).status,404);return}
+ execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',dir+'/demo.mp4'])
+ for(let i=0;i<2;i++)await post('upload',fs.readFileSync(dir+'/demo.mp4'))
+ assert.equal((await (await get('/api/health')).json()).ready,true)
+ const [first,second]=(await state()).videos
+ const id=second.id
+ assert.equal(fs.statSync(dir+'/'+id+'.mp4').ino,fs.statSync(dir+'/'+first.id+'.mp4').ino)
+ await post('repeat',{id})
+ const repeated=(await state()).videos[2]
+ assert.equal(fs.statSync(dir+'/'+id+'.mp4').ino,fs.statSync(dir+'/'+repeated.id+'.mp4').ino)
+ await post('remove',{id:repeated.id})
+ const bytes=fs.readFileSync(dir+'/demo.mp4')
+ const preview=(range,method='GET')=>fetch('http://127.0.0.1:'+port+'/video/'+id,{method,headers:{range}})
+ for(const [range,lo,hi] of [['bytes=0-31',0,32],['bytes=-8',bytes.length-8,bytes.length],['bytes=33-',33,bytes.length]]){
+  const r=await preview(range)
+  assert.equal(r.status,206)
+  assert.equal(r.headers.get('content-range'),'bytes '+lo+'-'+(hi-1)+'/'+bytes.length)
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()),bytes.subarray(lo,hi))
+ }
+ assert.equal((await preview('bytes=99999999-')).status,416)
+ assert.equal((await (await preview('bytes=0-1','HEAD')).arrayBuffer()).byteLength,0)
+ await post('move',{id});assert.equal((await state()).videos[0].id,id)
+ await post('start',{test:true});await pause(2900);assert.ok((await state()).jobs[0].frame>60)
+ await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
+ const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
+ const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-c','copy','-progress',dir+'/progress','-f','null','-'])
+ t.after(()=>sink.kill('SIGKILL'));await pause(650)
+ await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
+ await post('start');await pause(4300)
+ const logs=await (await get('/api/logs')).text()
+ assert.doesNotMatch(logs,/Receiver|temporary-test-key|rtmp:/)
+ assert.deepEqual(JSON.parse(logs),JSON.parse(fs.readFileSync(dir+'/activity.json')))
+ assert.ok([...fs.readFileSync(dir+'/progress','utf8').matchAll(/frame=(\d+)/g)].some(m=>+m[1]>60))
+ await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100);await post('remove',{id});assert.equal((await state()).videos.length,1);assert.deepEqual(fs.readFileSync(dir+'/'+first.id+'.mp4'),bytes)
+})
+
+import {retryDelay} from './supervisor.js'
+test('retry delay grows and caps',()=>{
+ assert.deepEqual([1,2,3,15].map(retryDelay),[2000,3000,4500,30000])
+})
+
+test('publisher recovery and live source loss',{timeout:95000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-outage-'))
+ const children=[]
+ const child=(cmd,args,env={})=>{
+  const p=spawn(cmd,args,{env:{...process.env,...env},stdio:['ignore','pipe','ignore']})
+  children.push(p);return p
+ }
+ const ff=(...args)=>child('ffmpeg',['-nostdin','-v','error',...args])
+ const live='rtmp://127.0.0.1:33255/live/private-source',out='rtmp://127.0.0.1:33256/live/private-target'
+ const server=child(process.execPath,['server.js'],{PORT:'33254',SITE_ONLY:'0',DATA_DIR:dir,BIND:'127.0.0.1'})
+ t.after(async()=>{
+  server.kill()
+  for(const p of children)if(p!==server)p.kill('SIGKILL')
+  if(server.exitCode===null&&server.signalCode===null)await once(server,'exit')
+  fs.rmSync(dir,{recursive:true,force:true})
+ })
+ await once(server.stdout,'data')
+ async function api(path,body){
+  const r=await fetch('http://127.0.0.1:33254/api/'+path,body?{method:'POST',headers:{'x-247':'1'},body:Buffer.isBuffer(body)?body:JSON.stringify(body)}:{})
+  const data=await r.json()
+  assert.ok(r.ok,JSON.stringify(data))
+  return data
+ }
+ async function until(fn,timeout=13000){
+  const start=Date.now()
+  while(Date.now()-start<timeout){
+   const s=await api('state')
+   assert.ok(!JSON.stringify(s).includes('private-'))
+   if(fn(s))return Date.now()-start
+   await pause(80)
+  }
+  assert.fail('Timed out waiting for '+fn+' '+JSON.stringify(await api('state')))
+ }
+ function clip(color,pix='yuv420p'){
+  const path=dir+'/'+color+'.mp4'
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c='+color+':s=1920x1080:r=60','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','4','-pix_fmt',pix,'-preset','veryfast','-g','120','-c:v','libx264','-c:a','aac',path])
+  return fs.readFileSync(path)
+ }
+ await assert.rejects(api('upload',clip('red','yuv444p')),/4:2:0/)
+ await api('upload',clip('black'))
+ await api('output',{name:'test',url:out})
+ await assert.rejects(api('output',{name:'another',url:out}),/unique/)
+ const secondURL='rtmp://127.0.0.1:33257/live/private-second'
+ const second=ff('-listen','1','-analyzeduration','200000','-i',secondURL,'-c','copy','-progress','pipe:1','-f','null','-')
+ let received=0
+ second.stdout.on('data',b=>{const m=b.toString().match(/frame=(\d+)/);if(m)received=+m[1]})
+ await api('output',{name:'second',url:secondURL})
+ await pause(350)
+ await api('start',{})
+ await assert.rejects(api('start',{}),/Stop playout/)
+ await until(s=>s.jobs[0]?.status==='retrying')
+ let frames=0,bright=false
+ function receiver(){
+  const sink=ff('-listen','1','-analyzeduration','200000','-i',out,'-vf','scale=2:2,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1')
+  sink.stdout.on('data',b=>{frames+=b.length/4;bright=b.at(-1)>120})
+  return sink
+ }
+ const first=receiver()
+ console.log('Recovered destination in ms',await until(s=>frames>5&&s.jobs[0]?.retries>0))
+ const prior=received
+ assert.ok(prior>0)
+ first.kill('SIGKILL')
+ await until(s=>s.jobs[0]?.status==='retrying')
+ await until(s=>received>prior+20&&s.jobs[1].retries===0)
+ await api('stop',{});await until(s=>!s.jobs.length)
+ await api('drop',{id:(await api('state')).outputs[1].id})
+ if(!process.env.MEDIAMTX){t.diagnostic('Set MEDIAMTX for live switching checks');return}
+ fs.writeFileSync(dir+'/mtx.yml','rtsp: false\nrtmpAddress: 127.0.0.1:33255\nhls: false\nwebrtc: false\nsrt: false\nmoq: false\npaths:\n  all_others:\n')
+ child(process.env.MEDIAMTX,[dir+'/mtx.yml'])
+ clip('white')
+ const send=()=>ff('-re','-stream_loop','-1','-i',dir+'/white.mp4','-c','copy','-f','flv',live)
+ await api('live',{url:live})
+ frames=0
+ const sink=receiver()
+ await pause(400);await api('start',{})
+ await until(s=>s.relay.source==='playlist'&&frames>10&&!bright)
+ const publisher=send()
+ await until(s=>s.relay.source==='live'&&bright)
+ const before=frames
+ publisher.kill('SIGKILL')
+ console.log('Live loss to backup picture in ms',await until(s=>s.relay.source==='playlist'&&frames>before&&!bright))
+ send()
+ console.log('Restored live picture in ms',await until(s=>s.relay.source==='live'&&bright,17000))
+ assert.equal(sink.exitCode,null)
+ assert.equal((await api('state')).jobs[0].retries,0)
+ await api('stop',{});await until(s=>!s.jobs.length)
+})
+
+test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-vod-'))
+ const file=dir+'/fixture.ts'
+ execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',file])
+ fs.writeFileSync(dir+'/yt-dlp',`#!/usr/bin/env node
+const url=process.argv.at(-1)
+if(url==='https://www.twitch.tv/videos/124')setInterval(()=>{},1000)
+else if(url==='https://www.twitch.tv/videos/123')require('fs').createReadStream(process.env.DATA_DIR+'/fixture.ts').pipe(process.stdout)
+else process.exit(1)
+`,{mode:0o700})
+ const server=spawn(process.execPath,['server.js'],{env:{...process.env,SITE_ONLY:'0',PORT:'33258',DATA_DIR:dir,PATH:dir+':'+process.env.PATH},stdio:['ignore','pipe','inherit']})
+ t.after(async()=>{server.kill();if(server.exitCode===null)await once(server,'exit');fs.rmSync(dir,{recursive:true,force:true})})
+ await once(server.stdout,'data')
+ const api=(path,body)=>fetch('http://127.0.0.1:33258/api/'+path,body?{method:'POST',headers:{'x-247':'1'},body:JSON.stringify(body)}:{})
+ const start=(url,authorized=true)=>api('twitch',{url,authorized})
+ async function done(){
+  for(let i=0;i<120;i++){
+   const state=await (await api('state')).json()
+   if(!state.importing)return state
+   await pause(75)
+  }
+  assert.fail('Import never finished')
+ }
+ const url='https://twitch.tv/videos/123?t=1h'
+ assert.equal((await start('https://twitch.tv.example.com/videos/123')).status,400)
+ assert.equal((await start(url,false)).status,400)
+ assert.equal((await start(url)).status,202)
+ const result=await done()
+ assert.equal(result.videos[0]?.twitchId,'123',JSON.stringify(result))
+ assert.ok(result.videos[0].duration>1)
+ assert.equal((await start(url)).status,400)
+ assert.equal((await start('https://www.twitch.tv/videos/124')).status,202)
+ assert.equal((await api('start',{test:true})).status,400)
+ assert.ok((await api('twitch/cancel',{})).ok)
+ assert.match((await done()).events[0].message,/cancelled/)
+ assert.equal((await start('https://twitch.tv/videos/125')).status,202)
+ assert.match((await done()).events[0].message,/Could not import/)
+ assert.equal(fs.readdirSync(dir).filter(f=>f.endsWith('.mp4')).length,1)
+})

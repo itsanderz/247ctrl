@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>247 · Deploy to Hetzner</title><link rel="stylesheet" href="/deploy.css">
+<script defer src="/payload.js"></script><script defer src="/deploy.js"></script></head>
+<body>
+<header><a href="/" aria-label="247 home"><svg width="88" height="33" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 45" fill="none" role="img" aria-label="247"><g transform="translate(8 0) skewX(-10)" fill="#F8F7FF"><path d="M1 14V12Q1 2 12 2H28Q38 2 38 12V17Q38 24 30 27L15 33H38V43H1V36Q1 29 9 26L25 19Q27 18 27 16V14Q27 12 24 12H15Q12 12 12 14V16H1Z"/><path d="M57 2H70L54 25H64V17L75 2V25H80V34H75V43H64V34H41V26Z"/><path fill="#B398FF" d="M91 0H100L87 45H78Z"/><path d="M103 2H139V11L122 43H108L126 12H100Z"/></g></svg></a><span>SELF-HOSTED</span></header>
+<main><section>
+<div class="eyebrow">247 &nbsp; / &nbsp; HETZNER CLOUD</div>
+<h1>Always on.<br><em>Even when<br> you’re offline.</em></h1>
+<p>Launch a dedicated 247 installation in your own Hetzner account. No terminal, GitHub account or domain needed.</p>
+<ul><li>Private login over HTTPS</li><li>Twitch import and up to five outputs</li><li>Resume broadcasts after a server restart</li></ul>
+<details><summary>What gets created?</summary><p>One Ubuntu server with a public IPv4 and local disk. The installer restricts incoming traffic to web ports. Remote SSH is blocked. No external storage, backups or managed hosting are included. Your existing playlist and stream keys stay on this device.</p></details>
+<details><summary>How do I stop billing?</summary><p>Export any files you need and delete the server in the Hetzner Console. Check for any remaining IPs or volumes. Powering off the server or stopping a stream does not end billing. Check the Console even if installation fails.</p></details>
+</section>
+<section class="card">
+<h2>Deploy 247</h2>
+<form id="deploy" autocomplete="off">
+<label for="token">Hetzner API token</label>
+<input id="token" type="password" autocomplete="off" required spellcheck="false" placeholder="Paste a read/write project token">
+<p class="hint">In <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a>, create a separate project, then open Security → API tokens. Your browser sends the token only to Hetzner.</p>
+<div class="grid"><div><label for="region">Location</label><select id="region"><option value="fsn1">Falkenstein, DE</option><option value="nbg1">Nuremberg, DE</option><option value="hel1">Helsinki, FI</option></select></div>
+<div><label for="plan">Server</label><select id="plan"><option value="cx23">CX23</option><option value="cx33">CX33</option><option value="cx43">CX43</option></select></div></div>
+<div class="price" aria-live="polite" id="price">Enter your token to see the server and IPv4 price.</div>
+<label for="password">Dashboard password · username 247</label>
+<div class="secret"><input id="password" type="password" readonly autocomplete="off"><button type="button" id="copy">Copy</button></div>
+<p class="hint">Save this generated password in your password manager. You’ll need it to sign in. It can’t be recovered here.</p>
+<label class="agree"><input type="checkbox" id="confirm" required><span>I saved the password, accept the <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Let’s Encrypt subscriber agreement</a> and authorize the displayed Hetzner charges plus any traffic overage.</span></label>
+<button id="launch" type="submit" disabled>Deploy to Hetzner ↗</button>
+</form>
+<div id="feedback" role="status" aria-live="polite"></div>
+<div id="result" hidden>
+<a id="dashboard" class="primary" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a>
+<p>Bookmark this URL. Sign in with username <b>247</b> and the password you saved. Never bypass a certificate warning.</p>
+<p>Revoke the temporary API token in <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a>. Billing continues until you delete the server, including if setup fails.</p>
+</div></section></main>
+</body></html>

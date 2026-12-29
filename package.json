@@ -1,0 +1,1 @@
+{"name":"247-stream","version":"0.1.0","private":true,"type":"module","license":"AGPL-3.0-only","scripts":{"build:docs":"node docs/build.mjs","build:deploy":"node deploy/build.mjs","start":"node server.js","test":"node docs/build.mjs --check && node --test test.js deploy/cloud.test.js"},"engines":{"node":">=22"}}

@@ -1,0 +1,136 @@
+# 247 streaming guide
+
+## Choose a host
+
+Start on your computer to try a playlist without a stream key. Choose a server if the channel needs to keep playing when you close your laptop.
+
+- **Your computer** — The software is free. Your device supplies storage, power and upload bandwidth. Keep it awake while streaming.
+- **Your server** — Run Docker on your home server or a VPS from your preferred provider.
+- **Your Hetzner account** — The browser installer creates a paid server with its own disk. You handle backups, updates and the bill. This setup is experimental.
+- **247 Cloud** — Managed hosting is on the waitlist. The proposed $19.99 monthly plan includes one channel and 1 TB. Joining does not provision a server.
+
+You can also run the local package on an existing server. Keep the admin port private and use an SSH tunnel to reach it.
+
+## Local setup
+
+Extract the package into a folder you’ll keep. Native installs store your playlist, recordings and credentials in the data folder beside the app.
+
+- **macOS** — Double-click `Start 247.command`. Keep the terminal window open. If Homebrew is installed, the launcher can use it to install missing tools.
+- **Windows** — Start Docker Desktop, then double-click `Start 247.cmd`.
+- **Linux** — Run `sh "./Start 247.command"` in the extracted folder.
+
+On macOS or Linux, use Node.js 22 or later with FFmpeg and ffprobe, or a running Docker Compose installation. Docker keeps media in a named volume. Changing the project folder name or switching between Docker and native mode can make an existing library appear empty.
+
+Open `http://127.0.0.1:3247/dashboard`. You should see **Channel offline** and an **Add video** button. If you see **FFmpeg missing**, check that both ffmpeg and ffprobe are on the server’s PATH and restart 247.
+
+**Keep this port private.** The local dashboard has no login. Anyone who can reach it can control the channel. For a server you manage yourself, forward the port with `ssh -N -L 3247:127.0.0.1:3247 user@host` from your computer.
+
+## Server setup
+
+Choose a Linux server with Docker Compose and SSH access. For guided setup without a terminal, skip to **Hetzner setup**.
+
+1. Download the source, extract it on your server and open the folder containing compose.yaml.
+2. Run `docker compose up -d --build --wait` there. Keep port 3247 private.
+3. On your computer, run `ssh -N -L 3247:127.0.0.1:3247 user@server` with your SSH login and host. Leave that window open while managing the channel.
+4. Open `http://127.0.0.1:3247/dashboard` and try a local test. Closing SSH disconnects the dashboard. Playback keeps running on the server.
+
+Use **Stop stream** before maintenance. Run `docker compose down` to stop the service. Keep the media volume for your next start.
+
+## Hetzner setup
+
+Choose this option for an independent server. You need a Hetzner account and a read/write token for a dedicated project. Use only a trusted copy of the installer.
+
+1. Select **Review server options**. Paste the project token into the deployment page. Your browser sends it directly to Hetzner. Keep it out of chat and issue reports.
+2. Choose a location and server size. Review the server and IPv4 price. Traffic overages cost extra. The server’s local disk is the only storage included.
+3. Save the generated password in your password manager with username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
+4. Wait for the server address. Bookmark it and revoke the temporary token. At this point installation continues even if you close the browser.
+5. When the dashboard is ready, sign in over HTTPS. If you see a certificate warning, wait and retry. Never bypass it.
+
+**A fresh server starts empty.** Upload or import your recordings on that server. After a restart, a broadcast you explicitly started resumes from the beginning of the playlist. **Stop stream** clears that setting.
+
+If creation times out, check the Hetzner Console for `stream-247` before retrying. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
+
+**To stop billing**, save the files you need and delete the server in Hetzner Console. Check for remaining IPs and volumes. Turning off the server or stopping playback does not end billing. An incomplete install can still incur charges.
+
+## Your first stream
+
+Use a short MP4 you have permission to broadcast. A private test needs no platform account or destination.
+
+1. Open **Channel dashboard**. For a playlist-only test, leave **Live takeover** unset. If you saved a live source, a local test will also pull that feed.
+2. Select **Add video** and choose the clip. Click its name to preview the picture and sound.
+3. Select **Local test**. Watch the frame count increase. Let the test run longer than the clip to check that it loops.
+4. Select **Stop stream**. Wait for **Channel offline** before editing your playlist.
+
+**What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
+
+## Twitch imports
+
+Use a public Twitch recording that you own or have permission to rebroadcast. Native installs need a current `yt-dlp` executable on the server. The Docker image includes it.
+
+1. Stop playout. In **Import from Twitch**, paste a link such as `https://www.twitch.tv/videos/123456789`.
+2. Confirm your rights and select **Import VOD**. Keep the server online. The transfer continues if you leave the page.
+3. Check **Activity** if the recording does not appear. Select the clip to preview it before broadcasting.
+
+247 imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. The input and output must each fit within 10 GB. One import can run at a time.
+
+For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
+
+## Playlist compatibility
+
+247 copies encoded audio and video to keep CPU use low. The first clip sets the format for the rest of the playlist.
+
+- **Container** — MP4, up to 10 GB per clip, with exactly one video track followed by one audio track.
+- **Video** — H.264 with 8-bit 4:2:0 color. Match resolution, frame rate and time base across clips.
+- **Audio** — Mono or stereo AAC-LC at 44.1 or 48 kHz. Match sample rate and channel count.
+
+Use the arrows to reorder clips. **Repeat** adds another play without a second upload on storage that supports hard links. Each entry can be removed independently. Keep the original recordings elsewhere before deleting anything.
+
+If two clips look identical but one is rejected, compare their export settings. For example, 59.94 and 60 fps are different frame rates. Export the mismatched clip using the first clip’s settings, then test the transition.
+
+## Multistreaming
+
+Each destination receives the same playlist through an independent connection. You can configure up to five destinations.
+
+1. In the platform’s creator dashboard, find its ingest URL and stream key. Check its current simulcasting and prerecorded content rules.
+2. While 247 is stopped, enter a name and the complete URL including the key under **Destinations**. Prefer RTMPS when available. Select **Add destination**.
+3. Check every saved destination. **Go live** sends to all of them. Use a private or unlisted broadcast on the platform if available for your first test.
+4. Verify picture and audio at each platform. An increasing frame count in 247 measures sender progress only.
+
+**Protect your keys.** They are stored on the server in plaintext and may appear in process arguments. Use a trusted single-tenant host. Never share a complete destination URL.
+
+## Live backup
+
+This experimental feature switches to a running playlist when a compatible live feed drops. It needs a separate RTMP ingest server, such as MediaMTX.
+
+1. Send OBS to the ingest server. Save its RTMP or RTMPS **read URL** under **Live takeover** in 247. Use separate destination URLs for viewers.
+2. Match the live encoder’s H.264 parameter sets and AAC settings to the backup. A two-second keyframe interval is a good starting point.
+3. Run **Local test**. Check for a healthy live input. Disconnect the test feed, watch the selected source change to the playlist, then reconnect and check that live returns.
+4. Test again on a private destination to check the picture, sound and timing at the receiver.
+
+A short freeze can occur while the relay detects an outage or waits for a keyframe. If the input is incompatible, the playlist stays selected. The backup runs continuously and shares the server with the live relay. It cannot protect against loss of that server.
+
+## Storage and bandwidth
+
+At 6 Mbps video plus 160 kbps audio, one hour uses about 2.77 GB. A 100 GB library holds about 36 hours at that rate before overhead.
+
+A recording takes disk space once, but each destination consumes upload bandwidth continuously. Three destinations at that bitrate need about 18.5 Mbps of sustained upload before overhead. Allow extra capacity for spikes and other traffic.
+
+Keep free space for an entire incoming file during uploads. Back up recordings, the playlist and credentials securely. Native installs use `data/`, Docker uses its media volume and the Hetzner installer uses `/var/lib/stream247`.
+
+## Troubleshooting
+
+**One destination stopped.** Check its platform status, stream key and ingest URL. 247 retries that output up to 15 times, starting at two seconds and increasing to a maximum of 30 seconds between attempts. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
+
+**The dashboard says Stalled.** Check whether the frame counter advances and whether the receiving platform still shows video. The supervisor restarts a publisher after 20 seconds without initial progress or 10 seconds without further progress.
+
+**The playlist is empty after an update.** Check the original data folder or Docker volume and project name before uploading again. Do not delete volumes as a troubleshooting step.
+
+**A stream resumed after reboot.** On the Hetzner installation, use **Stop stream** before shutting down if you want the channel to stay offline. Local setups default to manual restart.
+
+**You need help.** Include your install method, operating system, codec settings and the last relevant Activity message. Remove tokens, destination URLs, email addresses, video links and any other private details.
+
+## Activity and feedback
+
+Open **Activity** in the dashboard to see the last 40 events. Select **Problems only** for warnings and failures. **Download logs** saves up to 200 recent events including retries, source changes and stops. Times in the download are Unix milliseconds. Destination numbers follow the order at startup.
+
+Review any report before sharing. Leave out keys, private URLs, recordings and personal details. Open **Community** to suggest a feature or report a bug. Check which server receives your message before submitting.

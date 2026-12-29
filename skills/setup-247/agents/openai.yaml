@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set up 247"
+  short_description: "Start and verify a private 247 streaming server"
+  default_prompt: "Use $setup-247 to start 247 privately and verify the dashboard without going live."
