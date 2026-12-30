@@ -69,7 +69,7 @@ For a rehearsal with your own recording, use a short MP4 you have permission to 
 
 Add a compatible MP4. Under **Autopilot**, select **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
 
-For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Restarting the server starts playback from the beginning. Pause before changing the active queue. Use a daily schedule for Twitch discovery or daily shuffle.
+For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Restarting the server starts playback from the beginning. Use the default playlist order and an unlimited clip count to make changes during playback. Use a daily schedule for Twitch discovery or daily shuffle.
 
 1. Select **5 min daily from now** to try a local rehearsal. The start time is rounded down to the current UTC minute. Choose a playlist order, bottom first or a daily shuffle. The clip limit applies after ordering. Zero includes everything.
 2. Choose **Preview run** to see the first five clips, total loop length and whether live ingest takes priority. A preview never starts playback or imports anything.
@@ -78,7 +78,13 @@ For a continuous channel, choose **Always on** from the templates. It starts imm
 
 For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Windows repeat every day in UTC and can span midnight. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
 
-While playing, upload, import or reorder clips for the next start. The current run keeps its original playlist. Changing the library can change the next public broadcast. The first clip still sets the required media format.
+## Change a playing queue
+
+1. Upload, import, repeat or reorder compatible clips during playback. The new order is saved for the next start, including automatic restarts. The current run keeps playing.
+2. To switch immediately, choose **Apply queue now** under **Playlist**. Check the first clip and confirm. The current clip can end early. A replacement reader starts at a keyframe while your existing publishers stay connected. If Shield is carrying a live feed, this updates the backup.
+3. Check the result above the playlist and confirm picture and sound at each destination. If preparation fails, the old reader keeps playing. Correct the saved queue before restarting.
+
+Use manual playback or **Always on** with playlist order, all clips and the shared reader. Standby, timed schedules and filtered queues keep their original selection until the next start. Stop playback to delete a file. The handoff checks initial audio and video configuration. Use matching H.264 and AAC settings throughout. It cannot guarantee uninterrupted playback on every receiver.
 
 **Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
 
@@ -88,7 +94,7 @@ Optional. Install yt-dlp and configure TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET
 
 Enter the broadcaster login and confirm you have rights to import and replay their public archives. Arming checks immediately and every 15 minutes, including outside the playback window. The first check can import the latest existing replay. While the channel is live the check waits. Only the newest public archive is considered. This is not a backfill or a guarantee that every stream is imported.
 
-Imports require 11 GB free and follow the same 10 GB limit and compatibility checks as manual imports. Failed or cancelled downloads are skipped for that archive while armed. Retry manually or pause and re-arm. Files are never automatically deleted. Check **Activity** for errors. Selecting bottom first plays recent additions first unless you manually reorder them.
+Unattended imports require 11 GB free and retain a 10 GB limit per recording. For a longer recording, use manual import. Failed or cancelled downloads are skipped for that archive while armed. Retry manually or pause and re-arm. Files are never automatically deleted. Check **Activity** for errors. Selecting bottom first plays recent additions first unless you manually reorder them.
 
 ## Twitch imports
 
@@ -98,7 +104,7 @@ Use a public Twitch recording that you own or have permission to rebroadcast. Na
 2. Confirm your rights and select **Import VOD**. Keep the server online. The transfer continues if you leave the page.
 3. Check **Activity** if the recording does not appear. Select the clip to preview it before broadcasting.
 
-247ctrl imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. The input and output must each fit within 10 GB. One import can run at a time.
+247ctrl imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. Manual imports support up to 100 GB each for the input and output, subject to disk space and a 24-hour transfer timeout. Leave at least 1 GB free. One import can run at a time.
 
 For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
 
@@ -138,7 +144,7 @@ For multi-clip playlists, the server reads up to 2 MiB from the next distinct fi
 
 **Connect local OBS Studio** is available when the server and OBS run directly on the same computer with the default loopback binding. Enable password-protected WebSocket on port 4455 in OBS. Enter your relay’s RTMP publish URL including its key and your WebSocket password. Confirm to replace the current OBS profile’s streaming service. This does not start streaming. Save the relay’s playback URL separately as the live source. For Docker or remote servers, configure OBS manually.
 
-Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. The 10 GB upload limit still applies.
+Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. Dashboard uploads support files up to 100 GB. Keep the tab open during transfer. After an interruption, select the same file again to verify existing blocks and send only missing data.
 
 The 1080p and 720p options cap the output within 1920 × 1080 or 1280 × 720, preserve aspect ratio and avoid upscaling. Both re-encode video with H.264 and may lose fine detail. Compatible AAC audio passes through. Check your encoder compatibility again before using Shield. For an existing playlist, the new output must match the first clip. Conversion requires temporary disk space and may take longer than the clip.
 
@@ -148,7 +154,7 @@ To reduce upload traffic, run `node prepare.mjs input.mp4 output.mp4 1080` on a 
 
 247ctrl copies encoded audio and video to keep CPU use low. The first clip sets the format for the rest of the playlist.
 
-- **Container** — MP4, up to 10 GB per clip, with exactly one video track followed by one audio track.
+- **Container** — MP4, up to 100 GB per clip, with exactly one video track followed by one audio track.
 - **Video** — H.264 with 8-bit 4:2:0 color. Match resolution, frame rate and time base across clips.
 - **Audio** — Mono or stereo AAC-LC at 44.1 or 48 kHz. Match sample rate and channel count.
 
@@ -169,7 +175,7 @@ Each destination receives the same playlist through an independent connection. Y
 
 **Connect production systems** such as TVU or IRL Toolkit using the endpoint that your particular service exposes. For an RTMP server and key, join them with a single slash. For SRT use a remote listener that accepts MPEG-TS with H.264 and AAC. Use a caller URL such as `srt://receiver.example.org:9000?mode=caller&latency=200000`. Latency is in microseconds. A streamid and passphrase may be included. Use FFmpeg with libsrt. 247ctrl only initiates connections. For push-only sources send to a separate ingest bridge, then give Shield the read URL. Rehearse before broadcasting. No vendor account access or native bonding is included.
 
-**Shared reader** is experimental. Set `SHARED_READER=1` and restart to read each multi-output playlist once and feed separate publishers. A failure of that reader can affect every output. Remove the setting to restore independent readers. Shield already reads its backup once. Every destination still uses outbound bandwidth.
+**Shared reader** runs by default for manual and editable continuous playback. A reader failure can affect every output. Set `SHARED_READER=0` and restart for independent playlist readers without live queue changes. Shield already reads its backup once. Every destination still uses outbound bandwidth.
 
 **Protect your keys.** They are stored on the server in plaintext and may appear in process arguments. Use a trusted single-tenant host. Never share a complete destination URL.
 
@@ -200,7 +206,7 @@ Save your live source under **Shield**. While stopped, pause Autopilot and selec
 
 ## Storage and bandwidth
 
-The playlist shows available space and an estimate in hours based on your queue’s average bitrate, or 6 Mbps before the first upload. The estimate reserves 1 GB. Leave extra room for conversions. Split recordings larger than 10 GB before uploading. A paused upload can resume using its existing partial file.
+The playlist shows available space and an estimate in hours based on your queue’s average bitrate, or 6 Mbps before the first upload. The estimate reserves 1 GB. Leave extra room for conversions. Split recordings larger than 100 GB before uploading. A paused upload can resume using its existing partial file.
 
 At 6 Mbps video plus 160 kbps audio, one hour uses about 2.77 GB. A 100 GB library holds about 36 hours at that rate before overhead.
 
@@ -212,7 +218,7 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 **The dashboard shows seconds instead of frames.** Some FFmpeg versions report only output time during stream copy. Check that the number advances past the end of your clip. Verify picture and sound separately at the destination.
 
-**One destination stopped.** Check its platform status, stream key and ingest URL. 247ctrl retries that output up to 15 times, starting at two seconds and increasing to a maximum of 30 seconds between attempts. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
+**One destination stopped.** Check its platform status, stream key and ingest URL. Retries start after two seconds and back off to 30 seconds. After 15 retries, the affected publisher tries every five minutes until recovery or Stop. Choose **Retry now** to skip the wait. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
 
 **The dashboard says Stalled.** Check whether the frame counter advances and whether the receiving platform still shows video. The supervisor restarts a publisher after 20 seconds without initial progress or 10 seconds without further progress.
 

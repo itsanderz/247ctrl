@@ -2,7 +2,9 @@
 
 For a private playback test or platform setup, use the [streaming guide](guide.md). This reference covers installation, storage, deployment and development.
 
-## Upgrade to 0.4.0
+## Upgrade to 0.5.0
+
+Use the dashboard for large files. The legacy single-request upload API retains a 10 GB limit. Keep the data directory on a filesystem supporting hard links and atomic renames. Back up paused upload metadata and its hash journal together with the partial file. A paused 0.4 upload can finish after upgrade. Use the original backup when rolling back.
 
 Stop playback and disarm schedules before maintenance. Stop the server. Take a private backup of the entire data directory or Docker volume, including credentials and media. Keep the old version. Extract the verified ZIP into a separate directory, point it at the intended data directory or volume, then start one instance only. For Compose, preserve the project name and existing volume. Check the queue and destinations, then run a private test before approving any broadcast. To roll back, stop the new instance and restore the original backup with the old version. Never start two publishers with the same keys.
 
@@ -35,9 +37,9 @@ Install Node.js 22+ and FFmpeg including ffprobe, then run `npm start`. Alternat
 
 Keep the control port private. The default local dashboard has no login and is intended for a trusted local operator. Anyone with access can add or delete media and initiate streams. Destination credentials are stored in plaintext in data/state.json and appear in FFmpeg process arguments. Use a single-tenant host and only trusted media. Never publish the data directory. Back it up separately. The Docker volume persists through normal shutdown.
 
-1. Add matched H.264/AAC MP4 clips, up to 10 GB each. Use consistent stream layout, frame rate, audio, resolution, time base, GOP and bitrate. Only some compatibility checks are automatic.
+1. Add matched H.264/AAC MP4 clips, up to 100 GB each through the resumable dashboard uploader. Use consistent stream layout, frame rate, audio, resolution, time base, GOP and bitrate. Only some compatibility checks are automatic.
 2. Arrange videos with the arrows. Click the title for a preview. Local test loops packets into a null sink without publishing.
-3. Add full RTMP or RTMPS destinations, including keys. Go live sends the playlist to every listed output. Check each platform's own ingest dashboard. 247 runs one FFmpeg stream-copy process per destination and reports process progress, not viewer delivery. Stop before changing the queue. Each failed destination retries independently up to 15 times, starting after 2 seconds and increasing by 1.5× up to 30 seconds. A minute of operation resets the failure count. Stop cancels retries. After exhaustion, check the settings and stop and start the channel. Local playout does not resume automatically by default.
+3. Add full RTMP or RTMPS destinations, including keys. Review & go live sends the playlist to every listed output. Check each platform's own ingest dashboard. 247 runs one FFmpeg stream-copy process per destination and reports process progress, not viewer delivery. Use **Apply queue now** for compatible changes to a playing queue. Each failed destination retries independently starting after 2 seconds and increasing by 1.5× up to 30 seconds, then every five minutes after 15 retries. A minute of operation resets the failure count. Stop cancels retries. Check access and destination settings during extended outages. Local playout does not resume automatically by default.
 4. The homepage graph is a simulation. Managed hosting is planned.
 
 ## Live takeover (experimental)
@@ -62,7 +64,7 @@ For the receiver-level live outage test, set MEDIAMTX to the executable path for
 
 ## Import from Twitch
 
-Install a current yt-dlp executable on the server PATH alongside FFmpeg, or rebuild the Docker image. Stop playout and paste a public Twitch VOD link into Import from Twitch. Confirm you have rights to import and broadcast it. The dashboard downloads the entire recording regardless of the link timestamp. It selects a combined stream up to 1080p and remuxes it into MP4 without re-encoding. The 10 GB limit applies to both input and output. Only one import can run at a time. Activity shows failures, including playlist mismatches. Keep the server running until it finishes.
+Install a current yt-dlp executable on the server PATH alongside FFmpeg, or rebuild the Docker image. Paste a public Twitch VOD link into Import from Twitch. Confirm you have rights to import and broadcast it. The dashboard downloads the entire recording regardless of the link timestamp. It selects a combined stream up to 1080p and remuxes it into MP4 without re-encoding. Manual imports allow 100 GB for input and output. Automatic discovery stays capped at 10 GB. Only one import can run at a time. Activity shows failures, including playlist mismatches. Keep the server running until it finishes.
 
 No browser cookies or Twitch credentials are used. For restricted recordings you own, download the MP4 from Twitch Video Producer and use Add video. If Twitch changes its service, update yt-dlp. The integration test replaces the network downloader with a synthetic transport stream and exercises real FFmpeg and ffprobe.
 

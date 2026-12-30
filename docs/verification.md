@@ -10,7 +10,13 @@ Without MEDIAMTX, the standard suite still checks publisher recovery but skips l
 
 The recovery test generates 1920×1080 video at 60 fps with solid colors and silent audio. It interrupts a local receiver, checks the second publisher remains independent, then kills and restarts the live input. The receiver checks decoded picture brightness, connection survival and publisher retry count. Times include polling and buffering. The test does not measure audio quality or end-to-end platform availability.
 
-## Local result
+## Local checks for 0.5.0
+
+One synthetic 1080p60 channel fed three separate FFmpeg RTMP receivers for a 40.45-second measurement window. Six queue changes appended a repeat and restarted the selected playlist at its first keyframe. Publisher processes stayed connected with zero retries. Receivers reported 60.13–60.27 fps over the sampled interval with no decoder or timestamp errors. Server acknowledgement of the active replacement took 128–538 ms, including polling. This measures local switching, not viewer latency. Frame counters are sampled and can round above the input rate.
+
+Separate fault tests switch between black and white clips, reject a damaged candidate, and retry a failed output while a second receiver keeps advancing. Long-file checks used a four-hour low-bitrate recording, a sparse 10.07 GB file for resume and verification, and a metadata-only 100 GB boundary test. These are not full-duration broadcasts or a full 100 GB upload.
+
+## Historical result
 
 The v0.1.0 local run passed all seven groups. One receiver recovered in 2.306 seconds. The backup picture appeared after 0.830 seconds and the live picture returned after 4.616 seconds. These are single observations on loopback with synthetic media. They do not establish a production SLA, cloud capacity or cost per user.
 
@@ -26,7 +32,7 @@ To verify a client manually, run `node mcp.mjs --check` and connect using [the s
 
 ## Long-run and recovery checks
 
-Test one, three and five destinations with separate receivers. Record frame progression per receiver, decoded audio and video time ranges, process restarts, CPU and peak memory. Include a missing playback path and a stalled destination. Test with and without SHARED_READER=1. Confirm an explicit Stop survives a restart when auto-resume is enabled.
+Test one, three and five destinations with separate receivers. Record frame progression per receiver, decoded audio and video time ranges, process restarts, CPU and peak memory. Include a missing playback path and a stalled destination. Compare SHARED_READER=0 and SHARED_READER=1. During manual playback in shared mode, alternate two visibly different clips. Check decoded picture, timestamps and audio across changes. Reject a damaged candidate and confirm the previous queue and publisher processes survive. Confirm an explicit Stop survives a restart when auto-resume is enabled.
 
 The suite simulates rollover of the FLV millisecond clock, sustained frame-rate warnings and rate recovery. For a release soak use distinct media, multiple playlist boundaries, a slow consumer and enough runtime to include credential renewal. A clock simulation cannot establish continuous operation. An advancing timestamp cannot establish lip sync, non-silence, correct program identity or audience reach.
 

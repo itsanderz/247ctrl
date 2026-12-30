@@ -65,3 +65,25 @@ for(const active of [true,false])test('OBS setup with active stream = '+active,a
  else await result
  assert.deepEqual(requests,active?['GetStreamStatus']:['GetStreamStatus','SetStreamServiceSettings'])
 })
+
+test('100 GB admission and bounded metadata with a durable resume journal',async t=>{
+ const dir=temp(t),slot=intake(dir),file={name:'archive.mp4',preset:'original',size:100e9}
+ assert.throws(()=>slot.begin({...file,size:100e9+1}),/100 GB/)
+ const {id}=slot.begin(file),chunk=Buffer.alloc(block,3),sum=digest(chunk)
+ await slot.append(id,0,sum,[chunk])
+ assert.ok(fs.statSync(dir+'/.upload.json').size<512)
+ fs.appendFileSync(dir+'/.upload.hashes','unfinished')
+ const next=intake(dir)
+ assert.deepEqual(next.begin(file).hashes,[sum])
+ await next.append(id,block,sum,[chunk])
+ assert.deepEqual(intake(dir).begin(file).hashes,[sum,sum])
+ next.discard()
+ assert.deepEqual(fs.readdirSync(dir),[])
+})
+test('a paused 0.4 upload finishes after upgrading',async t=>{
+ const dir=temp(t),slot=intake(dir),file={name:'previous.mp4',preset:'original',size:9}
+ const id=randomUUID(),data=Buffer.from('old bytes')
+ fs.writeFileSync(dir+'/.upload.part',data)
+ fs.writeFileSync(dir+'/.upload.json',JSON.stringify({...file,id,offset:9,hashes:[digest(data)]}))
+ assert.equal((await slot.finish(id)).digest,digest(data))
+})

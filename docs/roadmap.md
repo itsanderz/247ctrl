@@ -1,6 +1,7 @@
 # 247ctrl roadmap
 
 ## Available now
+- Apply compatible playlist changes during playback, resume large uploads and recover from extended destination outages.
 - Rehearse daily schedules, prepare playlists and share Autopilot workflows. Export a video channel or OBS countdown.
 - Connect an MCP assistant to read local diagnostics, estimate upload needs and troubleshoot interruptions.
 - Loop recordings, import public Twitch VODs and stream to up to five destinations.

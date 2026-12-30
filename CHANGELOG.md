@@ -1,5 +1,11 @@
 # Patch notes
 
+## 0.5.0 — Change the queue while streaming
+
+- Apply compatible queue changes during manual playback or unfiltered Always on playback. The shared reader checks the new source before the switch. Applying immediately can cut a clip short.
+- Continue retrying failed destinations at five-minute intervals after the initial 15 retries. Stop cancels pending reconnects. Mission Control shows recent publisher recovery times.
+- Use resumable uploads and manual Twitch imports up to 100 GB. Automatic imports stay capped at 10 GB. Save each new upload block hash once and verify the staged file before adding it to the library.
+
 ## 0.4.0 — Rehearse privately and run continuously
 
 - Try a generated picture and tone before adding your media. See remaining storage in hours and check file size before transfer.

@@ -22,6 +22,12 @@ Open the [local dashboard](http://127.0.0.1:3247/dashboard). With an empty playl
 
 Keep port 3247 private. The local dashboard has no password. Run `docker compose stop` to stop the app and retain the media volume.
 
+## Change the program without restarting your destinations
+
+Reorder your playlist or add a recording, then choose **Apply queue now**. Confirm the first clip to switch at a keyframe. The current clip can end early. Leave the change staged to use it at the next start instead. [Check playback requirements](docs/guide.md#change-a-playing-queue).
+
+Upload recordings up to 100 GB through the dashboard. If the connection drops, choose the same file to resume. Manual Twitch imports support up to 100 GB. Unattended imports retain a 10 GB cap.
+
 ## Schedule a channel with Autopilot
 
 Open **Dashboard → Autopilot → Edit workflow**. Choose **Always on** for a fixed continuous loop without daily restarts. It defaults to a private rehearsal. Load **5 min daily from now** and preview the playlist before arming a private rehearsal. Pause when done. Public broadcasting and optional Twitch discovery require separate confirmation. [Read the workflow guide](docs/guide.md#autopilot-and-visual-workflows).
@@ -76,6 +82,6 @@ If 247ctrl helps you run a show, star this repository or [tell us what you want 
 
 ## Give your series a home
 
-On the main branch, open **Build your own video channel** from the home page. Choose the episodes you want to share, then download a self-contained player page. Put it beside copies of your MP4s on a static site. The player includes episode selection and automatic progression. [Publishing guide and privacy limits](docs/guide.md#publish-a-video-channel)
+Open **Build your own video channel** from the home page. Choose the episodes you want to share, then download a self-contained player page. Put it beside copies of your MP4s on a static site. The player includes episode selection and automatic progression. [Publishing guide and privacy limits](docs/guide.md#publish-a-video-channel)
 
 The [Signal badge](public/signal.svg), [project mark](public/mark.svg) and [dashboard screenshot](public/dashboard-preview.png) are available for show credits and editorial use. See the [creator kit](docs/guide.md#creator-kit).

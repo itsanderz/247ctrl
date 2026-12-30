@@ -191,7 +191,7 @@ test('active handoff keeps the first receiver connected and rejects stale sessio
 })
 
 test('retry delay grows and caps',()=>{
- assert.deepEqual([1,2,3,15].map(retryDelay),[2000,3000,4500,30000])
+ assert.deepEqual([1,2,3,15,16,100].map(retryDelay),[2000,3000,4500,30000,300000,300000])
 })
 
 test('publisher recovery and live source loss',{timeout:95000},async t=>{
@@ -237,7 +237,10 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await api('output',{name:'test',url:out})
  await assert.rejects(api('output',{name:'another',url:out}),/unique/)
  const secondURL='rtmp://127.0.0.1:33257/live/private-second'
- const second=ff('-listen','1','-analyzeduration','200000','-i',secondURL,'-map','0:v:0','-progress','pipe:1','-f','null','-')
+ const second=spawn('ffmpeg',['-nostdin','-v','error','-listen','1','-analyzeduration','200000','-i',secondURL,'-map','0:v:0','-map','0:a:0','-progress','pipe:1','-f','null','-'])
+ children.push(second)
+ let timestampError=false
+ second.stderr.on('data',b=>{if(/non.?monoton|invalid.*dts/i.test(b.toString()))timestampError=true})
  let received=0
  second.stdout.on('data',b=>{const m=b.toString().match(/frame=\s*(\d+)/);if(m)received=+m[1]})
  await api('output',{name:'second',url:secondURL})
@@ -262,17 +265,42 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  const diag=await api('diagnostics')
  assert.equal((await api('state')).relay.live,'inactive');assert.equal(diag.mode,'broadcast');assert.ok(diag.outputs[0].retries>0);assert.equal(diag.outputs[1].retries,0)
  assert.doesNotMatch(JSON.stringify(diag),/private-|rtmp:/)
+ // Replace the queue while the two original receiver sockets stay open.
+ const old=(await api('state')).review
+ await api('upload',clip('white'))
+ const white=(await api('state')).videos[1]
+ await api('move',{id:white.id})
+ await assert.rejects(api('queue',{review:old}),/changed/)
+ // A damaged candidate must not retire a healthy reader or publisher.
+ const badPath=dir+'/'+white.id+'.mp4',original=fs.readFileSync(badPath)
+ fs.writeFileSync(badPath,Buffer.alloc(original.length))
+ const priorQueue=fs.readFileSync(dir+'/queue.txt','utf8')
+ await api('queue',{review:(await api('state')).review})
+ await until(s=>s.relay.update==='rejected')
+ assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),priorQueue)
+ assert.equal(bright,false)
+ assert.ok((await api('state')).jobs[0].recoveryMs>=0)
+ fs.writeFileSync(badPath,original)
+ const beforeSwitch=await api('state')
+ assert.equal(beforeSwitch.queueChanged,true)
+ await api('queue',{review:beforeSwitch.review})
+ console.log('White queue at original receiver ms',await until(s=>bright&&s.relay.update==='applied'&&!s.queueChanged))
+ assert.deepEqual((await api('state')).jobs.map(j=>j.started),beforeSwitch.jobs.map(j=>j.started))
+ await api('move',{id:white.id,down:true})
+ await api('queue',{review:(await api('state')).review})
+ await until(s=>!bright&&s.relay.update==='applied'&&!s.queueChanged)
  const prior=received
  assert.ok(prior>0)
  first.kill('SIGKILL')
  await until(s=>s.jobs[0]?.status==='retrying')
  await until(s=>received>prior+20&&s.jobs[1].retries===0)
+ assert.equal(timestampError,false,'Receiver timestamps must advance during queue changes')
  await api('stop',{});await until(s=>!s.jobs.length)
+ await api('remove',{id:white.id})
  await api('drop',{id:(await api('state')).outputs[1].id})
  if(!process.env.MEDIAMTX){t.diagnostic('Set MEDIAMTX for live switching checks');return}
  fs.writeFileSync(dir+'/mtx.yml','rtsp: false\nrtmpAddress: 127.0.0.1:33255\nhls: false\nwebrtc: false\nsrt: false\nmoq: false\npaths:\n  all_others:\n')
  child(process.env.MEDIAMTX,[dir+'/mtx.yml'])
- clip('white')
  const send=()=>ff('-re','-stream_loop','-1','-i',dir+'/white.mp4','-c','copy','-f','flv',live)
  await api('live',{url:live})
  await assert.rejects(api('quality',{policy:['invalid']}))
@@ -448,4 +476,26 @@ test('Browser entry points parse and Mission Control targets exist',()=>{
  for(const edge of ['media','live','queue','air','mix']){
   for(const end of ['In','Out'])assert.ok(ids.includes(edge+end))
  }
+})
+
+test('extended publisher outage stays recoverable and Stop cancels the slow retry',{timeout:20000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-retry-'))
+ const {supervise}=await import('./supervisor.js')
+ const log=[]
+ let removed=false
+ // No queue, so FFmpeg exits before opening a socket. Accelerate only the
+ // retry delays with the same per-output action exposed to the dashboard.
+ const job=supervise({name:'offline',url:'rtmp://127.0.0.1:33284/live/test'},dir,null,m=>log.push(m),()=>{removed=true})
+ t.after(()=>{job.stop();fs.rmSync(dir,{recursive:true,force:true})})
+ for(let attempt=1;attempt<=16;attempt++){
+  for(let i=0;i<200&&job.status!=='retrying';i++)await pause(10)
+  assert.equal(job.status,'retrying')
+  assert.equal(job.failures,attempt)
+  if(attempt<16)job.retry()
+ }
+ assert.ok(job.nextRetry-Date.now()>295000)
+ assert.equal(log.filter(x=>x.startsWith('Extended outage')).length,1)
+ job.stop()
+ assert.ok(removed)
+ assert.throws(()=>job.retry())
 })

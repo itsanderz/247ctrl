@@ -30,23 +30,23 @@ tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
 tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader unavailable'
 # Fetch only pinned public runtime files. Verify before running the service.
 for asset in reliability.mjs intake.mjs obs.mjs public/intake.js public/launch.js workflow.mjs public/workflow.js public/workflow.css continuity.mjs links.mjs prepare.mjs server.js relay.js supervisor.js; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/7664524d603cdd374fa348572b5dcabe91d7ace4/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/94a2574213243d2fb8adf7df9c9f44fc8d8d1092/$asset" -o "$asset"
 done
 sha256sum -c - <<'WORKFLOW'
 aa5721c5c243c086a5714a9fa6a99b39ee3159c3905adfa8475fe6ae51a48bb3  reliability.mjs
-0b3a36e46938e817fd0e327604deafbd171531f93330cb1a13b12f8c67220933  intake.mjs
+236c25c1708ba3edf64169fd8b25ec5ba88259de88f34bfe077e02b276841143  intake.mjs
 53eb42af6d258a07493f0ea9f7476bf495bccd3840513005ba987f0e87433fdd  obs.mjs
 d0916d23cdff026a0b4839b1f82fe47e5f21855e0da7ee318d03d3a12a39c3c7  public/intake.js
-a005faa72a65e7faf4e88697c1bc20c2383f9e2ee6aa59ba0ad5b32ee8b8f9eb  public/launch.js
+db3e717a28dbfb23c1b6f5a7f4d10b0b2e186712bd028947987655492b0b4e9d  public/launch.js
 166a466f23ab35a42c8014879631cb76d1909ab2c3215a610150041e7738dded  workflow.mjs
-17fbc15f369d817937a45a8dc3cc311e514eca2257267fbe93b6cc9dd757d2b0  public/workflow.js
+8ae1fcaf6e9494422d99222893fbd03e0624cdbb70e3761585fdb24bda3cc132  public/workflow.js
 48d1605b4e6a4c7d383d9c1ec3b84102b84d09baa3c4aa80eaf39f0bb747bb3c  public/workflow.css
 41c0b436f0583dd625c4b79067d13ecb91d60137c847e75259609515d9f360cf  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
-4424f29944e1df314dffe31d6a5d3d952891cb04f4583d4e8226576864cc1e81  prepare.mjs
-dc7d851493983bf4e3f28679d3615707708313a19954aeb81d23d62ea7ef243b  server.js
-95de060f3093409fa11460cc21d85f0191af204c77a8b2bc1f6afea9a13eee63  relay.js
-3824acf65b058ec2fbedf7b6e88f9938ff3a4773ea6a6e3bfccc3e3c5fd3c206  supervisor.js
+cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
+6faaaa259d75aad7e2934b864bf84cd638ece48076c8417c917d41fb116edf72  server.js
+efb9576cb628170bfece381095cceabb7f9c25bfeab22f0d46a5b530736db2d1  relay.js
+59352f76d3150f9ab3d903bd4f6143897a8c2665a1732fa4157cf4d57218d75c  supervisor.js
 WORKFLOW
 curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
 echo '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE' | sha256sum -c -
