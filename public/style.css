@@ -172,3 +172,27 @@
 .landing footer{gap:20px;justify-content:center;flex-wrap:wrap}
 @media(max-width:900px){.landing header .source{display:none}.landing nav a{padding:8px}}
 @media(max-width:760px){.landing header .wrap{flex-wrap:wrap;height:auto;padding:13px 0;gap:12px}.landing nav{order:3;display:flex;width:100%;justify-content:space-around;font-size:13px}.landing .actions button{width:100%}.landing .hero .byline{gap:12px}}
+
+.signalTour{margin:48px 0 0;border:1px solid #353441;border-radius:22px;overflow:hidden;background:linear-gradient(110deg,#191824,#101016 60%);box-shadow:0 24px 70px #0003}
+.signalTour figcaption,.tourControls{display:flex;align-items:center}
+.signalTour figcaption{justify-content:space-between;padding:18px 4%;font-size:18px;letter-spacing:-.03em}
+.signalTour figcaption a{color:#c3b3ff;font-size:14px;letter-spacing:0}
+.tourView{position:relative;aspect-ratio:2.15;overflow:hidden;background:#09090d;border-block:1px solid #302e3c}
+.tourView img{position:absolute;width:100%;height:auto;max-width:none;top:50%;left:50%;transform-origin:0 0;transform:scale(var(--zoom,1)) translate(var(--x,-50%),var(--y,-46%));transition:transform .55s cubic-bezier(.2,.8,.25,1)}
+.signalTour[data-view=playlist]{--zoom:2;--x:-35%;--y:-35%}
+.signalTour[data-view=shield]{--zoom:2;--x:-56%;--y:-41%}
+.signalTour[data-view=output]{--zoom:2.55;--x:-80%;--y:-43%}
+.tourControls{justify-content:center;gap:8px;padding:22px 0 10px}
+.tourControls button{background:none;border:1px solid transparent;color:#b8b7c8;padding:9px 16px;min-height:44px;font-size:15px;box-shadow:none}
+.tourControls button[aria-pressed=true],.tourControls button:hover{background:#b499ff1a;border-color:#b499ff55;color:#d7caff}
+.signalTour p{margin:0 auto;padding:0 16px 24px;text-align:center;font-size:16px;color:#c5c3d1;line-height:1.5}
+@media(max-width:700px){
+.signalTour{border-radius:15px}
+.signalTour figcaption{font-size:16px}
+.signalTour figcaption a{font-size:12px}
+.tourControls{gap:2px;padding:12px 3px 8px}
+.tourControls button{width:auto;padding:5px 1.7vw;font-size:clamp(11px,3.35vw,14px)}
+.signalTour p{font-size:14px;min-height:87px}
+.signalTour[data-view]:not([data-view=overview]){--zoom:3.25}
+}
+@media(prefers-reduced-motion:reduce){.tourView img{transition:none}}

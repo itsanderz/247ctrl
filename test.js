@@ -32,6 +32,12 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  const home=await (await get('/')).text()
  assert.equal(home.includes('id="join"'),hosted)
  assert.equal(home.includes('Join the managed waitlist'),hosted)
+ assert.match(home, /id="mission-control"/)
+ assert.deepEqual([...home.matchAll(/data-focus="(.*?)"/g)].map(m=>m[1]),['overview','playlist','shield','output'])
+ const serverCard=home.split('Your server</h3>')[1].split('</article>')[0]
+ assert.match(serverCard,/data-open="server"/)
+ assert.doesNotMatch(serverCard,/data-open="join"/)
+ assert.doesNotMatch(home,/Inside the dashboard|1 TB of storage/)
  assert.ok(home.includes('https://x.com/itsanderz'))
  assert.equal((await get('/api/report')).status,hosted?404:200)
  assert.equal(home.includes('rel="canonical"'),hosted)

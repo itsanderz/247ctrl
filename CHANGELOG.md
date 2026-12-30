@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explore Mission Control with a guided screenshot tour. The server setup button now opens deployment instructions even when the managed waitlist is available.
+
 - Monitor frozen pictures, silence and audio clock slip on live feeds. Choose which symptoms switch Shield to the playlist, then return automatically after recovery.
 - Inspect quality warnings separately from receiver availability. Read anonymous findings in Mission Control, the health report and read-only MCP tools.
 

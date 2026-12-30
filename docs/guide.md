@@ -1,4 +1,4 @@
-# 247 streaming guide
+# 247ctrl streaming guide
 
 ## Choose a host
 
@@ -7,7 +7,7 @@ Start on your computer to try a playlist without a stream key. Choose a server i
 - **Your computer** — The software is free. Your device supplies storage, power and upload bandwidth. Keep it awake while streaming.
 - **Your server** — Run Docker on your home server or a VPS from your preferred provider.
 - **Your Hetzner account** — The browser installer creates a paid server with its own disk. You handle backups, updates and the bill. This setup is experimental.
-- **247 Cloud** — Managed hosting is on the waitlist. The proposed $19.99 monthly plan includes one channel and 1 TB. Joining does not provision a server.
+- **247ctrl Cloud** — Managed hosting is on the waitlist. The target price is $19.99 per month for one channel. Storage limits are still being finalized. Joining does not provision a server.
 
 You can also run the local package on an existing server. Keep the admin port private and use an SSH tunnel to reach it.
 
@@ -21,7 +21,7 @@ Extract the package into a folder you’ll keep. Native installs store your play
 
 On macOS or Linux, use Node.js 22 or later with FFmpeg and ffprobe, or a running Docker Compose installation. Docker keeps media in a named volume. Changing the project folder name or switching between Docker and native mode can make an existing library appear empty.
 
-Open `http://127.0.0.1:3247/dashboard`. You should see **Channel offline** and an **Add video** button. If you see **FFmpeg missing**, check that both ffmpeg and ffprobe are on the server’s PATH and restart 247.
+Open `http://127.0.0.1:3247/dashboard`. You should see **Channel offline** and an **Add video** button. If you see **FFmpeg missing**, check that both ffmpeg and ffprobe are on the server’s PATH and restart 247ctrl.
 
 **Keep this port private.** The local dashboard has no login. Anyone who can reach it can control the channel. For a server you manage yourself, forward the port with `ssh -N -L 3247:127.0.0.1:3247 user@host` from your computer.
 
@@ -94,7 +94,7 @@ Use a public Twitch recording that you own or have permission to rebroadcast. Na
 2. Confirm your rights and select **Import VOD**. Keep the server online. The transfer continues if you leave the page.
 3. Check **Activity** if the recording does not appear. Select the clip to preview it before broadcasting.
 
-247 imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. The input and output must each fit within 10 GB. One import can run at a time.
+247ctrl imports the full recording, even if the link includes a timestamp. It selects a combined stream up to 1080p and repackages it as MP4 without re-encoding. The input and output must each fit within 10 GB. One import can run at a time.
 
 For a restricted recording you own, download a compatible MP4 from Twitch Video Producer and use **Add video**. The importer does not use browser cookies or account credentials.
 
@@ -142,7 +142,7 @@ To reduce upload traffic, run `node prepare.mjs input.mp4 output.mp4 1080` on a 
 
 ## Playlist compatibility
 
-247 copies encoded audio and video to keep CPU use low. The first clip sets the format for the rest of the playlist.
+247ctrl copies encoded audio and video to keep CPU use low. The first clip sets the format for the rest of the playlist.
 
 - **Container** — MP4, up to 10 GB per clip, with exactly one video track followed by one audio track.
 - **Video** — H.264 with 8-bit 4:2:0 color. Match resolution, frame rate and time base across clips.
@@ -157,13 +157,13 @@ If two clips look identical but one is rejected, compare their export settings. 
 Each destination receives the same playlist through an independent connection. You can configure up to five destinations.
 
 1. In the platform’s creator dashboard, find its ingest URL and stream key. Check its current simulcasting and prerecorded content rules.
-2. While 247 is stopped, enter a name and the complete URL including the key under **Destinations**. Prefer RTMPS when available. Select **Add destination**.
+2. While 247ctrl is stopped, enter a name and the complete URL including the key under **Destinations**. Prefer RTMPS when available. Select **Add destination**.
 3. Check every saved destination. **Go live** sends to all of them. Use a private or unlisted broadcast on the platform if available for your first test.
-4. Verify picture and audio at each platform. An increasing frame count in 247 measures sender progress only.
+4. Verify picture and audio at each platform. An increasing frame count in 247ctrl measures sender progress only.
 
 **Check receiver** appears while sending if you supplied a receiver playback URL when adding the destination. Enter an authorized RTMP, RTMPS or SRT playback feed for that exact output. Never use a publish-only key as a playback URL. One check at a time pulls a short sample and verifies decoded audio and video timestamps advance by at least three seconds each. It also flags three seconds of near-static video or silence, and persistent audio clock slip. The result ages after a minute. It cannot identify the program, prove viewer reach or certify continuous delivery. Unconfirmed can also mean that playback access failed. Keep receiver credentials private like stream keys.
 
-**Connect production systems** such as TVU or IRL Toolkit using the endpoint that your particular service exposes. For an RTMP server and key, join them with a single slash. For SRT use a remote listener that accepts MPEG-TS with H.264 and AAC. Use a caller URL such as `srt://receiver.example.org:9000?mode=caller&latency=200000`. Latency is in microseconds. A streamid and passphrase may be included. Use FFmpeg with libsrt. 247 only initiates connections. For push-only sources send to a separate ingest bridge, then give Shield the read URL. Rehearse before broadcasting. No vendor account access or native bonding is included.
+**Connect production systems** such as TVU or IRL Toolkit using the endpoint that your particular service exposes. For an RTMP server and key, join them with a single slash. For SRT use a remote listener that accepts MPEG-TS with H.264 and AAC. Use a caller URL such as `srt://receiver.example.org:9000?mode=caller&latency=200000`. Latency is in microseconds. A streamid and passphrase may be included. Use FFmpeg with libsrt. 247ctrl only initiates connections. For push-only sources send to a separate ingest bridge, then give Shield the read URL. Rehearse before broadcasting. No vendor account access or native bonding is included.
 
 **Shared reader** is experimental. Set `SHARED_READER=1` and restart to read each multi-output playlist once and feed separate publishers. A failure of that reader can affect every output. Remove the setting to restore independent readers. Shield already reads its backup once. Every destination still uses outbound bandwidth.
 
@@ -173,7 +173,7 @@ Each destination receives the same playlist through an independent connection. Y
 
 Shield switches to a warm playlist when the live feed loses audio or video packets. It requires a separate readable source such as MediaMTX. Check that the dashboard shows the backup as ready before relying on it. Enable decoded quality checks if you need to detect a frozen picture that still sends packets. Shield cannot protect against the entire server going offline.
 
-1. Send OBS to the ingest server. Save its RTMP, RTMPS or SRT caller **read URL** under **Live takeover** in 247. Use separate destination URLs for viewers.
+1. Send OBS to the ingest server. Save its RTMP, RTMPS or SRT caller **read URL** under **Live takeover** in 247ctrl. Use separate destination URLs for viewers.
 2. Match the live encoder’s H.264 parameter sets and AAC settings to the backup. A two-second keyframe interval is a good starting point.
 3. Run **Local test**. Check for a healthy live input. Disconnect the test feed, watch the selected source change to the playlist, then reconnect and check that live returns.
 4. Test again on a private destination to check the picture, sound and timing at the receiver.
@@ -206,7 +206,7 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 **The dashboard shows seconds instead of frames.** Some FFmpeg versions report only output time during stream copy. Check that the number advances past the end of your clip. Verify picture and sound separately at the destination.
 
-**One destination stopped.** Check its platform status, stream key and ingest URL. 247 retries that output up to 15 times, starting at two seconds and increasing to a maximum of 30 seconds between attempts. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
+**One destination stopped.** Check its platform status, stream key and ingest URL. 247ctrl retries that output up to 15 times, starting at two seconds and increasing to a maximum of 30 seconds between attempts. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
 
 **The dashboard says Stalled.** Check whether the frame counter advances and whether the receiving platform still shows video. The supervisor restarts a publisher after 20 seconds without initial progress or 10 seconds without further progress.
 
@@ -239,7 +239,7 @@ Open **Activity → Connect assistant** in the channel dashboard. No stream keys
 1. **VS Code or Cursor** — Choose the app and accept its install prompt. If the browser blocks the app link, use **Copy URL** instead.
 2. **Local Codex** — Select **Add to Codex** and confirm. This option appears with the native desktop launcher when Codex CLI is available. Reopen your Codex session. Existing entries stay untouched.
 3. **Remote Codex or another desktop client** — Select **Copy URL**. In the client’s MCP settings, add a Streamable HTTP server named 247ctrl, paste the URL and choose OAuth if prompted. The client must support OAuth discovery, dynamic registration and a supported callback.
-4. **Approve HTTP access** — Sign in to the 247 dashboard if prompted. Check that you started the request and recognize the return address. Choose **Allow access**. Ask “Use 247ctrl to check my channel. Is the backup playing? Which outputs retried?”
+4. **Approve HTTP access** — Sign in to the 247ctrl dashboard if prompted. Check that you started the request and recognize the return address. Choose **Allow access**. Ask “Use 247ctrl to check my channel. Is the backup playing? Which outputs retried?”
 
 **Disconnect.** HTTP access lasts 30 days. Choose **Revoke HTTP access** to end all HTTP grants immediately without stopping playback. If a client cannot reconnect after a restart, remove its saved connection and add it again. Remove the separate local Codex entry in Codex settings to disconnect it.
 

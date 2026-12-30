@@ -55,3 +55,15 @@ function estimate(){
  $('#estimate').textContent=(hours*(rate+.16)*.45).toFixed(1)+' GB of storage and '+((rate+.16)*.324*n).toFixed(2)+' TB sent over 30 days at '+n+' destinations. Includes 160 kbps audio. Allow extra for network overhead.'
 }
 $('#calc').oninput=estimate;estimate()
+
+{
+  const tour = document.querySelector('.signalTour')
+  tour?.querySelectorAll('[data-focus]').forEach(button => {
+    button.addEventListener('click', () => {
+      tour.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-pressed', 'true')
+      tour.dataset.view = button.dataset.focus
+      tour.querySelector('p').textContent = button.dataset.caption
+    })
+  })
+}

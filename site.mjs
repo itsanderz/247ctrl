@@ -10,19 +10,19 @@ const guides=[
  'A six-hour playlist repeats four times a day. A viewer who drops in at the same time tomorrow will see the same opening. Change the order when you add a new episode.','twitch-imports','Read the import guide'],
  ['live-stream-backup','Live producers','Keep a backup ready for a lost live feed','An encoder can lose its connection halfway through a show. A short standby reel gives the audience something to watch while the crew reconnects.','Rehearse the handoff',[
  'Create a short holding loop with a clear return message. Match the live feed’s H.264 settings, keyframe interval, resolution, frame rate and AAC audio.',
- 'Run 247 on a separate server that stays online if the venue loses internet. Point Live takeover to the compatible RTMP feed and prepare a private destination.',
+ 'Run 247ctrl on a separate server that stays online if the venue loses internet. Point Live takeover to the compatible RTMP feed and prepare a private destination.',
  'Stop the encoder during rehearsal. Confirm the fallback picture and sound at the receiver. Reconnect, wait for live to return and check sync again.'],
- 'Experimental. A brief freeze is possible. Source switching cannot protect against the 247 server or the receiving platform going offline.','live-backup','Check encoder compatibility'],
+ 'Experimental. A brief freeze is possible. Source switching cannot protect against the 247ctrl server or the receiving platform going offline.','live-backup','Check encoder compatibility'],
  ['multistream-bandwidth','Channel operators','Plan bandwidth for a multistream','Use one library to reach several destinations. Each additional destination needs its own outbound connection, even when the video is copied without re-encoding.','Size the connection before showtime',[
  'Add the video and audio bitrates. A 6 Mbps picture plus 160 kbps audio is 6.16 Mbps per destination.',
  'Multiply by the number of simultaneous outputs. Three destinations need 18.48 Mbps before overhead. Over 30 continuous days that is about 5.99 TB.',
  'Compare the result with the server’s allowance. Test each platform preview, then check the retry count for each output during a rehearsal.'],
- 'When 247 runs remotely, the server handles the fan-out. A playlist already on the server keeps playing when your laptop disconnects.','multistreaming','Configure your destinations'],
+ 'When 247ctrl runs remotely, the server handles the fan-out. A playlist already on the server keeps playing when your laptop disconnects.','multistreaming','Configure your destinations'],
  ['conference-replays','Event teams','Give a conference a second showing','Let someone who missed the opening session watch the full program in order. Put the recordings on a server and test the entire sequence before sharing the channel.','Build a repeatable program',[
  'Collect speaker permissions and cut private conversations from the recordings. Export the sessions with matching frame rates, resolution and audio settings.',
  'Arrange the sessions in playback order. Add a recorded intermission card between tracks. Use Repeat to reuse it without another upload.',
  'Run a private loop and verify the transition back to the keynote. Label the program as a replay and stop it when your rights window ends.'],
- '247 loops a playlist in order. It does not guarantee wall-clock starts for individual sessions.','playlist-compatibility','Prepare compatible clips']
+ '247ctrl loops a playlist in order. It does not guarantee wall-clock starts for individual sessions.','playlist-compatibility','Prepare compatible clips']
 ]
 const countdown='/tools/obs-countdown'
 const agentPath='/setup/assistant'
@@ -50,12 +50,12 @@ const collections='<section class="wrap block" id="library"><div class="eyebrow"
 for(const [slug,label,title,desc,sub,steps,note,anchor,cta] of guides){
  pages.set('/guides/'+slug,shell('<main class="story wrap"><div class="label">Field guide / '+label+'</div><h1>'+title+'</h1><p>'+desc+'</p><h2>'+sub+'</h2><ol>'+steps.map(s=>'<li>'+s+'</li>').join('')+'</ol><p class="note">'+note+'</p><a href="/docs#'+anchor+'" class="button primary">'+cta+' →</a><a href="/#library">All guides</a></main>'))
 }
-pages.set(agentPath,shell('<main class="story wrap"><div class="label">Quick start / Self-hosted</div><h1>Let your assistant handle setup.</h1><p>Start with a private dashboard. The prompt asks your assistant to check for an existing install, preserve your files and verify the setup. You decide when to go live.</p><section class="agentBox panel" id="agents">'+instructions+'</section><p>Prefer to set it up yourself? <a href="/docs#local-setup">Follow the local guide</a>.</p><img src="/dashboard-preview.png" alt="247ctrl local test with an advancing frame count and sample playlist" width="1200" height="760"></main>','agents'))
+pages.set(agentPath,shell('<main class="story wrap"><div class="label">Quick start / Self-hosted</div><h1>Let your assistant handle setup.</h1><p>Start with a private dashboard. The prompt asks your assistant to check for an existing install, preserve your files and verify the setup. You decide when to go live.</p><section class="agentBox panel" id="agents">'+instructions+'</section><p>Prefer to set it up yourself? <a href="/docs#local-setup">Follow the local guide</a>.</p><img src="/dashboard-preview.png" alt="247ctrl Mission Control showing the path from playlist to channel output" width="1200" height="760"></main>','agents'))
 pages.set(countdown,shell(`<main class="studio wrap"><div class="eyebrow">247ctrl / OBS tools</div><h1>Set the stage. <em>Start the clock.</em></h1>
 <p>Make a free OBS countdown overlay. The background is a preview. Your download is transparent.</p>
 <div class="composer"><form class="panel" id="creator"><label>On-screen message<input id="caption" maxlength="36" value="Starting soon" required></label><label>Minutes<input id="duration" type="number" min="1" max="180" value="5" required></label><label>Timer color<select id="accent"><option value="#ffffff">White</option><option value="#d8c5ff">Lilac</option><option value="#a5ffdd">Mint</option><option value="#ffda90">Amber</option></select></label><button class="primary">Download overlay ↓</button><button id="restart" type="button">Restart preview</button></form>
 <div class="stage"><div><span id="headline"></span><strong id="digits"></strong></div></div></div>
-<p id="exported" role="status"></p><h2>Add your timer to OBS</h2><p>Add a Browser source, check Local file and select the downloaded HTML file. Set the size to your canvas, for example 1920 × 1080. Refresh the source to restart the timer. The overlay disappears at zero. No account, network connection or 247 server required.</p>
+<p id="exported" role="status"></p><h2>Add your timer to OBS</h2><p>Add a Browser source, check Local file and select the downloaded HTML file. Set the size to your canvas, for example 1920 × 1080. Refresh the source to restart the timer. The overlay disappears at zero. No account, network connection or 247ctrl server required.</p>
 <h2>What plays after the show?</h2><p>Queue past episodes for viewers who arrive late. <a href="/guides/twitch-vod-playlist">Build a replay channel →</a></p></main>`,'countdown'))
 export function site(hosted){
  const base=hosted&&process.env.SITE_URL?new URL(process.env.SITE_URL):null

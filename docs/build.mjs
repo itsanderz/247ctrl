@@ -23,20 +23,20 @@ const actions={
  'server-setup':'<a class="button small" href="/source">Download source ↓</a> <a class="button small" href="#hetzner-setup">Guided Hetzner setup →</a>',
  'assistant-diagnostics':'<button class="small" id="copyMcp">Copy Codex setup command</button><p role="status" id="mcpStatus"></p>',
  'activity-and-feedback':'<a class="button small" href="/community">Feedback and patch notes →</a>',
- 'local-setup':'<a class="button small" href="/source">Download 247 ↓</a>',
+ 'local-setup':'<a class="button small" href="/source">Download 247ctrl ↓</a>',
  'hetzner-setup':'<a class="button small" href="/deploy">Review server options ↗</a>',
  'your-first-stream':'<a class="button small" href="/dashboard" hidden id="openDash">Open dashboard ↗</a>',
 }
 const content=sections.map(s=>'<section id="'+s.id+'"><h2><a href="#'+s.id+'">'+esc(s.title)+'</a></h2>'+s.body+(actions[s.id]||'')+'</section>').join('\n')
 const html=`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>247 Docs · Set up and stream your first playlist</title>
-<meta name="description" content="Run 247 locally or on your server, test a playlist, import Twitch recordings and troubleshoot your broadcast.">
+<title>247ctrl Docs · Set up and stream your first playlist</title>
+<meta name="description" content="Run 247ctrl locally or on your server, test a playlist, import Twitch recordings and troubleshoot your broadcast.">
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/docs.css"><script defer src="/docs.js"></script></head>
-<body><header><div class="wrap"><div class="row"><a href="/" class="brand">${logo}</a><a class="docname" href="/docs">Docs</a></div><a href="/source" class="button small">Download 247 ↓</a></div></header>
+<body><header><div class="wrap"><div class="row"><a href="/" class="brand">${logo}</a><a class="docname" href="/docs">Docs</a></div><a href="/source" class="button small">Download 247ctrl ↓</a></div></header>
 <div class="layout wrap"><aside><label for="query">Find a guide</label><div class="search"><input type="search" id="query" placeholder="Search docs" autocomplete="off"><kbd>⌘ K</kbd></div>
 <div id="links">${links}</div><p id="matches" role="status"></p><a href="/docs.md" class="raw">View Markdown ↗</a></aside>
-<main><div class="eyebrow">247 / Documentation</div><h1>Start streaming</h1>
+<main><div class="eyebrow">247ctrl / Documentation</div><h1>Start streaming</h1>
 <p class="lead">Try a playlist privately, then connect your first destination.</p>
 <div class="paths"><a href="#local-setup">Run locally <span>Try it for free →</span></a><a href="#server-setup">Use a server <span>Docker or Hetzner →</span></a><a href="#your-first-stream">First stream <span>Test a clip →</span></a></div>
 ${content}

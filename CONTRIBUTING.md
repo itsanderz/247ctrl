@@ -1,4 +1,4 @@
-# Contributing to 247
+# Contributing to 247ctrl
 
 A useful first contribution is to try [your first stream](docs/guide.md#your-first-stream) on a fresh installation. Tell us where you got stuck and what you expected to see.
 

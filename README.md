@@ -6,7 +6,7 @@ Run a 24/7 channel from your own video library. Import a Twitch recording or upl
 
 [First stream](docs/guide.md#your-first-stream) · [Setup guide](docs/guide.md) · [Operations](docs/operations.md) · [Contributing](CONTRIBUTING.md) · [AGPL-3.0](LICENSE)
 
-![247 dashboard during a private playback test with sample recordings](public/dashboard-preview.png)
+![247ctrl Mission Control routing a sample playlist through Shield during a private rehearsal](public/dashboard-preview.png)
 
 [Download the latest release](https://github.com/itsanderz/247ctrl/releases/latest) · [Discussions](https://github.com/itsanderz/247ctrl/discussions) · [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose)
 
