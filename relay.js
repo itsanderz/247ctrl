@@ -79,20 +79,27 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
  const live={}
  // Warm an isolated reader. Only publish after both tracks and a compatible
  // keyframe arrive. The old reader remains the recovery path until commit.
- function replace(path,commit,done,{when='now',at,clips=[]}={}){
-  if(stopped||pending||state.backup!=='ready')throw Error('Wait for the current playlist to be ready.')
+ function replace(path,commit,done,{when='now',at,clips=[],persistent=false,restore=false}={}){
+  if(stopped||pending||!restore&&state.backup!=='ready')throw Error('Wait for the current playlist to be ready.')
   if(when==='end'&&!state.clip)throw Error('The current clip length is unknown. Use Apply now.')
   const candidate={clips}
-  const task=pending={candidate,commit,done,when,path}
-  state.pending={id:randomUUID(),when,at:when==='time'?at:null}
+  const task=pending={candidate,commit,done,when,path,at}
+  state.pending={id:randomUUID(),when,persistent,at:when==='time'?at:null}
   state.update='scheduled'
-  if(when==='time')task.timer=setTimeout(()=>warm(task),Math.max(0,at-Date.now()))
-  else if(when==='now'||state.clip.remainingMs<=1500)warm(task)
+  if(when==='time')arm(task)
+  else if(when==='now'||state.clip.remainingMs<=4000)warm(task)
+ }
+ // Recheck wall time after sleep or a clock correction. Never play early.
+ function arm(task){
+  if(task!==pending)return
+  const delay=task.at-Date.now()-4000
+  if(delay>0)task.timer=setTimeout(()=>arm(task),Math.min(delay,10000))
+  else warm(task)
  }
  function warm(task){
   if(task!==pending||task.started)return
   task.started=true
-  if(task.when!=='end')state.update='checking'
+  if(task.when==='now')state.update='checking'
   task.deadline=setTimeout(()=>reject(task.candidate),15000)
   launch(task.candidate,0,task.path)
  }
@@ -104,22 +111,24 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
  // hold a replacement reader for the length of a recording.
  function advance(s,key){
   if(!s.clips.length||!(fps>0))return
-  if(s.left===0&&key){
-   if(pending?.when==='end'){
-    const next=pending.candidate
-    if(next.held?.length){
-     const held=next.held
-     next.held=null
-     next.v=next.a=Date.now()
-     activate(next)
-     if(vod===next){
-      next.epoch=performance.now()-next.clock
-      next.buffer=held
-      drain(next)
-      return
-     }
-    }else reject(next)
-   }
+  const boundary=s.left===0&&key
+  const timed=pending?.when==='time'&&Date.now()>=pending.at
+  if(timed||boundary&&pending?.when==='end'){
+   const next=pending.candidate
+   if(next.held?.length&&s.video&&s.audio){
+    const held=next.held
+    next.held=null
+    next.v=next.a=Date.now()
+    activate(next)
+    if(vod===next){
+     next.epoch=performance.now()-next.clock
+     next.buffer=held
+     drain(next)
+     return
+    }
+   }else if(!timed)reject(next)
+  }
+  if(boundary){
    s.index=(s.index+1)%s.clips.length
    s.left=null
   }
@@ -127,7 +136,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
   s.left??=clip.frames||Math.max(1,Math.round(clip.duration*fps))
   s.left=Math.max(0,s.left-1)
   state.clip={position:s.index+1,remainingMs:Math.ceil(s.left*frameMs),estimated:!clip.frames}
-  if(pending?.when==='end'&&state.clip.remainingMs<=1500)warm(pending)
+  if(pending?.when==='end'&&state.clip.remainingMs<=4000)warm(pending)
  }
  // A warmed reader may already have bytes in its pipe when it takes over.
  // Pace buffered packets against their DTS, with at most one read in flight.
@@ -217,7 +226,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
   s.clock=Math.max(s.clock,pts)
   if(s===pending?.candidate){
    if(!key||!ready(s,now))return
-   if(pending.when==='end'){
+   if(pending.when!=='now'){
     s.held=[t]
     s.proc.stdout.pause()
     return
@@ -314,7 +323,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
    }
    if(pending?.candidate===s)return reject(s)
    s.a=s.v=0
-   if(s===vod&&pending)reject(pending.candidate)
+   if(s===vod&&pending&&(pending.when!=='time'||pending.started))reject(pending.candidate)
    if(s===live){state.live='offline';detector?.disconnect()}
    else state.backup='offline'
    if(active===s){active=null;state.source='waiting'}

@@ -80,7 +80,7 @@ function launchView(s,uploading){
  $('#cancelQueue').hidden=!plan
  queueLabels()
  swap.disabled=busy||blocked||s.relay?.backup!=='ready'
- notice.textContent=plan&&update==='scheduled'?(plan.when==='time'?'Scheduled for '+new Date(plan.at).toLocaleString():'Switching after this clip · about '+Math.ceil((s.relay.clip?.remainingMs||0)/1000)+'s left')+'. Stop or restart cancels the switch.':
+ notice.textContent=plan&&update==='scheduled'?(plan.when==='time'?'Scheduled for '+new Date(plan.at).toLocaleString():'Switching after this clip · about '+Math.ceil((s.relay.clip?.remainingMs||0)/1000)+'s left')+(plan.persistent?'. Survives restart. Stop cancels the switch.':'. Stop or restart cancels the switch.'):
   update==='checking'?'Checking the new queue while playback continues…':
   s.queueChanged&&update==='rejected'?'Switch cancelled. The previous queue is still selected. Check encoding and try again.':
   s.queueChanged?'Saved for next start. Switch sooner during this session.':update==='applied'?'Updated queue in use.':update==='cancelled'?'Change cancelled.':''
@@ -168,7 +168,7 @@ alertButton.onclick=async()=>{
  schedulePoll()
 }
 function displayAlerts(s){
- alertInfo.textContent=(alerting?'Alerts on while this tab stays open. ':'')+(s.webhook?'Server webhook configured. ':'')+(s.alerts[0]?.content||'')
+ alertInfo.textContent=(alerting?'Alerts on while this tab stays open. ':'')+(s.alertBacklog?s.alertBacklog+' alerts waiting for delivery. ':s.webhook?'Server webhook configured. ':'')+(s.alerts[0]?.content||'')
  if(!alerting||!s.alerts.length)return
  const previous=s.alerts.findIndex(a=>a.id===lastAlert)
  const recent=s.alerts.slice(0,previous<0?s.alerts.length:previous)

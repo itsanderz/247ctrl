@@ -1,4 +1,4 @@
-import {trimPlan,cut,incidents,deliver} from './studio.mjs'
+import {trimPlan,cut,incidents,outbox} from './studio.mjs'
 import {audit,identity,journal,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
 import {configureOBS} from './obs.mjs'
@@ -31,7 +31,7 @@ function notify(key,resolved){
  alerts.unshift({id:randomUUID(),content})
  alerts.length=Math.min(12,alerts.length)
  note(content,resolved?'info':'warning')
- if(webhook)void deliver(webhook,content).catch(()=>note('Incident webhook failed. Check the configured endpoint.','warning'))
+ delivery?.push(content)
 }
 const resume=process.env.RESUME_BROADCAST==='1'
 if(origin||verifier){
@@ -46,7 +46,7 @@ const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
 const file=dir+'/state.json',run=promisify(execFile)
 const state=!hosted&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{videos:[],outputs:[]}
-const save=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(state));fs.renameSync(file+'.tmp',file)}
+const save=()=>{fs.writeFileSync(file+'.tmp',JSON.stringify(state),{flush:true});fs.renameSync(file+'.tmp',file)}
 let jobs=[],events=[],busy=false
 const installed=tool=>process.env.PATH.split(':').some(d=>{
  try{fs.accessSync(d+'/'+tool,fs.constants.X_OK);return true}catch{return false}
@@ -65,6 +65,14 @@ function note(message,level='info'){
   fs.renameSync(logFile+'.tmp',logFile)
   logSaved=true
  }catch{logSaved=false}
+}
+const delivery=webhook?outbox(dir,webhook,note):null
+if(delivery)setInterval(delivery.tick,1000).unref()
+let closing=false
+function forgetPlan(){
+ if(!state.switchPlan||closing)return
+ delete state.switchPlan
+ try{save()}catch{note('Could not clear switch on disk. Check storage.','error')}
 }
 const feedbackFile=dir+'/feedback.jsonl'
 let receipts=[]
@@ -104,6 +112,7 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ forgetPlan()
  observeIncidents=null
  standby=null
  uncache?.()
@@ -217,19 +226,26 @@ function queueFile(list){
 function canUpdate(){
  return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&currentQueue!==ids(state.videos))
 }
-function updateQueue(d){
- check(!busy&&canUpdate()&&d.review===review(),'Queue changed or unavailable. Review it again.')
+function updateQueue(d,restore=false){
+ check(!busy&&(restore||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
  const when=d.when??'now'
  check(['now','end','time'].includes(when),'Choose when to apply the queue.')
- if(when==='time')check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
+ if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
  const list=state.videos.slice(),key=ids(list),path=dir+'/next-'+randomUUID()+'.txt'
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
  try{
+  const persistent=when==='time'&&(pilot.enabled()||resume&&!testing)
+  if(persistent&&!restore){
+   state.switchPlan={before:JSON.parse(currentQueue),after:key,at:d.at,test:testing,auto:pilot.enabled()}
+   save()
+  }
   relay.replace(path,()=>{
    check(key===ids(state.videos)&&!busy,'Queue changed during preparation.')
    queueFile(list)
    fs.renameSync(path,dir+'/queue.txt')
   },(ok,cancelled)=>{
+   forgetPlan()
+   if(closing)return
    if(!ok){
     try{fs.rmSync(path,{force:true})}catch{}
     if(cancelled)return note('Planned queue change cancelled.')
@@ -240,8 +256,8 @@ function updateQueue(d){
    uncache?.()
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
-  },{when,at:d.at,clips:list})
- }catch(e){fs.rmSync(path,{force:true});throw e}
+  },{when,at:d.at,clips:list,persistent,restore})
+ }catch(e){if(!restore)forgetPlan();fs.rmSync(path,{force:true});throw e}
 }
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
 function diagnostics(){
@@ -329,6 +345,12 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     check(!warm||test&&!scheduled&&state.outputs.length,'Standby requires a manual local test and a configured output.')
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
+    const plan=state.switchPlan
+    if(plan&&plan.at>Date.now()){
+     check(plan.auto===scheduled&&plan.test===test&&plan.after===ids(playlist)&&process.env.SHARED_READER!=='0','Scheduled playlist changed. Stop and review the queue.')
+     playlist=plan.before.map(id=>state.videos.find(v=>v.id===id))
+     check(playlist.length&&playlist.every(Boolean),'Check the scheduled recordings.')
+    }else forgetPlan()
     fs.writeFileSync(dir+'/queue.txt',queueFile(playlist))
     currentQueue=ids(playlist);runId=randomUUID()
     const recipe=state.pilot?.recipe
@@ -339,6 +361,11 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
     const expected=Number(num)/Number(den)
     if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist)
+    if(state.switchPlan){
+     try{updateQueue({when:'time',at:plan.at,review:review()},true)}
+     catch(e){relay.stop();relay=null;throw e}
+     note('Restored scheduled switch.')
+    }
     standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
     uncache?.()
@@ -438,11 +465,12 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({alerts,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
+  if(state.switchPlan&&['/api/chunk','/api/upload'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/chunk'){
     check(!busy,'Wait for the active transfer.')
     busy=true
@@ -472,6 +500,7 @@ const server=http.createServer(async(req,res)=>{
   }
   req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=4096,'Request too large')}
   const d=JSON.parse(body||'{}')
+  if(state.switchPlan&&['/api/transfer','/api/move','/api/repeat','/api/twitch'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/transfer'){
     check(!busy,'Wait for the active transfer.')
     if(d.action==='discard'){uploads.discard();return json({ok:true})}
@@ -686,4 +715,4 @@ server.listen(port,bind,()=>{
   opener.on('error',()=>console.log('Open '+url));opener.unref()
  }
 })
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{clearInterval(interval);controller?.abort();stop();server.close();server.closeAllConnections()})
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{closing=true;clearInterval(interval);controller?.abort();stop();server.close();server.closeAllConnections()})

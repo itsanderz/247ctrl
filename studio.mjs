@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import fs from 'node:fs'
@@ -55,5 +56,46 @@ export async function deliver(url,content,send=fetch){
  if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password)throw Error('Use an HTTPS webhook.')
  const response=await send(endpoint,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({content}),signal:AbortSignal.timeout(5000)})
  await response.body?.cancel()
- if(!response.ok)throw Error('Delivery failed.')
+ if(!response.ok){
+  const retry=response.headers?.get('retry-after')
+  const delay=retry?(Number.isFinite(+retry)?1000*Number(retry):Date.parse(retry)-Date.now()):0
+  throw Object.assign(Error('Delivery failed.'),{delay:Math.min(3600000,delay||0),
+   permanent:response.status<500&&![408,425,429].includes(response.status)})
+ }
+}
+
+// One writer and one request in flight. Persist only fixed incident messages.
+// A changed endpoint must never receive the previous operator's backlog.
+export function outbox(dir,endpoint,note,send=deliver,now=Date.now){
+ const file=dir+'/alerts.json',target=createHash('sha256').update(endpoint).digest('hex')
+ let items=[],sending=false
+ try{
+  const saved=JSON.parse(fs.readFileSync(file))
+  if(saved.target===target&&Array.isArray(saved.items))items=saved.items
+ }catch(e){if(e.code!=='ENOENT')note('Could not restore alerts. Check disk.','warning')}
+ function persist(){
+  try{
+   fs.writeFileSync(file+'.tmp',JSON.stringify({target,items}),{mode:0o600,flush:true})
+   fs.renameSync(file+'.tmp',file)
+  }catch{note('Alerts in memory only. Check free space.','warning')}
+ }
+ async function tick(){
+  const item=items[0]
+  if(!item||sending||item.due>now())return
+  sending=true
+  try{await send(endpoint,item.content);items.shift()}
+  catch(e){
+   if(++item.tries>=7||e?.permanent){
+    items.shift()
+    note('Webhook delivery failed. Check your endpoint and Activity.','warning')
+   }else{
+    item.due=now()+Math.max(e?.delay||0,5000*3**(item.tries-1))
+    if(item.tries===1)note('Webhook unavailable. Retrying automatically.','warning')
+   }
+  }finally{persist();sending=false}
+ }
+ return {tick,get count(){return items.length},push(content){
+  if(items.length>=100){note('Alert queue full. Check Activity.','warning');return}
+  items.push({content,tries:0,due:now()});persist();void tick()
+ }}
 }
