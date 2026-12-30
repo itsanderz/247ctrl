@@ -1,0 +1,45 @@
+name: Report a crash or stream drop
+description: Report a server crash, playout stall, or unexpected disconnect with a sanitized diagnostic bundle
+labels: [bug, crash]
+body:
+  - type: markdown
+    attributes:
+      value: "Never paste stream keys, RTMP/SRT URLs, passwords, or private filenames. Generate a 100% sanitized bundle in Mission Control (Feedback / Report Bug -> Copy Crash Bundle) or via `GET /api/crash-report`."
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Broadcast destination
+      options:
+        - Twitch 24/7
+        - YouTube Live 24/7
+        - Twitch + YouTube Dual
+        - Kick / Custom RTMP / SRT
+        - Local test only
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Where is 247ctrl running?
+      options:
+        - macOS (native Node.js)
+        - Linux VPS / Docker Compose
+        - Hetzner guided installer
+        - Railway / DigitalOcean / Render / Coolify
+        - Windows (Docker Desktop)
+    validations:
+      required: true
+  - type: textarea
+    id: crash_bundle
+    attributes:
+      label: Sanitized crash bundle (/api/crash-report)
+      description: Paste the output of GET /api/crash-report or click "Copy Crash Bundle" in Mission Control.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: What happened right before the crash or drop?
+    validations:
+      required: true

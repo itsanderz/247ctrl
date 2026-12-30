@@ -45,9 +45,16 @@ async function action(path,body={},upload=false){
  $('#info').textContent='';await refresh();schedulePoll();return true
  }catch(e){$('#info').textContent=e.message;return false}
 }
+let stateRequest=0
 async function refresh(){
+ const request=++stateRequest
  try{
- data=await (await fetch('/api/state')).json()
+ const response=await fetch('/api/state')
+ if(request!==stateRequest)return
+ if(!response.ok)throw Error('State unavailable')
+ const snapshot=await response.json()
+ if(request!==stateRequest)return
+ data=snapshot
  const {videos,outputs,jobs,tools,events}=data,running=jobs.length>0,busy=running||!!data.importing||uploading
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
@@ -135,7 +142,10 @@ async function refresh(){
  row('#videos',preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
  })
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
+ document.dispatchEvent(new CustomEvent('channelstate',{detail:data}))
  }catch{
+  if(request!==stateRequest)return
+  document.dispatchEvent(new Event('channeloffline'))
   $('#state').textContent='Server unreachable'
   $('#step').textContent='Connection lost'
   $('#why').textContent='Current delivery is unknown. Check the server connection and platform preview.'
@@ -196,6 +206,13 @@ function schedulePoll(){
 }
 document.addEventListener('visibilitychange',pollState)
 document.addEventListener('workflowchange',pollState)
+if(window.EventSource){
+ const stream=new EventSource('/api/events')
+ let queued
+ stream.addEventListener('state',()=>{
+  if(!queued)queued=setTimeout(()=>{queued=null;pollState()},350)
+ })
+}
 pollState()
 
 $('#live').onsubmit=async e=>{e.preventDefault();if(await action('live',{url:$('#live input').value}))$('#live').reset()}

@@ -1,0 +1,104 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "247ctrl Broadcast Engine API",
+    "version": "0.9.5",
+    "summary": "Agent- and LLM-agnostic REST, SSE, and MCP API for self-hosted 24/7 Twitch & YouTube streaming.",
+    "description": "Every state-mutating POST route requires the header `X-247: 1`. Stream keys are encrypted locally with AES-256-GCM and never returned in API responses.",
+    "license": { "name": "AGPL-3.0-only", "url": "https://www.gnu.org/licenses/agpl-3.0.txt" }
+  },
+  "servers": [
+    { "url": "http://127.0.0.1:3247", "description": "Localhost default" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "remoteBearer": { "type": "http", "scheme": "bearer", "description": "Zero-trust paired mobile remote token" },
+      "adminBasic": { "type": "http", "scheme": "basic", "description": "HTTPS deployment admin credentials" }
+    }
+  },
+  "paths": {
+    "/api/health": {
+      "get": { "tags": ["Diagnostics"], "summary": "Check engine, FFmpeg, and yt-dlp readiness", "responses": { "200": { "description": "Ready" }, "503": { "description": "Missing FFmpeg" } } }
+    },
+    "/api/diagnostics": {
+      "get": { "tags": ["Diagnostics"], "summary": "Read sanitized operational telemetry (zero secrets, used by MCP)", "responses": { "200": { "description": "Diagnostics JSON" } } }
+    },
+    "/api/crash-report": {
+      "get": { "tags": ["Diagnostics"], "summary": "Download a 100% secret-free crash & bug report bundle for GitHub issues", "responses": { "200": { "description": "Sanitized crash bundle JSON" } } }
+    },
+    "/api/state": {
+      "get": { "tags": ["Control"], "summary": "Read full dashboard & channel state (stream keys redacted)", "responses": { "200": { "description": "Channel state JSON" } } }
+    },
+    "/api/public/guide": {
+      "get": { "tags": ["Public TV"], "summary": "Public TV Guide snapshot (now playing, active drop, ratings, poll, disclosures)", "responses": { "200": { "description": "Public guide JSON" } } }
+    },
+    "/api/public/epg": {
+      "get": { "tags": ["Public TV"], "summary": "24-hour day-parted Electronic Program Guide (JSON)", "responses": { "200": { "description": "EPG JSON" } } }
+    },
+    "/epg.xml": {
+      "get": { "tags": ["Public TV"], "summary": "Standard XMLTV 24-hour program feed", "responses": { "200": { "description": "XMLTV document" } } }
+    },
+    "/go/{cueId}": {
+      "get": {
+        "tags": ["Commerce"],
+        "summary": "Geo-aware affiliate short redirect with local click analytics",
+        "parameters": [
+          { "name": "cueId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "region", "in": "query", "required": false, "schema": { "type": "string", "enum": ["US","UK","DE","CA","JP","FR","IT","ES","AU"] } }
+        ],
+        "responses": { "302": { "description": "Redirect to localized HTTPS affiliate URL" } }
+      }
+    },
+    "/api/start": {
+      "post": { "tags": ["Control"], "summary": "Start private rehearsal ({test:true}) or live broadcast ({review})", "responses": { "200": { "description": "Started" } } }
+    },
+    "/api/stop": {
+      "post": { "tags": ["Control"], "summary": "Stop playout and pause Autopilot", "responses": { "200": { "description": "Stopped" } } }
+    },
+    "/api/remove": {
+      "post": { "tags": ["Media"], "summary": "Remove a clip (pass {id, soft:true} for 30s Undo staging)", "responses": { "200": { "description": "Removed" } } }
+    },
+    "/api/restore": {
+      "post": { "tags": ["Media"], "summary": "Restore a recently soft-deleted clip within 30 seconds", "responses": { "200": { "description": "Restored" } } }
+    },
+    "/api/settings": {
+      "post": { "tags": ["Channel"], "summary": "Update channel name, Twitch/Kick/YouTube chat handles, Amazon US & geo tags, UTM source", "responses": { "200": { "description": "Updated settings" } } }
+    },
+    "/api/output/preset": {
+      "post": { "tags": ["Control"], "summary": "Connect Twitch, YouTube, or Kick via stream key (auto-fills RTMPS & encrypts in vault)", "responses": { "200": { "description": "Connected" } } }
+    },
+    "/api/affiliate/preview": {
+      "post": { "tags": ["Commerce"], "summary": "Preview affiliate network detection, Amazon tag auto-injection, FTC compliance lint & chat snippet", "responses": { "200": { "description": "Preview analysis" } } }
+    },
+    "/api/cues": {
+      "post": { "tags": ["Commerce"], "summary": "Add timed Live Shopping drop, chapter, or callout with optional SAM 3.1 spatial hotspot", "responses": { "200": { "description": "Cue saved" } } }
+    },
+    "/api/cues/pin": {
+      "post": { "tags": ["Commerce"], "summary": "Pin or clear a live shopping drop on /watch and OBS overlays", "responses": { "200": { "description": "Pinned or cleared" } } }
+    },
+    "/api/sponsors/slot": {
+      "post": { "tags": ["Sponsors"], "summary": "Add a rotating sponsor or affiliate gear slate", "responses": { "200": { "description": "Slot saved" } } }
+    },
+    "/api/sponsors/trigger": {
+      "post": { "tags": ["Sponsors"], "summary": "Fire next or specific sponsor lower-third immediately", "responses": { "200": { "description": "Triggered" } } }
+    },
+    "/api/sponsors/report.csv": {
+      "get": { "tags": ["Sponsors"], "summary": "Export formula-safe RFC-4180 Brand Deal CSV report (impressions, clicks, CTR, top regions)", "responses": { "200": { "description": "CSV report" } } }
+    },
+    "/api/captions": {
+      "post": { "tags": ["Accessibility"], "summary": "Upload .vtt or .srt closed captions for an episode (header X-Video-Id)", "responses": { "200": { "description": "Captions parsed & saved as WebVTT" } } }
+    },
+    "/captions/{videoId}.vtt": {
+      "get": { "tags": ["Accessibility"], "summary": "Fetch sanitized WebVTT closed-caption sidecar", "responses": { "200": { "description": "WebVTT file" } } }
+    },
+    "/api/remote/pair": {
+      "post": { "tags": ["Remote"], "summary": "Generate fragment-safe QR invite & 6-digit code for Pocket Remote", "responses": { "200": { "description": "Invite with SVG & ASCII QR" } } }
+    },
+    "/api/providers": {
+      "get": { "tags": ["Deploy"], "summary": "List 1-click cloud & VPS deployment providers and universal 1-line installer", "responses": { "200": { "description": "Providers JSON" } } }
+    },
+    "/api/feedback": {
+      "post": { "tags": ["Community"], "summary": "Submit feedback, feature idea, sponsorship inquiry, or bug/crash report", "responses": { "201": { "description": "Saved with receipt ID" } } }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08080c"><title>Pair Pocket Remote · 247ctrl</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/remote.css"><script defer src="/pair.js"></script>
+<style>
+.pairWrap{min-height:100dvh;display:grid;place-items:center;padding:24px 18px}
+.pairCard{width:min(420px,100%);padding:28px 24px;border-radius:24px;background:linear-gradient(155deg,#191727,#101017 68%);border:1px solid #413761;box-shadow:0 24px 70px #0008;display:grid;gap:14px;text-align:center}
+.pairCode{font:700 32px Mono,monospace;letter-spacing:.2em;color:#e4d8ff;margin:4px 0}
+.pairCard input{text-align:center;font:600 22px Mono,monospace;letter-spacing:.18em}
+</style></head>
+<body><main class="pairWrap">
+<section class="pairCard">
+<div style="display:flex;justify-content:center;align-items:center;gap:10px"><img src="/mark.svg" width="32" height="32" alt=""><strong style="font-size:20px;letter-spacing:-.04em">247ctrl Remote</strong></div>
+<h1 id="pTitle" style="margin:0;font-size:24px;letter-spacing:-.04em">Pairing your device…</h1>
+<p class="nSub" id="pSub">Completing secure fragment handshake with your broadcast host.</p>
+<div class="pairCode" id="pCode" hidden></div>
+<form class="nForm" id="codeForm" hidden>
+<input id="codeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-label="6-digit pairing code">
+<button type="submit" class="fullBtn primary">Pair with 6-digit code</button>
+</form>
+</section></main></body></html>

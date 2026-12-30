@@ -1,0 +1,19 @@
+{
+  "name": "247ctrl Pocket Remote",
+  "short_name": "247 Remote",
+  "description": "Native mobile broadcast studio remote for 247ctrl 24/7 Twitch & YouTube channels, Live Shopping Drops, and Shield failover.",
+  "start_url": "/remote",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#09090d",
+  "background_color": "#09090d",
+  "icons": [
+    {
+      "src": "/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

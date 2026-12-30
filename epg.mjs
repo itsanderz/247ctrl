@@ -1,0 +1,137 @@
+// Electronic Program Guide (EPG) engine + industry-standard XMLTV export (/epg.xml).
+// Turns playlists into structured TV programming blocks (Morning, Prime Time, Shopping,
+// Top-Rated Fan Favorites) with 24-hour local-timezone timelines.
+
+export const DEFAULT_BLOCKS=[
+ {id:'morning',name:'Morning Warmup',startHour:6,endHour:12,rule:'playlist',accent:'#7cd4ff'},
+ {id:'showcase',name:'Midday Showcase & Drops',startHour:12,endHour:18,rule:'shoppable',accent:'#ffbd7a'},
+ {id:'primetime',name:'Prime Time Fan Favorites',startHour:18,endHour:24,rule:'top-rated',accent:'#b398ff'},
+ {id:'latenight',name:'After Hours Archive',startHour:0,endHour:6,rule:'recent',accent:'#53d6a2'}
+]
+
+export function validateBlocks(blocks){
+ if(!Array.isArray(blocks)||!blocks.length||blocks.length>12)throw Error('Define between 1 and 12 EPG program blocks.')
+ const validRules=new Set(['playlist','recent','top-rated','shoppable','shuffle'])
+ return blocks.map((b,i)=>{
+  const startHour=Number(b.startHour),endHour=Number(b.endHour)
+  if(!Number.isInteger(startHour)||!Number.isInteger(endHour)||startHour<0||startHour>23||endHour<1||endHour>24||endHour<=startHour){
+   throw Error('Each EPG block needs integer hours between 0 and 24 with end > start.')
+  }
+  const rule=validRules.has(b.rule)?b.rule:'playlist'
+  const accent=/^#[0-9a-f]{6}$/i.test(String(b.accent||''))?b.accent:'#b398ff'
+  return {
+   id:String(b.id||'block-'+(i+1)).replace(/[^a-z0-9_-]/gi,'').slice(0,24)||('block-'+(i+1)),
+   name:String(b.name||'Block '+(i+1)).trim().slice(0,48)||('Block '+(i+1)),
+   startHour,endHour,rule,accent
+  }
+ }).sort((a,b)=>a.startHour-b.startHour)
+}
+
+function orderForRule(videos,rule,ratings={},cuesByVideo={}){
+ const list=videos.slice()
+ if(rule==='recent')return list.reverse()
+ if(rule==='top-rated'){
+  return list.sort((a,b)=>{
+   const ra=ratings[a.id]?.avg||0,rb=ratings[b.id]?.avg||0
+   if(rb!==ra)return rb-ra
+   return (ratings[b.id]?.count||0)-(ratings[a.id]?.count||0)
+  })
+ }
+ if(rule==='shoppable'){
+  const withDrops=list.filter(v=>(cuesByVideo[v.id]||[]).some(c=>c.type==='product'))
+  return withDrops.length?withDrops:list
+ }
+ return list
+}
+
+function blockForHour(blocks,hour){
+ return blocks.find(b=>hour>=b.startHour&&hour<b.endHour)||blocks[0]
+}
+
+// Project a 24-hour continuous EPG schedule starting from current playback position.
+export function buildEpg({
+ channelName='247ctrl Channel',
+ videos=[],
+ blocks=DEFAULT_BLOCKS,
+ ratings={},
+ cuesByVideo={},
+ clipPosition=1,
+ remainingMs=null,
+ now=Date.now(),
+ horizonHours=24
+}={}){
+ const activeBlocks=blocks?.length?blocks:DEFAULT_BLOCKS
+ if(!videos.length){
+  return {channelName,generatedAt:now,blocks:activeBlocks,slots:[]}
+ }
+ const startIdx=Math.max(0,(clipPosition||1)-1)%videos.length
+ const slots=[]
+ const endHorizon=now+horizonHours*3600000
+ let cursor=now
+ let step=0
+
+ while(cursor<endHorizon&&slots.length<80){
+  const hour=new Date(cursor).getHours()
+  const block=blockForHour(activeBlocks,hour)
+  let video
+  if(step===0){
+   video=videos[startIdx]
+  }else{
+   const ordered=orderForRule(videos,block.rule,ratings,cuesByVideo)
+   video=ordered[(startIdx+step)%ordered.length]
+  }
+  const durMs=step===0&&remainingMs!=null&&remainingMs>1000?remainingMs:Math.max(15000,Math.round((video.duration||60)*1000))
+  const r=ratings[video.id]
+  const cues=cuesByVideo[video.id]||[]
+  const productCount=cues.filter(c=>c.type==='product').length
+  slots.push({
+   index:step,
+   live:step===0,
+   videoId:video.id,
+   title:video.name,
+   blockId:block.id,
+   blockName:block.name,
+   accent:block.accent,
+   startMs:cursor,
+   endMs:cursor+durMs,
+   durationSec:Math.round(durMs/1000),
+   rating:r?{avg:r.avg,count:r.count}:null,
+   productCount,
+   chapterCount:cues.filter(c=>c.type==='chapter').length
+  })
+  cursor+=durMs
+  step++
+ }
+ return {channelName,generatedAt:now,blocks:activeBlocks,slots}
+}
+
+const xmlEsc=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function xmltvDate(ms){
+ const d=new Date(ms)
+ const p=n=>String(n).padStart(2,'0')
+ return `${d.getUTCFullYear()}${p(d.getUTCMonth()+1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())} +0000`
+}
+
+// Industry-standard XMLTV export consumable by Plex, Jellyfin, Kodi, VLC & IPTV clients.
+export function renderXmltv(epg){
+ const id='247ctrl.local'
+ const lines=[
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<tv generator-info-name="247ctrl">',
+  `  <channel id="${id}"><display-name>${xmlEsc(epg.channelName)}</display-name></channel>`
+ ]
+ for(const s of epg.slots){
+  const descParts=[`Block: ${s.blockName}`]
+  if(s.rating)descParts.push(`Community rating: ${s.rating.avg}/5 (${s.rating.count} ratings)`)
+  if(s.productCount)descParts.push(`${s.productCount} featured shopping drop(s)`)
+  lines.push(
+   `  <programme start="${xmltvDate(s.startMs)}" stop="${xmltvDate(s.endMs)}" channel="${id}">`,
+   `    <title lang="en">${xmlEsc(s.title)}</title>`,
+   `    <category lang="en">${xmlEsc(s.blockName)}</category>`,
+   `    <desc lang="en">${xmlEsc(descParts.join(' · '))}</desc>`,
+   `  </programme>`
+  )
+ }
+ lines.push('</tv>')
+ return lines.join('\n')+'\n'
+}

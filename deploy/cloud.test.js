@@ -22,7 +22,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
- for(const path of ['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','public/intake.js','public/launch.js','workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'continuity.mjs', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
+ for(const path of ["studio.mjs","reliability.mjs","intake.mjs","obs.mjs","vault.mjs","conform.mjs","bus.mjs","stinger.mjs","audience.mjs","platforms.mjs","library.mjs","analyze.mjs","manifest.mjs","qr.mjs","epg.mjs","cues.mjs","affiliate.mjs","rotator.mjs","providers.mjs","captions.mjs","hotspots.mjs","pairing.mjs","public/style.css","public/icons.js","public/sw.js","public/intake.js","public/launch.js","public/watch.html","public/watch.js","public/remote.html","public/remote.js","public/remote.css","public/manifest.webmanifest","public/pair.html","public/pair.js","public/channel-mode.js","public/channel-mode.css","workflow.mjs","public/workflow.js","public/workflow.css","continuity.mjs","links.mjs","prepare.mjs","server.js","relay.js","supervisor.js"]){
   files[path]=read('../'+path)
   assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
  }
@@ -89,7 +89,7 @@ test('browser clears credentials before the first provider call and submits only
  const {webcrypto}=await import('node:crypto')
  const window={isSecureContext:true,addEventListener(){}}
  const context=vm.createContext({window,crypto:webcrypto,document,location:{protocol:'https:'},
-  btoa,TextEncoder,AbortSignal,setTimeout,cloudInit:'test __DIGEST__',
+  btoa,TextEncoder,AbortSignal,setTimeout,installerReady:true,cloudInit:'test __DIGEST__',
   fetch:async(path,opts)=>{
    assert.equal(elements.password.value,'')
    assert.equal(elements.token.value,'')
@@ -106,4 +106,19 @@ test('browser clears credentials before the first provider call and submits only
  vm.runInContext('quoted=true',context)
  await elements.deploy.onsubmit({preventDefault(){}})
  assert.ok(submitted)
+})
+
+test('a missing installer pin blocks credential entry and provisioning',async()=>{
+ const elements={}
+ const document={getElementById:id=>elements[id]??={}}
+ let calls=0
+ const context=vm.createContext({document,window:{addEventListener(){}},installerReady:false,
+  fetch:async()=>{calls++}})
+ vm.runInContext(read('deploy.js'),context)
+ assert.equal(elements.token.disabled,true)
+ assert.equal(elements.deploy.hidden,true)
+ elements.confirm.checked=true
+ vm.runInContext('quoted=true',context)
+ await elements.deploy.onsubmit({preventDefault(){}})
+ assert.equal(calls,0)
 })

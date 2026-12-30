@@ -1,22 +1,55 @@
 const $=s=>document.querySelector(s)
-const form=$('#report'),send=$('button'),topic=form.elements.kind
-const prompts={Feedback:'What worked well? Where did you get stuck?',Idea:'What would you like to do, and how do you do it today?',Bug:'What did you do? What happened instead? Include your device and setup.',Sponsorship:'What would you like to support? Add an email if you’d like a reply.'}
+const form=$('#report'),send=form.querySelector('button[type="submit"], button.primary'),topic=form.elements.kind
+const prompts={
+ Feedback:'What worked well? Where did you get stuck?',
+ Idea:'What would you like to do, and how do you do it today?',
+ Bug:'What happened right before the issue or stream drop? Include OS & platform (Twitch/YouTube).',
+ Sponsorship:'What would you like to support? Add an email if you’d like a reply.'
+}
 topic.onchange=()=>{form.elements.message.placeholder=prompts[topic.value]}
 topic.onchange()
 $('#support').onclick=()=>{topic.value='Sponsorship';topic.onchange();form.elements.message.focus()}
-fetch('/api/site').then(r=>r.json()).then(({hosted,community,sponsor,repo})=>{
- $('#where').textContent=hosted?'Your message goes privately to this site’s team. No GitHub account needed.':'Saved only on this installation. Project maintainers won’t receive it.'
+
+let isHosted=true
+fetch('/api/site').then(r=>r.json()).then(({hosted,community,coffee,twitchSupport,sponsor,repo})=>{
+ isHosted=Boolean(hosted)
+ $('#where').textContent=hosted?'Your message goes privately to this site’s team. No GitHub account needed.':'Saved locally on this installation (or click GitHub Crash Issue / Bug Report below to submit publicly).'
  if(!hosted){
   send.textContent='Save locally'
+  if($('#diagWrap'))$('#diagWrap').hidden=false
+  if($('#copyDiagBtn'))$('#copyDiagBtn').hidden=false
   if(community){$('#external').href=community;$('#external').hidden=false}
  }
  if(repo){$('#repo').href=repo;$('#repo').textContent='Contribute on GitHub ↗'}
+ if(coffee&&$('#coffeeLink'))$('#coffeeLink').href=coffee
+ if(twitchSupport&&$('#twitchLink'))$('#twitchLink').href=twitchSupport
  if(sponsor){$('#support').href=sponsor;$('#support').onclick=null;$('#support').textContent='Become a sponsor ↗'}
+
+ $('#copyDiagBtn')?.addEventListener('click',async()=>{
+  try{
+   const r=await fetch('/api/crash-report')
+   const d=await r.json()
+   await navigator.clipboard.writeText(JSON.stringify(d,null,2))
+   $('#receipt').textContent='Copied sanitized crash bundle (zero secrets) to clipboard.'
+  }catch{$('#receipt').textContent='Could not copy crash bundle.'}
+ })
+
  form.onsubmit=async e=>{
   e.preventDefault()
   send.disabled=true
   try{
-   const r=await fetch('/api/feedback',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(Object.fromEntries(new FormData(form)))})
+   const payload=Object.fromEntries(new FormData(form))
+   if(!isHosted&&$('#attachDiag')?.checked){
+    try{
+     const r=await fetch('/api/crash-report')
+     if(r.ok){
+      const b=await r.json()
+      const tag=`\n\n[Sanitized Diagnostics] v${b.version} · ${b.runtime.platform}/${b.runtime.arch} · Node ${b.runtime.node} · mode=${b.diagnostics.mode} · ffmpeg=${b.diagnostics.ready}`
+      payload.message=(String(payload.message||'')+tag).slice(0,1500)
+     }
+    }catch{}
+   }
+   const r=await fetch('/api/feedback',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(payload)})
    const d=await r.json()
    if(!r.ok){$('#receipt').textContent=d.error||'Could not save feedback.';return}
    $('#receipt').textContent=(hosted?'Received. Reference ':'Saved locally. Reference ')+d.id
@@ -26,16 +59,42 @@ fetch('/api/site').then(r=>r.json()).then(({hosted,community,sponsor,repo})=>{
  }
  send.disabled=false
 }).catch(()=>{$('#where').textContent='Inbox unavailable. Please reload.'})
-for(const section of ['changes','roadmap'])fetch('/'+section).then(r=>r.text()).then(text=>{
- let list
- for(const line of text.split('\n')){
-  if(line.startsWith('##')){
-   const h=document.createElement('h3')
-   h.textContent=line.replace(/^#+ /,'')
-   list=document.createElement('ul')
-   $('#'+section).append(h,list)
-  }else if(line.startsWith('- ')&&list){
-   const li=document.createElement('li');li.textContent=line.slice(2);list.append(li)
-  }
+
+function appendInlineMarkdown(el,text){
+ const tokens=text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+ for(const tok of tokens){
+  if(!tok)continue
+  if(tok.startsWith('**')&&tok.endsWith('**')){const b=document.createElement('strong');b.style.color='#f3efff';b.textContent=tok.slice(2,-2);el.append(b)}
+  else if(tok.startsWith('`')&&tok.endsWith('`')){const c=document.createElement('code');c.textContent=tok.slice(1,-1);el.append(c)}
+  else if(tok.startsWith('*')&&tok.endsWith('*')){const em=document.createElement('em');em.textContent=tok.slice(1,-1);el.append(em)}
+  else el.append(document.createTextNode(tok))
  }
-})
+}
+function renderMarkdownInto(endpoint,containerId){
+ fetch(endpoint).then(r=>r.ok?r.text():'').then(text=>{
+  if(!text)return
+  let list
+  const target=$('#'+containerId)
+  if(!target)return
+  let first=true
+  for(const line of text.split('\n')){
+   if(line.startsWith('## ')){
+    const group=document.createElement('details')
+    group.open=first
+    first=false
+    const h=document.createElement('summary')
+    h.textContent=line.replace(/^#+ /,'')
+    list=document.createElement('ul')
+    group.append(h,list)
+    target.append(group)
+   }else if(line.startsWith('- ')&&list){
+    const li=document.createElement('li')
+    appendInlineMarkdown(li,line.slice(2))
+    list.append(li)
+   }
+  }
+ }).catch(()=>{})
+}
+renderMarkdownInto('/known-issues','known-bugs')
+renderMarkdownInto('/changes','changes')
+renderMarkdownInto('/roadmap','roadmap')

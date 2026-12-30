@@ -1,0 +1,95 @@
+.modeSwitch{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:#14141b;border:1px solid #34333e}
+.modeSwitch button{height:34px;padding:0 13px;border-radius:8px;border:none;background:none;font-size:13px;color:#b2aec3}
+.modeSwitch button[aria-pressed="true"]{background:#31264d;color:#f2ebff;box-shadow:inset 0 1px #ffffff1f}
+body.channelMode #canvas,body.channelMode #samples,body.channelMode #pilot,body.channelMode .plans,body.channelMode #history{display:none}
+body:not(.channelMode) #channelMode{display:none}
+
+#channelMode{display:grid;gap:18px;margin-bottom:26px}
+.cmGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
+.cmCard{padding:22px;border-radius:18px;background:linear-gradient(155deg,#181722,#111117 65%);border:1px solid #2f2d3e;display:grid;gap:14px}
+.cmCard h3{margin:0;font-size:18px;letter-spacing:-.03em;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cmCard h3 small{font:11px Mono,monospace;color:var(--violet);text-transform:uppercase}
+.cmSub{margin:0;font-size:13.5px;color:#b4b1c5;line-height:1.5}
+.cmDrop{border:1.5px dashed #4a3f6b;border-radius:14px;padding:20px;text-align:center;background:#13111c;display:grid;gap:10px;justify-items:center;transition:border-color .16s,background .16s}
+.cmDrop.drag{border-color:#b398ff;background:#1e1833}
+.cmRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cmRow input{margin:0;flex:1;min-width:160px}
+.cmClips{display:grid;gap:8px}
+.cmClip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 13px;border-radius:11px;background:#13121a;border:1px solid #2b2938}
+.cmClip strong{font-size:14px;color:#fff}
+.cmClip small{display:block;font:11.5px Mono,monospace;color:#a5a1b8}
+.cmClipActions{display:flex;gap:6px;flex-wrap:wrap}
+.cmClipActions button{height:30px;padding:0 10px;font-size:12px;border-radius:7px}
+.cmPlatGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmPlat{padding:15px;border-radius:14px;background:#121119;border:1px solid #302d40;display:grid;gap:10px}
+.cmPlatHead{display:flex;align-items:center;gap:8px;font-weight:620;font-size:15px}
+.cmPlatHead svg{width:22px;height:22px;flex:none}
+.cmPlat input{margin:0;height:38px;padding:0 10px;font-size:13.5px}
+.cmPlat button{height:36px;font-size:13px}
+.cmPills{display:flex;gap:8px;flex-wrap:wrap}
+.cmPill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:#1b1829;border:1px solid #3c3457;font-size:12.5px;color:#dfd4ff}
+.cmPill button{height:20px;padding:0 6px;border-radius:999px;font-size:11px;background:#2a243d;border:none}
+.cmLinks{display:flex;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #ffffff12}
+.cmLinks a,.cmLinks button{height:36px;padding:0 13px;font-size:13px;border-radius:9px}
+.cmStatus{font-size:13px;color:#c9b6ff;min-height:18px;margin:0}
+.cmEpgRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cmEpgBlock{padding:12px;border-radius:12px;background:#13121b;border:1px solid #2b293a;border-top:3px solid var(--accent,#b398ff);display:grid;gap:4px}
+.cmEpgBlock strong{font-size:13.5px;color:#fff}
+.cmEpgBlock small{font:11px Mono,monospace;color:#a8a4bc}
+.cmQrBox{background:#fff;padding:12px;border-radius:14px;display:inline-grid;place-items:center;margin:12px auto}
+.cmQrBox svg{display:block;width:180px;height:180px}
+.cmCode{font:700 26px Mono,monospace;letter-spacing:.18em;color:#d8c8ff;text-align:center;margin:8px 0}
+.cmCueList{display:grid;gap:8px;margin-top:12px}
+.skipLink{position:absolute;left:-9999px;top:8px;z-index:99;padding:10px 14px;border-radius:10px;background:#b398ff;color:#110b22;font-weight:650}
+.skipLink:focus{left:12px;outline:2px solid #fff;outline-offset:2px}
+body.studio :focus-visible{outline:2px solid #d6c7ff;outline-offset:3px}
+.cmUndoToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:14px;background:#1d182ef2;border:1.5px solid #7d5fc9;color:#f5f0ff;box-shadow:0 16px 40px #0009;font-size:13.5px}
+.cmUndoToast button{height:36px;padding:0 13px;border-radius:9px;background:#b398ff;color:#120b24;border:none;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.tipDot{position:relative;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border-radius:50%;background:#221f33;border:1px solid #443c63;color:#cbb8ff;cursor:help;vertical-align:middle;margin-left:5px}
+.tipDot:hover::after,.tipDot:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(260px,78vw);padding:9px 11px;border-radius:10px;background:#161326;border:1px solid #6b54ad;color:#f3eeff;font:450 12px/1.45 Geist,sans-serif;text-transform:none;letter-spacing:0;text-align:left;box-shadow:0 12px 30px #000a;z-index:80;pointer-events:none;white-space:normal}
+body.daylight .tipDot{background:#e7e2f8;border-color:#4b2ab3;color:#2e147d}
+body.daylight .tipDot:hover::after,.body.daylight .tipDot:focus-visible::after{background:#12101c;color:#fff}
+body.daylight{background:#f3f3f7;color:#0a0a10}
+body.daylight header{background:#ffffff;border-bottom:2px solid #201f30}
+body.daylight header a,body.daylight .studioTop h2,body.daylight .studioTop nav a{color:#0a0a10}
+body.daylight .brand path[fill="#FAF9FF"]{fill:#0a0a10}
+body.daylight .modeSwitch{background:#e7e6f0;border-color:#2d2c3f}
+body.daylight .modeSwitch button{color:#2d2c3f}
+body.daylight .modeSwitch button[aria-pressed="true"]{background:#4d2bb8;color:#ffffff}
+body.daylight .cmCard{background:#ffffff;border:2px solid #201f30;color:#0a0a10}
+body.daylight .cmCard h3,body.daylight .cmClip strong,body.daylight .cmEpgBlock strong{color:#0a0a10}
+body.daylight .cmSub,body.daylight .cmClip small,body.daylight .cmEpgBlock small{color:#302f40}
+body.daylight .cmClip,body.daylight .cmPlat,body.daylight .cmEpgBlock,body.daylight .cmDrop{background:#efeff6;border:1.5px solid #2d2c3f}
+body.daylight .cmCard input,body.daylight .cmCard select,body.daylight dialog input,body.daylight dialog select,body.daylight dialog textarea{background:#ffffff!important;border:1.5px solid #2d2c3f!important;color:#0a0a10!important}
+body.daylight button:not(.primary):not(.tipDot):not(.close),body.daylight .button:not(.primary){background:#e9e8f2;border:1.5px solid #2d2c3f;color:#0a0a10}
+body.daylight button.primary,body.daylight .button.primary{background:#4d2bb8;border-color:#26126b;color:#ffffff}
+body.daylight dialog{background:#ffffff;color:#0a0a10;border:2px solid #201f30}
+body.daylight dialog label,body.daylight dialog .cmSub{color:#1d1c2b!important}
+body.daylight .cmStatus{color:#4121a3}
+.cmCard select,dialog select{appearance:auto;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.cmDrop{transition:none!important}}
+@media(max-width:960px){.cmGrid,.cmPlatGrid,.cmEpgRow{grid-template-columns:1fr}}
+
+body.channelMode #launch>section, body.channelMode .studioTop nav a[href^="#"],#channelMode [hidden],#channelMode :is(.cmStatus,.cmClips,.cmPills):empty{display:none}
+.cmControl{background:linear-gradient(110deg,#281f42,#151320 68%);border-color:#45365e;padding:26px}
+.cmControl h3{font-size:clamp(21px,2vw,28px);margin-bottom:6px}
+.cmGrid{align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cmGrid>.cmCard{align-content:start}
+.cmGrid *,.cmPanel,.cmTools{min-width:0;overflow-wrap:anywhere}
+.cmTools{border:1px solid #30303c;background:#111117;border-radius:16px}
+.cmTool+.cmTool{border-top:1px solid #292833}
+.cmTool summary{cursor:pointer;font-weight:550;font-size:15px;padding:18px 22px;list-style:none}
+.cmTool summary::after{content:'+';float:right;color:var(--violet)}
+.cmTool[open] summary::after{content:'−'}
+.cmTool summary:hover,.cmTool[open] summary{color:var(--violet)}
+.cmPanel{display:grid;gap:14px;padding:0 22px 22px}
+.cmUtilities{justify-content:center;margin:6px 0}
+.cmUtilities :is(button,a.button){font-size:13px}
+@media(max-width:940px){.cmGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+ #channelMode{grid-template-columns:minmax(0,1fr);gap:12px}
+ .cmCard{padding:16px}.cmTool summary,.cmPanel{padding:15px}
+ .cmRow input,.cmRow button,.cmLinks>*{max-width:100%}
+ .cmControl .cmRow,.cmControl button,.cmUtilities>*{flex:1 1 100%}
+ .cmPlatGrid{grid-template-columns:1fr}
+}

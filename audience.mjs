@@ -1,0 +1,224 @@
+import {randomUUID} from 'node:crypto'
+import {buildEpg,DEFAULT_BLOCKS} from './epg.mjs'
+import {attachQr,activeCueAt} from './cues.mjs'
+
+// Public /watch TV Guide + Interactive Viewer Poll (!vote 1/2) + Live Content Ratings (!rate 1-5)
+// + Timed Live Shopping / Callout Cues (with QR) + 24-Hour EPG Projection.
+// Exposes zero stream keys, file paths, or admin controls.
+export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
+ let poll=null
+ let pinnedCue=null
+ let pinnedUntil=0
+ const voters=new Map() // voterKey -> choiceIndex (0 or 1)
+ const raters=new Map() // `${videoId}:${voterKey}` -> stars (1..5)
+ const reactions={fire:0,hype:0,love:0,laugh:0}
+
+ function startPoll(optionIds,question='Vote for what plays next'){
+  const state=getState()
+  const chosen=optionIds
+   .map(id=>state.videos.find(v=>v.id===id))
+   .filter(Boolean)
+   .slice(0,2)
+  if(chosen.length<2)throw Error('Choose two distinct videos from your playlist to open a vote.')
+  if(chosen[0].id===chosen[1].id)throw Error('Choose two different videos for the poll.')
+  voters.clear()
+  poll={
+   id:randomUUID(),
+   question:String(question||'Vote for what plays next').slice(0,80),
+   startedAt:Date.now(),
+   options:chosen.map((v,i)=>({slot:i+1,id:v.id,name:v.name,duration:Math.round(v.duration||0),votes:0}))
+  }
+  onChange?.(guide())
+  return poll
+ }
+
+ function autoPoll(){
+  const state=getState()
+  const unique=[]
+  const seen=new Set()
+  for(const v of state.videos){
+   if(seen.has(v.name))continue
+   seen.add(v.name);unique.push(v)
+   if(unique.length===2)break
+  }
+  if(unique.length<2)throw Error('Add at least two distinct clips to start viewer voting.')
+  return startPoll(unique.map(v=>v.id))
+ }
+
+ function vote(choiceSlot,voterKey){
+  if(!poll)throw Error('No active viewer poll right now.')
+  const idx=Number(choiceSlot)-1
+  if(idx!==0&&idx!==1)throw Error('Vote 1 or 2.')
+  const key=String(voterKey||'anon').slice(0,80)
+  const prev=voters.get(key)
+  if(prev===idx)return pollView()
+  if(prev!==undefined&&poll.options[prev])poll.options[prev].votes=Math.max(0,poll.options[prev].votes-1)
+  voters.set(key,idx)
+  poll.options[idx].votes++
+  onChange?.(guide())
+  return pollView()
+ }
+
+ function rate(stars,voterKey,videoId){
+  const s=getState()
+  const list=s.videos||[]
+  const pos=Math.max(0,(s.clipPosition||1)-1)
+  const target=videoId?list.find(v=>v.id===videoId):(list[pos]||list[0])
+  if(!target)throw Error('No episode available to rate right now.')
+  const val=Number(stars)
+  if(!Number.isInteger(val)||val<1||val>5)throw Error('Rate between 1 and 5 stars.')
+  const ratings=s.ratings||{}
+  const rec=ratings[target.id]||{sum:0,count:0,avg:0,dist:[0,0,0,0,0]}
+  const rKey=target.id+':'+String(voterKey||'anon').slice(0,80)
+  const prev=raters.get(rKey)
+  if(prev===val)return {videoId:target.id,...rec}
+  if(prev){
+   rec.sum=Math.max(0,rec.sum-prev)
+   rec.count=Math.max(0,rec.count-1)
+   if(Array.isArray(rec.dist))rec.dist[prev-1]=Math.max(0,(rec.dist[prev-1]||0)-1)
+  }
+  raters.set(rKey,val)
+  rec.sum+=val
+  rec.count+=1
+  if(!Array.isArray(rec.dist)||rec.dist.length!==5)rec.dist=[0,0,0,0,0]
+  rec.dist[val-1]=(rec.dist[val-1]||0)+1
+  rec.avg=+(rec.sum/rec.count).toFixed(2)
+  ratings[target.id]=rec
+  onRateSave?.(target.id,rec)
+  onChange?.(guide())
+  return {videoId:target.id,...rec}
+ }
+
+ function react(kind){
+  if(!Object.hasOwn(reactions,kind))throw Error('Unsupported reaction.')
+  reactions[kind]++
+  onChange?.(guide())
+  return {...reactions}
+ }
+
+ function pinCue(cue,seconds=90){
+  if(!cue){pinnedCue=null;pinnedUntil=0;onChange?.(guide());return null}
+  const s=getState()
+  pinnedCue=attachQr(cue,s.settings||{},{shortBase:s.shortBase||''})
+  pinnedUntil=Date.now()+Math.min(600,Math.max(10,Number(seconds)||90))*1000
+  onChange?.(guide())
+  return pinnedCue
+ }
+
+ function getPinnedCue(){
+  if(pinnedCue&&Date.now()>pinnedUntil){pinnedCue=null;pinnedUntil=0}
+  return pinnedCue
+ }
+
+ function closePoll(){
+  const result=winner()
+  poll=null
+  voters.clear()
+  onChange?.(guide())
+  return result
+ }
+
+ function winner(){
+  if(!poll)return null
+  const [a,b]=poll.options
+  if(a.votes===0&&b.votes===0)return a
+  return b.votes>a.votes?b:a
+ }
+
+ function pollView(){
+  if(!poll)return null
+  const total=poll.options.reduce((s,o)=>s+o.votes,0)
+  return {
+   id:poll.id,
+   question:poll.question,
+   totalVotes:total,
+   options:poll.options.map(o=>({...o,pct:total?Math.round((o.votes/total)*100):0}))
+  }
+ }
+
+ function epg(){
+  const s=getState()
+  return buildEpg({
+   channelName:s.channelName||'247ctrl Channel',
+   videos:s.videos||[],
+   blocks:s.epgBlocks||DEFAULT_BLOCKS,
+   ratings:s.ratings||{},
+   cuesByVideo:s.cues||{},
+   clipPosition:s.clipPosition||1,
+   remainingMs:s.remainingMs??null
+  })
+ }
+
+ function guide(){
+  const s=getState()
+  const pos=Math.max(0,(s.clipPosition||1)-1)
+  const list=s.videos||[]
+  const nowClip=list[pos]||list[0]||null
+  const upNext=[]
+  if(list.length>1){
+   for(let i=1;i<=Math.min(5,list.length-1);i++){
+    const clip=list[(pos+i)%list.length]
+    const cr=s.ratings?.[clip.id]
+    upNext.push({
+     id:clip.id,name:clip.name,duration:Math.round(clip.duration||0),
+     rating:cr?{avg:cr.avg,count:cr.count}:null,
+     productCount:(s.cues?.[clip.id]||[]).filter(c=>c.type==='product').length
+    })
+   }
+  }
+  if(pinnedCue&&Date.now()>pinnedUntil){pinnedCue=null;pinnedUntil=0}
+  let activeCue=pinnedCue
+  const settings=s.settings||{}
+  const qrOpts={shortBase:s.shortBase||''}
+  if(!activeCue&&getRotatorCue)activeCue=getRotatorCue()
+  if(!activeCue&&nowClip){
+   const clipCues=s.cues?.[nowClip.id]||[]
+   const durSec=Number(nowClip.duration||0)
+   const elapsedSec=s.remainingMs!=null&&durSec>0?Math.max(0,durSec-(s.remainingMs/1000)):0
+   activeCue=activeCueAt(clipCues,elapsedSec,settings,qrOpts)
+  }
+  const allCues=[...Object.values(s.cues||{}).flat(),...(s.rotatorSlots||[]),...(activeCue?[activeCue]:[])]
+  const hasAmazonAffiliate=Boolean(settings.amazonTag)||Object.keys(settings.amazonGeoTags||{}).length>0||allCues.some(c=>c?.affiliate?.network==='amazon')
+  const hasAffiliate=hasAmazonAffiliate||allCues.some(c=>c?.affiliate?.isAffiliate)
+  const affiliateDisclosure=hasAmazonAffiliate
+   ?'As an Amazon Associate I earn from qualifying purchases.'
+   :(hasAffiliate?'Some featured links are paid affiliate links; this channel may earn a commission on qualifying purchases.':'')
+  const nowRating=nowClip&&s.ratings?.[nowClip.id]?{avg:s.ratings[nowClip.id].avg,count:s.ratings[nowClip.id].count}:null
+  const topRated=list
+   .map(v=>({id:v.id,name:v.name,avg:s.ratings?.[v.id]?.avg||0,count:s.ratings?.[v.id]?.count||0}))
+   .filter(x=>x.count>0)
+   .sort((a,b)=>b.avg-a.avg||b.count-a.count)
+   .slice(0,5)
+
+  return {
+   channelName:s.channelName||'247ctrl Channel',
+   mainChannelUrl:s.mainChannelUrl||'',
+   disclosure:s.disclosure||'[Rerun] Recorded earlier',
+   affiliateDisclosure,
+   hasAmazonAffiliate,
+   hasAffiliate,
+   mode:s.mode||'idle',
+   encoreLive:Boolean(s.encoreLive),
+   liveSource:s.source==='live',
+   nowPlaying:nowClip?{
+    id:nowClip.id,name:nowClip.name,duration:Math.round(nowClip.duration||0),
+    remainingMs:s.remainingMs??null,
+    elapsedSec:s.remainingMs!=null&&Number(nowClip.duration||0)>0?+Math.max(0,Number(nowClip.duration)-(s.remainingMs/1000)).toFixed(1):0,
+    hasCaptions:Boolean(nowClip.hasCaptions),
+    captionCount:Number(nowClip.captionCount||0),
+    rating:nowRating,
+    chapters:(s.cues?.[nowClip.id]||[]).filter(c=>c.type==='chapter')
+   }:null,
+   upNext,
+   poll:pollView(),
+   activeCue,
+   reactions:{...reactions},
+   topRated,
+   chatVoting:Boolean(s.chatVoting),
+   chatPlatforms:Array.isArray(s.chatPlatforms)?s.chatPlatforms:[],
+   updatedAt:Date.now()
+  }
+ }
+
+ return {startPoll,autoPoll,vote,rate,react,pinCue,getPinnedCue,closePoll,winner,pollView,epg,guide,get active(){return Boolean(poll)}}
+}

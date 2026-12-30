@@ -80,7 +80,7 @@ async function watch(ip,existing){
 }
 $('deploy').onsubmit=async event=>{
  event.preventDefault()
- if(!quoted||busy||!confirmCost.checked)return
+ if(!installerReady||!quoted||busy||!confirmCost.checked)return
  busy=true;updateButton()
  const digestInput=new TextEncoder().encode('247:'+pw.value)
  pw.value=''
@@ -109,6 +109,10 @@ $('deploy').onsubmit=async event=>{
   statusText(e.message+(sent?' Check Hetzner Console for stream-247 before retrying. This page will not resubmit automatically.':' Reload to start over.'))
  }finally{digestInput.fill(0)}
 }
-if(!window.isSecureContext||!crypto.subtle||location.protocol==='file:'){
+if(!installerReady){
+ token.disabled=submit.disabled=true
+ $('deploy').hidden=true
+ $('hetzner-installer').hidden=true
+}else if(!window.isSecureContext||!crypto.subtle||location.protocol==='file:'){
  token.disabled=true;statusText('Open this page from the 247 dashboard or a trusted HTTPS site.')
 }else pw.value=randomPassword()
