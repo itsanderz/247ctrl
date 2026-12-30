@@ -544,3 +544,72 @@ test('incident notifications are paired, deduplicated and contain no operator da
  await assert.rejects(deliver('http://example.invalid','no',send),/HTTPS/)
  await assert.rejects(deliver('https://example.invalid','no',async()=>new Response(null,{status:500})),/failed/)
 })
+
+import {outbox} from './studio.mjs'
+test('Webhook backoff survives restart and preserves incident order',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'alerts-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const url='https://example.invalid/private',seen=[]
+ let now=0
+ const create=endpoint=>outbox(dir,endpoint,()=>{},async(u,c)=>{
+  seen.push(c)
+  if(seen.length===1)await deliver(u,c,async()=>new Response(null,{status:429,headers:{'Retry-After':'12'}}))
+ },()=>now)
+ const first=create(url)
+ first.push('issue');first.push('recovery')
+ await pause(10)
+ assert.equal(create(url+'2').count,0)
+ assert.ok(!fs.readFileSync(dir+'/alerts.json','utf8').includes(url))
+ const restored=create(url)
+ now=11999;await restored.tick()
+ assert.deepEqual(seen,['issue'])
+ now++;await Promise.all([restored.tick(),restored.tick()])
+ await restored.tick()
+ assert.deepEqual(seen,['issue','issue','recovery'])
+ assert.equal(create(url).count,0)
+})
+
+test('Always on restores the old queue until the scheduled time', {timeout:30000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'planned-'))
+ const env={...process.env,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
+ let child
+ async function start(){
+  child=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
+  await once(child.stdout,'data')
+ }
+ async function close(){if(child?.exitCode===null&&child.kill())await once(child,'exit')}
+ t.after(async()=>{await close();fs.rmSync(dir,{recursive:true,force:true})})
+ async function api(route='state',body){
+  const r=await fetch('http://127.0.0.1:33685/api/'+route,body?{method:'POST',headers:{'X-247':'1'},body:Buffer.isBuffer(body)?body:JSON.stringify(body)}:{})
+  const data=await r.json();assert.ok(r.ok,JSON.stringify(data));return data
+ }
+ async function waitFor(fn){
+  for(let i=0;i<150;i++){const s=await api();if(fn(s))return s;await pause(80)}
+  assert.fail('Expected relay state')
+ }
+ await start()
+ const clip=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','sine','-t','2','-c:v','libx264','-g','30','-pix_fmt','yuv420p','-c:a','aac','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'])
+ await api('upload',clip)
+ await api('workflow',{action:'arm',recipe:{...(await import('./workflow.mjs')).defaults,continuous:true}})
+ const s=await waitFor(s=>s.relay?.backup==='ready')
+ const id=s.videos[0].id
+ await api('repeat',{id})
+ const at=Date.now()+6000
+ await api('queue',{review:(await api()).review,when:'time',at})
+ await assert.rejects(api('repeat',{id}),/Cancel/)
+ await close();await start()
+ const restored=await api()
+ assert.equal(restored.relay.pending.at,at)
+ assert.equal(restored.relay.pending.persistent,true)
+ const length=()=>fs.readFileSync(dir+'/queue.txt','utf8').trim().split('\n').length
+ assert.equal(length(),1)
+ await waitFor(s=>s.relay?.update==='applied')
+ assert.ok(Date.now()>=at)
+ assert.equal(length(),2)
+ await api('repeat',{id})
+ await api('queue',{review:(await api()).review,when:'time',at:Date.now()+60000})
+ await api('stop',{})
+ await close();await start()
+ assert.equal((await api()).jobs.length,0)
+ assert.ok(!JSON.parse(fs.readFileSync(dir+'/state.json')).switchPlan)
+})

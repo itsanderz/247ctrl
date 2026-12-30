@@ -1,5 +1,11 @@
 # Patch notes
 
+## 0.7.0 — Keep scheduled switches through restarts
+
+- Restore timed playlist switches in Always on and auto-resuming broadcasts. Stop still cancels the plan.
+- Prepare the next reader up to four seconds early for timed and end-of-clip switches.
+- Queue incident webhooks on disk and retry temporary delivery failures in order. See the waiting count in Mission Control.
+
 ## 0.6.0 — Finish the clip and schedule what plays next
 
 - Switch queues after a clip, immediately or at a local time during the current run. Cancel a pending switch without losing edits.

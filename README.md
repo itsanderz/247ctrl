@@ -24,7 +24,7 @@ Keep port 3247 private. The local dashboard has no password. Run `docker compose
 
 ## Change the program without restarting your destinations
 
-Reorder the playlist, then choose **After this clip**, **Now** or **At a time…**. For recurring shows, choose weekdays in Autopilot. [Plan a switch](docs/guide.md#change-a-playing-queue) · [Trim a copy](docs/guide.md#trim-a-recording) · [Enable alerts](docs/guide.md#incident-alerts)
+Reorder the playlist, then choose **After this clip**, **Now** or **At a time…**. Use **Always on** to keep timed switches across restarts. For recurring shows, choose weekdays in Autopilot. [Plan a switch](docs/guide.md#change-a-playing-queue) · [Trim a copy](docs/guide.md#trim-a-recording) · [Enable alerts](docs/guide.md#incident-alerts)
 
 Upload recordings up to 100 GB through the dashboard. If the connection drops, choose the same file to resume. Manual Twitch imports support up to 100 GB. Unattended imports retain a 10 GB cap.
 

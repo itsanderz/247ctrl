@@ -80,10 +80,12 @@ For a real broadcast, check every saved destination, select **All destinations**
 
 ## Change a playing queue
 
-1. Add or reorder clips. The saved order takes effect on the next start, including automatic restarts.
+1. Add or reorder clips. The saved order applies on the next start unless a persistent timed switch is waiting.
 2. Under **Playlist**, review the new first clip. Choose **After this clip** to let the current video finish, **Now** to interrupt it or **At a time…** to start switching at a local time within seven days. Confirm your choice. Publishers stay connected during a successful handoff. If Shield is carrying live video, the change affects the backup.
 
-   You can cancel a pending switch. Stopping or restarting also clears the timer. The saved playlist stays edited. Allow time for the reader to start and receivers to buffer. Older files may have estimated clip lengths.
+   For a time that survives a restart, use **Always on** with all clips in playlist order, or a manual broadcast with automatic resume already enabled. Look for **Survives restart**. The previous queue restarts from the beginning until the scheduled time. If that time passed while offline, playback starts with the edited queue. Cancel the switch before making more edits.
+
+   **Stop** cancels the timer and leaves the playlist edits saved. Manual sessions without resume and end-of-clip switches lose the timer on restart. Scheduling never enables automatic broadcasting on its own. Allow time for the reader to start and receivers to buffer. Older files may have estimated clip lengths.
 3. Check the result above the playlist and confirm picture and sound at each destination. If preparation fails, the old reader keeps playing. Correct the saved queue before restarting.
 
 Use manual playback or **Always on** with playlist order, all clips and the shared reader. Standby, timed schedules and filtered queues keep their original selection until the next start. Stop playback to delete a file. The handoff checks initial audio and video configuration. Use matching H.264 and AAC settings throughout. It cannot guarantee uninterrupted playback on every receiver.
