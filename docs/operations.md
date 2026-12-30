@@ -1,6 +1,12 @@
-# Operating 247
+# Operating 247ctrl
 
 For a private playback test or platform setup, use the [streaming guide](guide.md). This reference covers installation, storage, deployment and development.
+
+## Upgrade to 0.4.0
+
+Stop playback and disarm schedules before maintenance. Stop the server. Take a private backup of the entire data directory or Docker volume, including credentials and media. Keep the old version. Extract the verified ZIP into a separate directory, point it at the intended data directory or volume, then start one instance only. For Compose, preserve the project name and existing volume. Check the queue and destinations, then run a private test before approving any broadcast. To roll back, stop the new instance and restore the original backup with the old version. Never start two publishers with the same keys.
+
+Browser clients sending a public start must pass the opaque `review` returned by `/api/state` in the JSON body. For a public workflow use the value from the workflow preview. If rejected, show the updated route and ask again. Existing non-browser automation without Origin can continue its existing API calls. Treat the dashboard as a trusted operator surface and keep it private.
 
 ## Deploy from a browser
 

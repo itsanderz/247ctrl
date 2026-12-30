@@ -178,10 +178,10 @@
 .signalTour figcaption{justify-content:space-between;padding:18px 4%;font-size:18px;letter-spacing:-.03em}
 .signalTour figcaption a{color:#c3b3ff;font-size:14px;letter-spacing:0}
 .tourView{position:relative;aspect-ratio:2.15;overflow:hidden;background:#09090d;border-block:1px solid #302e3c}
-.tourView img{position:absolute;width:100%;height:auto;max-width:none;top:50%;left:50%;transform-origin:0 0;transform:scale(var(--zoom,1)) translate(var(--x,-50%),var(--y,-46%));transition:transform .55s cubic-bezier(.2,.8,.25,1)}
-.signalTour[data-view=playlist]{--zoom:2;--x:-35%;--y:-35%}
-.signalTour[data-view=shield]{--zoom:2;--x:-56%;--y:-41%}
-.signalTour[data-view=output]{--zoom:2.55;--x:-80%;--y:-43%}
+.tourView img{position:absolute;width:100%;height:auto;max-width:none;top:50%;left:50%;transform-origin:0 0;transform:scale(var(--zoom,1)) translate(var(--x,-50%),var(--y,-57.5%));transition:transform .55s cubic-bezier(.2,.8,.25,1)}
+.signalTour[data-view=playlist]{--zoom:2;--x:-35%;--y:-46%}
+.signalTour[data-view=shield]{--zoom:2;--x:-56%;--y:-52%}
+.signalTour[data-view=output]{--zoom:2.55;--x:-80%;--y:-54%}
 .tourControls{justify-content:center;gap:8px;padding:22px 0 10px}
 .tourControls button{background:none;border:1px solid transparent;color:#b8b7c8;padding:9px 16px;min-height:44px;font-size:15px;box-shadow:none}
 .tourControls button[aria-pressed=true],.tourControls button:hover{background:#b499ff1a;border-color:#b499ff55;color:#d7caff}

@@ -1,6 +1,11 @@
 # Patch notes
 
-## Unreleased
+## 0.4.0 — Rehearse privately and run continuously
+
+- Try a generated picture and tone before adding your media. See remaining storage in hours and check file size before transfer.
+- Review the source, destination names and restart behavior before sending. Dashboard launches reject stale reviews. Check recent receiver samples separately from sender progress.
+- Choose Always on for continuous Autopilot playback without daily restarts. Existing daily workflows keep their schedule. Pause or stop to disarm.
+- Before upgrading, stop playback, pause schedules and back up the entire data directory. Restore the backup with the previous release to roll back. Browser integrations starting broadcasts must include the current review value from the state or workflow preview response.
 
 - Explore Mission Control with a guided screenshot tour. The server setup button now opens deployment instructions even when the managed waitlist is available.
 
@@ -16,7 +21,7 @@
 - Build, preview and share daily Autopilot workflows. Rehearse locally or explicitly arm all saved destinations.
 - Discover the latest public Twitch archive with optional app credentials. Stage new media and queue order while a run continues.
 - Export a static video channel and a standalone OBS countdown. Explore assistant setup and the creator kit.
-- New Hetzner installs download three additional public workflow files from a pinned GitHub revision and verify SHA-256 before startup.
+- New Hetzner installs download public runtime files from a pinned GitHub revision and verify SHA-256 before startup.
 
 ## 0.3.0 — Connect assistants from the dashboard
 

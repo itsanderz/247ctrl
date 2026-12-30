@@ -54,9 +54,11 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 ## Your first stream
 
-Use a short MP4 you have permission to broadcast. A private test needs no platform account or destination.
+With an empty playlist, select **Try a private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
 
-1. Open **Channel dashboard**. For a playlist-only test, leave **Live takeover** unset. If you saved a live source, a local test will also pull that feed.
+For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. A private test needs no platform account or destination.
+
+1. Open **Mission control**. For a playlist-only test, leave **Live takeover** unset. If you saved a live source, a local test will also pull that feed.
 2. Select **Add video** and choose the clip. Click its name to preview the picture and sound.
 3. Select **Local test**. Watch the frame count increase. Let the test run longer than the clip to check that it loops.
 4. Select **Stop stream**. Wait for **Channel offline** before deleting clips or changing destinations.
@@ -67,12 +69,14 @@ Use a short MP4 you have permission to broadcast. A private test needs no platfo
 
 Add a compatible MP4. Under **Autopilot**, select **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
 
+For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Restarting the server starts playback from the beginning. Pause before changing the active queue. Use a daily schedule for Twitch discovery or daily shuffle.
+
 1. Select **5 min daily from now** to try a local rehearsal. The start time is rounded down to the current UTC minute. Choose a playlist order, bottom first or a daily shuffle. The clip limit applies after ordering. Zero includes everything.
 2. Choose **Preview run** to see the first five clips, total loop length and whether live ingest takes priority. A preview never starts playback or imports anything.
 3. **Save draft** remembers the settings. **Arm Autopilot** starts the schedule. An open window starts immediately. Rehearsal runs on the server without sending video to any destination.
-4. Select **Pause Autopilot** to stop the scheduled run and disarm future runs. **Stop stream** also disarms. Pause before changing destinations, deleting files or starting manually.
+4. Select **Pause Autopilot** to stop the scheduled run and disarm future runs. **Stop & disarm** also cancels future runs. Pause before changing destinations, deleting files or starting manually.
 
-For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Windows repeat every day in UTC and can span midnight. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Use manual looping for uninterrupted playback.
+For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Windows repeat every day in UTC and can span midnight. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
 
 While playing, upload, import or reorder clips for the next start. The current run keeps its original playlist. Changing the library can change the next public broadcast. The first clip still sets the required media format.
 
@@ -114,7 +118,7 @@ Use two-second keyframes for faster joins. Platform buffering, network faults an
 
 Advanced operators can keep selected outputs running during takeover. Configure this server’s own destinations first and the peer’s destinations last. With automatic resume disabled, send a local authenticated POST to `/api/start` with `{"initialOutputs":["first-output-id"],"confirm":true}`. Use the actual first output ID from `/api/state`. The selection must be a nonempty prefix shorter than the full list. Use complementary, non-overlapping selections on the peer. Each server must be able to read the same source independently.
 
-After confirming the peer cannot publish, use **Take over**. For automation, read `standby.ready` and `standby.session` from the state endpoint and POST `{"session":"current-session-id","confirm":true}` to `/api/promote` with the same operator authentication and `X-247: 1` header. Promotion adds the remaining publishers to the running relay. A repeated request is rejected. Do not use ordinary **Go live** for partial operation, as it starts every output.
+After confirming the peer cannot publish, use **Take over**. For automation, read `standby.ready` and `standby.session` from the state endpoint and POST `{"session":"current-session-id","confirm":true}` to `/api/promote` with the same operator authentication and `X-247: 1` header. Promotion adds the remaining publishers to the running relay. A repeated request is rejected. Do not use ordinary **Review & go live** for partial operation, as it starts every output.
 
 ## Checking recordings and delivery
 
@@ -158,7 +162,7 @@ Each destination receives the same playlist through an independent connection. Y
 
 1. In the platform’s creator dashboard, find its ingest URL and stream key. Check its current simulcasting and prerecorded content rules.
 2. While 247ctrl is stopped, enter a name and the complete URL including the key under **Destinations**. Prefer RTMPS when available. Select **Add destination**.
-3. Check every saved destination. **Go live** sends to all of them. Use a private or unlisted broadcast on the platform if available for your first test.
+3. Check every saved destination. **Review & go live** lists the source, all saved destinations and restart behavior. Only confirm **Start sending** when every destination should receive the program. If the configuration changed, reopen the review. Use a private or unlisted broadcast on the platform if available for your first test.
 4. Verify picture and audio at each platform. An increasing frame count in 247ctrl measures sender progress only.
 
 **Check receiver** appears while sending if you supplied a receiver playback URL when adding the destination. Enter an authorized RTMP, RTMPS or SRT playback feed for that exact output. Never use a publish-only key as a playback URL. One check at a time pulls a short sample and verifies decoded audio and video timestamps advance by at least three seconds each. It also flags three seconds of near-static video or silence, and persistent audio clock slip. The result ages after a minute. It cannot identify the program, prove viewer reach or certify continuous delivery. Unconfirmed can also mean that playback access failed. Keep receiver credentials private like stream keys.
@@ -196,6 +200,8 @@ Save your live source under **Shield**. While stopped, pause Autopilot and selec
 
 ## Storage and bandwidth
 
+The playlist shows available space and an estimate in hours based on your queue’s average bitrate, or 6 Mbps before the first upload. The estimate reserves 1 GB. Leave extra room for conversions. Split recordings larger than 10 GB before uploading. A paused upload can resume using its existing partial file.
+
 At 6 Mbps video plus 160 kbps audio, one hour uses about 2.77 GB. A 100 GB library holds about 36 hours at that rate before overhead.
 
 A recording takes disk space once, but each destination consumes upload bandwidth continuously. Three destinations at that bitrate need about 18.5 Mbps of sustained upload before overhead. Allow extra capacity for spikes and other traffic.
@@ -218,7 +224,9 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 ## Mission control
 
-Follow a cable to see which inputs feed Shield. The moving line represents local progress. The waveform opens the first queued clip for preview. It is not a confidence monitor. Choose **Edit workflow** to schedule playout. **Go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
+The receiver summary counts successful, recent audio and video checks for healthy senders within the last minute. An unchecked feed may still be working. Confirm visibility in each platform’s player.
+
+Follow a cable to see which inputs feed Shield. The moving line represents local progress. The waveform opens the first queued clip for preview. It is not a confidence monitor. Choose **Edit workflow** to schedule playout. **Review & go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
 
 For an unattended channel, use a service supervisor with a durable data directory. Enable `RESUME_BROADCAST=1` only if you want manual broadcasts to resume on restart. Test a restart privately. Explicit Stop clears the saved broadcast intent.
 

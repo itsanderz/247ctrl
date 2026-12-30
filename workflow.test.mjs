@@ -101,3 +101,23 @@ test('persisted recipe returns in its window and stays off after persisted pause
  last.pilot.tick()
  assert.equal(last.calls.length,0)
 })
+
+test('Always on crosses midnight and daily boundaries without a new publisher, then stays stopped',()=>{
+ const {pilot,calls,at}=setup()
+ const loop={...recipe,continuous:true}
+ pilot.configure({action:'arm',recipe:loop})
+ for(let i=1;i<=72;i++)at(now+i*3600000)
+ assert.deepEqual(calls,[[true,['A','B']]])
+ pilot.pause()
+ at(now+96*3600000)
+ assert.deepEqual(calls,[[true,['A','B']],'stop'])
+ assert.throws(()=>validate({...loop,channel:'creator'}))
+ assert.throws(()=>validate({...loop,order:'shuffle'}))
+ assert.throws(()=>validate({...loop,continuous:'yes'}))
+})
+test('legacy 1440 minute schedules still renew daily',()=>{
+ const {pilot,calls,at}=setup()
+ pilot.configure({action:'arm',recipe:{...recipe,minutes:1440}})
+ at(now+86400000)
+ assert.deepEqual(calls,[[true,['A','B']],'stop',[true,['A','B']]])
+})

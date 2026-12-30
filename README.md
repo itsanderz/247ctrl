@@ -18,13 +18,13 @@ From this directory, with Docker Compose running, use
 docker compose up -d --build --wait
 ```
 
-Open the [local dashboard](http://127.0.0.1:3247/dashboard). Select **Add video**, choose a short H.264/AAC MP4, then select **Local test**. Let the frame count advance past the end of the clip. Select **Stop stream** when you’re done. No platform key is required.
+Open the [local dashboard](http://127.0.0.1:3247/dashboard). With an empty playlist, select **Try a private demo** to check picture and sound without a stream key or upload. To rehearse your own program, select **Add video**, choose a short H.264/AAC MP4, then select **Local test**. Let the frame count advance past the end of the clip. Select **Stop stream** when you’re done. No platform key is required.
 
 Keep port 3247 private. The local dashboard has no password. Run `docker compose stop` to stop the app and retain the media volume.
 
 ## Schedule a channel with Autopilot
 
-On main, open **Dashboard → Autopilot → Edit workflow**. Load **5 min daily from now** and preview the playlist before arming a private rehearsal. Pause when done. Public broadcasting and optional Twitch discovery require separate confirmation. [Read the workflow guide](docs/guide.md#autopilot-and-visual-workflows).
+Open **Dashboard → Autopilot → Edit workflow**. Choose **Always on** for a fixed continuous loop without daily restarts. It defaults to a private rehearsal. Load **5 min daily from now** and preview the playlist before arming a private rehearsal. Pause when done. Public broadcasting and optional Twitch discovery require separate confirmation. [Read the workflow guide](docs/guide.md#autopilot-and-visual-workflows).
 
 ![Autopilot showing the four stages and a private rehearsal](public/workflow-preview.png)
 
@@ -56,7 +56,7 @@ The Hetzner installer is experimental. Use one installation per trusted operator
 
 For native development, install Node.js 22+, FFmpeg and ffprobe. Run `npm start` to launch the app or `npm test` to run local tests. Start with the [contribution guide](CONTRIBUTING.md). For AI-assisted setup, use the [setup prompt](SETUP.txt) or [Codex skill](skills/setup-247/SKILL.md).
 
-247 is an early, single-operator release. See the [license](LICENSE) and [third-party notes](docs/operations.md#development). Use media you have the rights to broadcast and check each destination’s rules.
+247ctrl is an early, single-operator release. See the [license](LICENSE) and [third-party notes](docs/operations.md#development). Use media you have the rights to broadcast and check each destination’s rules.
 
 ## Community
 
