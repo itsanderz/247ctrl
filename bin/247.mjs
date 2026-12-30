@@ -12,7 +12,7 @@ const flags=new Set(args.slice(1))
 const port=Number(process.env.PORT||3247)
 
 function has(bin){
- try{execFileSync('which',[bin],{stdio:'ignore'});return true}catch{return false}
+ try{execFileSync(process.platform==='win32'?'where.exe':'which',[bin],{stdio:'ignore'});return true}catch{return false}
 }
 
 function doctor(){

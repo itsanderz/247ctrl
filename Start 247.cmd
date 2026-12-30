@@ -1,12 +1,56 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-curl.exe --noproxy "*" -fsS --max-time 2 http://127.0.0.1:3247/api/health 2>nul | findstr /C:"247" >nul && goto ready
-docker compose up -d --wait --wait-timeout 90 || goto error
-:ready
-start "" http://127.0.0.1:3247/dashboard
+setlocal EnableExtensions DisableDelayedExpansion
+set "ARCHIVE="
+title 247ctrl - Local setup
+cd /d "%~dp0" || exit /b 1
+echo.
+echo   247ctrl  /  Local setup
+echo   -----------------------
+if not exist "bin\desktop.mjs" goto unpack
+if not exist "server.js" goto unpack
+echo   1 of 3   Checking your computer...
+set "TOOLS=%LOCALAPPDATA%\247ctrl\tools"
+set "PATH=%TOOLS%\node-v22.24.0-win-x64;%PATH%"
+node -e "process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)" >nul 2>&1 && goto launch
+if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 goto arch
+echo.
+echo   247ctrl needs Node.js to run. Download the private copy for your user account?
+echo   About 35 MB from nodejs.org. No administrator password is needed.
+if "%SETUP_ACCEPT_DOWNLOADS%"=="1" goto download
+choice /c YN /n /m "  Download now? [Y/N] "
+if errorlevel 2 goto cancelled
+:download
+if not exist "%TOOLS%" mkdir "%TOOLS%" || goto storage
+set "ARCHIVE=%TOOLS%\node-%RANDOM%-%RANDOM%.zip"
+curl.exe --fail --location --proto "=https" --retry 2 --connect-timeout 15 --max-time 600 --progress-bar -o "%ARCHIVE%" "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip" || goto network
+echo   Verifying the download...
+powershell.exe -NoProfile -NonInteractive -Command "if ((Get-FileHash -LiteralPath $env:ARCHIVE -Algorithm SHA256 -ErrorAction Stop).Hash -ne '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366') { exit 1 }" || goto checksum
+tar.exe -xf "%ARCHIVE%" -C "%TOOLS%" "node-v22.24.0-win-x64/node.exe" || goto storage
+del /q "%ARCHIVE%"
+:launch
+node "bin\desktop.mjs"
+if errorlevel 1 goto problem
 exit /b 0
-:error
-echo Start Docker Desktop with Compose and try again.
-pause
+:unpack
+echo   Extract the whole ZIP first. Open Start 247.cmd from the extracted folder.
+goto problem
+:arch
+echo   This download requires 64-bit Windows. Use Docker or another computer.
+goto problem
+:network
+echo   Could not download Node.js. Check your connection and reopen Start 247.cmd.
+goto problem
+:checksum
+echo   Verification failed. The download was not installed. Try again on a trusted network.
+goto problem
+:storage
+echo   Check free space and write access to your local app folder. Then try again.
+goto problem
+:cancelled
+echo   Setup cancelled. Reopen Start 247.cmd whenever you are ready.
+exit /b 0
+:problem
+if defined ARCHIVE if exist "%ARCHIVE%" del /q "%ARCHIVE%"
+echo   Help: https://github.com/itsanderz/247ctrl/blob/main/docs/guide.md#local-setup
+if not "%NO_BROWSER%"=="1" pause
 exit /b 1

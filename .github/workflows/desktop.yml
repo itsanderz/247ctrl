@@ -1,0 +1,37 @@
+name: Desktop setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, desktop-checks]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    name: First launch on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and install Linux desktop package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils xterm
+          sh desktop/build-deb.sh
+          sudo apt-get install -y ./247ctrl-linux.deb
+          python3 desktop/check.py --installed
+      - name: Check clean Windows bootstrap
+        if: runner.os == 'Windows'
+        run: python desktop/check.py
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: 247ctrl-linux
+          path: 247ctrl-linux.deb
+          if-no-files-found: error

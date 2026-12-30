@@ -28,6 +28,7 @@ import {trackHotspot} from './hotspots.mjs'
 import {createRemotePairing} from './pairing.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
+import path from 'node:path'
 import {spawn,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {pipeline} from 'node:stream/promises'
@@ -164,8 +165,10 @@ function purgeTrash(id){
  fs.rmSync(rec.trashPath,{force:true})
  if(rec.vttTrashPath)fs.rmSync(rec.vttTrashPath,{force:true})
 }
-const installed=tool=>process.env.PATH.split(':').some(d=>{
- try{fs.accessSync(d+'/'+tool,fs.constants.X_OK);return true}catch{return false}
+const installed=tool=>(process.env.PATH||'').split(path.delimiter).some(d=>{
+ if(!d)return false
+ const file=path.join(d.replace(/^"|"$/g,''),process.platform==='win32'?tool+'.exe':tool)
+ try{fs.accessSync(file,fs.constants.X_OK);return fs.statSync(file).isFile()}catch{return false}
 })
 const tools=['ffmpeg','ffprobe'].every(installed),twitch=installed('yt-dlp')
 const logFile=dir+'/activity.json'

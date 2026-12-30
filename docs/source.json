@@ -145,5 +145,10 @@
   "public/remote.css",
   "public/manifest.webmanifest",
   "public/pair.html",
-  "public/pair.js"
+  "public/pair.js",
+  "Start 247.sh",
+  "bin/desktop.mjs",
+  "desktop/build-deb.sh",
+  "desktop/check.py",
+  ".github/workflows/desktop.yml"
 ]
