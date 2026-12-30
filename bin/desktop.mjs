@@ -36,7 +36,7 @@ async function ready(){
 }
 function openDashboard(){
  say('Ready  /  '+url+'/dashboard')
- say('New here? Select Try private demo. No stream key is needed.')
+ say('Select Try private demo for a sample clip or Test privately for your playlist. Add your stream key to go live.')
  if(env.NO_BROWSER==='1')return
  const [cmd,...args]=windows?['rundll32.exe','url.dll,FileProtocolHandler']:['xdg-open']
  const child=spawn(cmd,[...args,url+'/dashboard'],{stdio:'ignore'})

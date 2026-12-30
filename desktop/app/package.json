@@ -1,0 +1,73 @@
+{
+  "name": "247ctrl-desktop",
+  "version": "0.9.6",
+  "productName": "247ctrl",
+  "author": "247ctrl",
+  "description": "Private setup and tray controls for your 24/7 channel",
+  "license": "AGPL-3.0-only",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-builder --publish never",
+    "prepackage": "node prepare.cjs",
+    "smoke": "electron smoke.cjs"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.get247ctrl.desktop",
+    "files": [
+      "*.cjs",
+      "*.html",
+      "*.css",
+      "*.js",
+      "*.png",
+      "!prepare.cjs",
+      "!smoke.cjs",
+      "signed-channel.json",
+      "!signed.cjs",
+      "!policy.test.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "itsanderz",
+        "repo": "247ctrl"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "verifyUpdateCodeSignature": true
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "hardenedRuntime": true,
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "icon.png"
+    }
+  }
+}

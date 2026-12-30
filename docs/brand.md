@@ -2,7 +2,14 @@
 
 **Open-source tools for streamers.**
 
-Use 247ctrl as the project family. Keep the current 247 mark while testing whether creators recognize the name and can spell it after hearing it once. Check name availability before a public launch.
+Use 247ctrl as the project family. Write **247ctrl** in lowercase. Use **24/7** only for continuous playback. Use the violet Signal mark in public/mark.svg for icons, the homepage wordmark for headers and public/signal.svg for the on-stream badge.
+
+## Playback and hosting
+
+- **Try private demo** plays a generated sample clip in an empty channel.
+- **Test privately** in Channel mode and **Local test** in Studio mode check the creator’s playlist without publishing it.
+- **Review stream** lets the creator check where the broadcast will go. Twitch and YouTube require a stream key for publishing.
+- **247ctrl Cloud** is managed hosting on the waitlist. Renting your own server is self-hosting.
 
 ## Start with the job
 

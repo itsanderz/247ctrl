@@ -1,7 +1,7 @@
 {
   "name": "247ctrl Pocket Remote",
-  "short_name": "247 Remote",
-  "description": "Native mobile broadcast studio remote for 247ctrl 24/7 Twitch & YouTube channels, Live Shopping Drops, and Shield failover.",
+  "short_name": "247ctrl",
+  "description": "Control your 247ctrl channel from your phone.",
   "start_url": "/remote",
   "scope": "/",
   "display": "standalone",

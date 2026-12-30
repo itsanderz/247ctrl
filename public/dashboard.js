@@ -85,7 +85,7 @@ async function refresh(){
  $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
  $('#protection').textContent=!data.liveConfigured?'Off':r?.backup==='ready'?'Ready':r?.backup||'Configured'
  $('#advice').textContent=!tools?'Install FFmpeg and restart 247ctrl.':job?'Wait for media preparation to finish.':
-  !videos.length?'Add your first video, then choose Local test. Nothing goes public until you start a broadcast or arm a schedule.':
+  !videos.length?'Add a video and select Local test to preview it privately. Add a stream key before publishing to Twitch or YouTube.':
   jobs.some(j=>j.status==='failed')?'Retries stopped. Check this destination’s key and access permissions before restarting.':
   r?.quality?.status==='unavailable'?'The quality check stopped. Retrying without restarting your broadcast.':
   r?.quality?.issues.length?advice(r.quality.issues):

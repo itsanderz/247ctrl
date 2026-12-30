@@ -1,6 +1,6 @@
 # 247ctrl
 
-Run a 24/7 channel on Twitch or YouTube from your own recordings. Try a private loop, schedule replays and switch to a backup video when your live feed drops.
+Run a 24/7 channel on Twitch or YouTube from your own recordings. Preview your playlist privately, schedule replays and switch to a backup video when your live feed drops.
 
 [Getting started](#quick-start) · [Documentation](docs/README.md) · [Discussions](https://github.com/itsanderz/247ctrl/discussions) · [Contribute](CONTRIBUTING.md)
 
@@ -28,7 +28,7 @@ node bin/247.mjs doctor
 npm start
 ```
 
-Open [Mission Control](http://127.0.0.1:3247/dashboard) and select **Try private demo**. You can check playback without connecting a streaming account. Next, add a video you own and select **Test privately**. Connect your destinations only when you are ready to review the broadcast.
+Open [Mission Control](http://127.0.0.1:3247/dashboard) and select **Try private demo**. This plays a sample clip. Add a video you own and select **Test privately** to preview your playlist. Add your Twitch or YouTube stream key and review your destination when you’re ready to go live.
 
 ## Choose a host
 

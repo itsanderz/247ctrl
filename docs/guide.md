@@ -2,7 +2,7 @@
 
 ## Choose a host
 
-Start on your computer to try a playlist without a stream key. Choose a server if the channel needs to keep playing when you close your laptop.
+Preview your playlist privately. Add your stream key when you’re ready to go live. Choose a server if the channel needs to keep playing when you close your laptop.
 
 - **Your computer** — The software is free. Your device supplies storage, power and upload bandwidth. Keep it awake while streaming.
 - **Your server** — Run Docker on your home server or a VPS from your preferred provider.
@@ -13,7 +13,7 @@ You can also run the local package on an existing server. Keep the admin port pr
 
 ## Local setup
 
-Choose your operating system under **Run locally for free**. Keep your computer awake while streaming. You can try a private demo without a stream key.
+Choose your operating system under **Run locally for free**. Keep your computer awake while streaming. Select **Try private demo** to play a sample clip.
 
 - **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. If prompted, press Y to install missing Node.js and FFmpeg tools for your account. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
 - **Ubuntu or Debian desktop** — Open the .deb in your software installer and choose **Install**. Launch **247ctrl** from Applications. If asked, press Y and Enter for a private Node.js download. If the file opens as an archive, use **Open With** and select your software installer.
@@ -61,12 +61,12 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
 
-For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. A private test needs no platform account or destination.
+For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in Channel mode or **Local test** in Studio mode to play your playlist without sending it to a platform.
 
-1. Open **Mission control** in **Channel mode**. If you previously configured a live source in Studio, a private test can also pull that feed.
+1. Open **Mission Control** in **Channel mode**. If you previously configured a live source in Studio, a private test can also pull that feed.
 2. Select **Choose video** and pick the recording. Wait until it appears in the playlist.
 3. Select **Test privately**. Let playback run longer than the clip to check that it loops. Switch to **Studio mode** for frame counts and signal details.
-4. Select **Stop stream** before connecting Twitch or YouTube. Choose **Review stream** to inspect the destinations before you publish.
+4. Select **Stop stream** before adding your Twitch or YouTube stream key. Choose **Review stream** to inspect the destinations before you publish.
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
 
@@ -274,7 +274,7 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 **You need help.** Include your install method, operating system, codec settings and the last relevant Activity message. Remove tokens, destination URLs, email addresses, video links and any other private details.
 
-## Mission control
+## Mission Control
 
 The receiver summary counts successful, recent audio and video checks for healthy senders within the last minute. An unchecked feed may still be working. Confirm visibility in each platform’s player.
 

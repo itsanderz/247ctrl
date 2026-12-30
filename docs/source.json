@@ -150,5 +150,19 @@
   "bin/desktop.mjs",
   "desktop/build-deb.sh",
   "desktop/check.py",
-  ".github/workflows/desktop.yml"
+  ".github/workflows/desktop.yml",
+  "desktop/app/package.json",
+  "desktop/app/package-lock.json",
+  "desktop/app/README.md",
+  "desktop/app/main.cjs",
+  "desktop/app/setup.js",
+  "desktop/app/setup.css",
+  "desktop/app/setup.html",
+  "desktop/app/smoke.cjs",
+  "desktop/app/signed.cjs",
+  "desktop/app/policy.cjs",
+  "desktop/app/policy.test.cjs",
+  "desktop/app/preload.cjs",
+  "desktop/app/prepare.cjs",
+  "desktop/app/icon.png"
 ]

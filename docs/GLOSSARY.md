@@ -15,7 +15,7 @@ Canonical terms used across the 247ctrl codebase, Mission Control UI, Pocket Rem
 | **EPG (Electronic Program Guide)** | 24-hour cable-TV schedule (`epg.mjs`) projecting upcoming episodes into day-parted blocks (`Morning Warmup`, `Midday Showcase & Drops`, `Prime Time Fan Favorites`, `After Hours Archive`) rendered on `/watch` and exported as standard XMLTV at `/epg.xml`. |
 | **Fragment-Safe Pairing** | Zero-trust QR handshake (`pairing.mjs`) that passes the one-time pairing secret exclusively in the URL fragment (`#t=...`), keeping tokens out of HTTP server logs, reverse proxies, and `Referer` headers. |
 | **Local Vault** | Machine-local AES-256-GCM encryption layer (`vault.mjs`) keyed by `data/.vault.key` (mode `0600`) that encrypts stream keys, monitors, live URLs, and remote session tokens at rest. |
-| **Mission Control** | The private web console at `/dashboard`, supporting both `Channel Mode` and `Studio Mode`. |
+| **Mission Control** | The private web console at `/dashboard`, supporting both `Channel mode` and `Studio mode`. |
 | **Pocket Remote** | Installable iOS & Android PWA (`/remote`) paired via QR code for controlling playout, pinning shopping drops, running polls, and viewing tally health from a phone. |
 | **Playout** | Continuous media delivery from the shared FLV relay (`relay.js`) to one or more supervised RTMP, RTMPS, or SRT destinations. |
 | **SAM 3.1 Spatial Hotspot** | Compact keyframe vector track (`hotspots.mjs`) anchored to a visible product on screen—optionally tracked offline-once via Meta SAM 3.1 (`SAM3_API_URL`) or a zero-GPU local anchor—and rendered as a 60fps pulsing beacon on `/watch` and OBS overlays. |

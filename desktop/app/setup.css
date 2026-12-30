@@ -1,0 +1,16 @@
+:root{color-scheme:dark;font:15px/1.5 system-ui;color:#f5f4fc;background:#0c0b10}
+body{background:radial-gradient(ellipse at 85% 0,#2b2047,transparent 53%);margin:0;padding:34px 40px;min-height:100vh;box-sizing:border-box}
+header{display:flex;gap:9px;font-size:23px;font-weight:750;letter-spacing:-1px;align-items:center}
+header small{margin-left:auto;color:#ccc6dd;font-size:13px;font-weight:500;letter-spacing:0}
+#step{font:12px monospace;letter-spacing:1px;color:#b595ff;margin:36px 0 10px}
+h1{font-size:32px;letter-spacing:-1px;line-height:1.12;margin:0}
+#message,footer{color:#bfbacb}
+ul{padding:6px 18px;border:1px solid #353141;border-radius:14px;background:#17151fa8;list-style:none;margin:22px 0}
+li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;font-size:14px}
+li+li{border-top:1px solid #332f3e}
+span{color:#c8b2ff;text-align:right}
+button{font:600 15px system-ui;background:#b297ff;color:#150f21;border:0;padding:13px 18px;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.7;cursor:progress}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+#help{background:transparent;color:#c8b2ff}
+footer{font-size:13px;margin-top:22px}

@@ -12,35 +12,6 @@ all('[data-icon]').forEach(e=>{
  e.insertAdjacentHTML('afterbegin','<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none">'+(logos[k]||'<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="'+icons[k]+'"/>')+'</svg>')
 })
 
-// Hero Live Personalizer + Broadcast Deck
-const nameInput=$('#channelNameInput'),stationName=$('#stationName')
-if(nameInput&&stationName){
- nameInput.oninput=()=>{stationName.textContent=nameInput.value.trim()||'Your Channel'}
- all('[data-preset]').forEach(b=>b.onclick=()=>{
-  const [ch,now,n1,n2]=b.dataset.preset.split('|')
-  nameInput.value=ch;stationName.textContent=ch
-  if($('#episodeNow'))$('#episodeNow').textContent=now
-  if($('#upNext1'))$('#upNext1').textContent=n1
-  if($('#upNext2'))$('#upNext2').textContent=n2
- })
-}
-const gwBtns=all('[data-gw]')
-function syncGatewayPills(){
- const tw=$('[data-gw="twitch"]')?.ariaPressed==='true'
- const yt=$('[data-gw="youtube"]')?.ariaPressed==='true'
- if($('#platPillTwitch'))$('#platPillTwitch').className='miniPlat '+(tw?'on':'off')
- if($('#platPillYoutube'))$('#platPillYoutube').className='miniPlat '+(yt?'on':'off')
- const goal=tw&&yt?'both':tw?'twitch':'youtube'
- selectWizardGoal(goal,false)
-}
-gwBtns.forEach(b=>b.onclick=()=>{
- const next=b.ariaPressed!=='true'
- const other=gwBtns.find(x=>x!==b)
- if(!next&&other?.ariaPressed!=='true')return
- b.ariaPressed=String(next)
- syncGatewayPills()
-})
-
 const station=$('#heroStation')
 if(station){
  const encoreBtns=all('[data-encore]')
@@ -116,7 +87,7 @@ function setDemoState(nextMode){
  }
  $('#replay247Btn').ariaPressed=String(mode==='replay')
  $('#outage').ariaPressed=String(mode==='outage')
- $('#outage').lastChild.textContent=mode==='outage'?'Restore OBS':'Simulate outage'
+ $('#outage').lastChild.textContent=mode==='outage'?'Restore OBS':'Disconnect OBS'
  $('#freezeBtn').ariaPressed=String(mode==='freeze')
  $('#freezeBtn').lastChild.textContent=mode==='freeze'?'Clear freeze':'Frozen frame (8s)'
  $('#swapBtn').ariaPressed=String(mode==='swap')
@@ -157,16 +128,16 @@ $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$(
 
 // 3-Click Personalized Launch Wizard
 const goalMeta={
- twitch:{tag:'TWITCH 24/7',title:'Launch a 24/7 Twitch replay channel',guide:'/guides/twitch-vod-playlist',guideLabel:'Open Twitch 24/7 playbook',
+ twitch:{tag:'TWITCH 24/7',title:'Stream Twitch replays',guide:'/guides/twitch-vod-playlist',guideLabel:'Open Twitch 24/7 playbook',
   step2:'In Channel mode, add a Twitch replay URL or an MP4. Select Test privately to check playback.',
   step3:'Connect Twitch with your replay channel key. Select Review stream and check the destination.',
-  note:'Trust check: Set Twitch’s Rerun checkbox and [Rerun] title prefix before broadcasting. Encore checks your main Twitch every ~30s and pauses replays automatically when you go live.'},
- youtube:{tag:'YOUTUBE 24/7',title:'Launch a 24/7 YouTube Live channel',guide:'/guides/youtube-24-7',guideLabel:'Open YouTube 24/7 playbook',
+  note:'Set Twitch’s Rerun checkbox and [Rerun] title prefix before broadcasting. Encore checks your main Twitch every ~30s and pauses replays automatically when you go live.'},
+ youtube:{tag:'YOUTUBE 24/7',title:'Stream on YouTube Live',guide:'/guides/youtube-24-7',guideLabel:'Open YouTube 24/7 playbook',
   step2:'Add your MP4s and select Test privately to check playback.',
   step3:'Paste your YouTube stream key into Connect YouTube. Review the stream before sending, then check YouTube Studio.',
   note:'YouTube tip: Direct YouTube playlist links cannot be imported—upload your own MP4 exports. Keep originals since YouTube may not archive streams longer than 12 hours.'},
  both:{tag:'TWITCH + YOUTUBE 24/7',title:'Multistream 24/7 to Twitch & YouTube',guide:'/guides/multistream-bandwidth',guideLabel:'Plan multistream bandwidth',
-  step2:'Build one matching H.264 + AAC MP4 playlist (or public Twitch VODs), preview locally, and add both Twitch and YouTube keys.',
+  step2:'Add your MP4s or Twitch replays and select Test privately. To go live, add a stream key for each platform.',
   step3:'Select Review stream and check both destinations. For a schedule, open Studio mode and choose Autopilot.',
   note:'Bandwidth note: Each destination uses its own outbound stream (~3.99 TB/mo for 2 outputs at 6 Mbps). If one platform drops, the other stays live.'},
  shield:{tag:'LIVE / IRL SHIELD',title:'Protect a live broadcast with Shield failover',guide:'/guides/live-stream-backup',guideLabel:'Open Shield failover guide',
@@ -175,28 +146,28 @@ const goalMeta={
   note:'Rehearsal rule: Test a disconnect and recovery against a private rehearsal before showtime so keyframes and audio settings match cleanly.'}
 }
 const runMeta={
- local:{tag:'LOCAL QUICK START',where:'on your computer',eta:'Free private demo',btn:'Download & run locally →',modal:'install',
-  step1:'Choose your operating system and follow the setup steps to open Mission Control.'},
- hetzner:{tag:'SERVER OPTIONS',where:'on a hosted server',eta:'Compare providers',btn:'Compare hosting options ↗',href:'/deploy',
+ local:{tag:'LOCAL QUICK START',eta:'Free private demo',btn:'Download & run locally →',modal:'install',
+  step1:'Install 247ctrl and open Mission Control. Select Try private demo to play a sample clip.'},
+ hetzner:{tag:'SERVER OPTIONS',eta:'Compare providers',btn:'Compare hosting options ↗',href:'/deploy',
   step1:'Choose a host with enough space for your playlist and enough monthly transfer for each destination. Follow its setup guide.'},
- vps:{tag:'DOCKER + SSH SERVER',where:'on your Linux server',eta:'~3 min · Docker Compose',btn:'Read Docker server setup →',href:'/docs#server-setup',
+ vps:{tag:'DOCKER + SSH SERVER',eta:'~3 min · Docker Compose',btn:'Read Docker server setup →',href:'/docs#server-setup',
   step1:'Extract 247ctrl on your Linux VPS, run docker compose up -d --build --wait, and open Mission Control via SSH tunnel on localhost:3247.'},
- ai:{tag:'AI ASSISTANT SETUP',where:'with your AI assistant',eta:'~2 min · copy prompt',btn:'Copy AI setup prompt →',modal:'agents',
+ ai:{tag:'AI ASSISTANT SETUP',eta:'~2 min · copy prompt',btn:'Copy AI setup prompt →',modal:'agents',
   step1:'Copy the verified setup prompt into Claude Code, Codex, Gemini CLI, or Antigravity so your assistant installs and verifies a private dashboard.'}
 }
 if($('#openWorkspace')){
- runMeta.local={tag:'MISSION CONTROL',where:'on this instance',eta:'Already installed',btn:'Open Mission Control →',href:'/dashboard',
-  step1:'Open Mission Control. Try the private demo to check playback without a stream key.'}
+ runMeta.local={tag:'MISSION CONTROL',eta:'Already installed',btn:'Open Mission Control →',href:'/dashboard',
+  step1:'Open Mission Control. Select Try private demo to check picture and sound with a sample clip.'}
 }
 let wGoal='twitch',wRun='local'
 function renderWizard(){
  const g=goalMeta[wGoal],r=runMeta[wRun]
  if(!$('#wizPlanTag'))return
  $('#wizPlanTag').textContent=g.tag+' · '+r.tag
- $('#wizPlanTitle').textContent=g.title+' '+r.where
+ $('#wizPlanTitle').textContent=g.title
  $('#wizPlanEta').textContent=r.eta
  $('#wizPlanSteps').innerHTML=[r.step1,g.step2,g.step3].map(s=>'<li>'+s+'</li>').join('')
- $('#wizPlanNote').innerHTML='<strong>Note:</strong> '+g.note
+ $('#wizPlanNote').innerHTML=g.note
  const btn=$('#wizPrimaryBtn')
  btn.textContent=r.btn
  btn.onclick=()=>{
@@ -205,6 +176,11 @@ function renderWizard(){
  }
  const guide=$('#wizGuideLink')
  guide.href=g.guide;guide.textContent=g.guideLabel
+ const context=$('#wizContext')
+ const shield=wGoal==='shield'
+ context.hidden=!shield && wGoal!=='both' && !['hetzner','vps'].includes(wRun)
+ context.href=shield?'#demo':'#capacity'
+ context.textContent=shield?'Simulate a disconnect ↓':'Estimate storage and traffic ↓'
 }
 function selectWizardGoal(goal,scroll=false){
  if(!goalMeta[goal])return
@@ -220,7 +196,7 @@ all('[data-wrun]').forEach(b=>b.onclick=()=>{
  renderWizard()
 })
 all('[data-pick-goal]').forEach(a=>a.onclick=()=>selectWizardGoal(a.dataset.pickGoal,false))
-syncGatewayPills()
+selectWizardGoal('twitch')
 
 // Live Clock & Bitrate Telemetry
 let elapsed=4926
@@ -262,42 +238,45 @@ fetch('/api/site').then(r=>r.json()).then(({hosted,coffee,twitchSupport})=>{
  if(!hosted){$('.local').hidden=false}
 }).catch(()=>{})
 
-if($('form'))$('form').onsubmit=async e=>{
+const cloudForm=$('#cloudForm')
+if(cloudForm)cloudForm.onsubmit=async e=>{
  e.preventDefault()
- const submit=$('form button');submit.disabled=true
+ const submit=cloudForm.querySelector('button'),reply=$('#join .reply')
+ submit.disabled=true
+ reply.textContent='Saving your spot…'
  try{
-  const r=await fetch('/api/join',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify({email:$('form input').value})})
-  if(!r.ok)throw Error()
-  $('form').hidden=true
-  $('.reply').textContent=$('.local').hidden?'You’re on the list. We’ll invite you as soon as 247ctrl Cloud opens.':'Signup saved to the local waitlist.'
+  const r=await fetch('/api/join',{method:'POST',headers:{'X-247':'1','Content-Type':'application/json'},body:JSON.stringify({email:cloudForm.elements.email.value.trim()}),signal:AbortSignal.timeout(12000)})
+  if(!r.ok||!(await r.json()).ok)throw Error()
+  cloudForm.reset()
+  cloudForm.hidden=true
+  $('#joinHeading').textContent='You’re on the list.'
+  reply.textContent='We’ll email you when 247ctrl Cloud opens. There’s nothing else to set up.'
  }catch{
-  $('.reply').textContent='Could not save your email. Check the address and retry.'
+  reply.textContent='We couldn’t confirm your spot. Check the address and try again in a moment.'
  }finally{submit.disabled=false}
 }
+if($('#join'))$('#join').addEventListener('close',()=>{
+ cloudForm.hidden=false
+ $('#joinHeading').textContent='Join the Cloud waitlist'
+ $('#join .reply').textContent=''
+})
 
-// Interactive Economics & Savings Simulator
-const hIn=$('#hours'),hRng=$('#hoursRange'),rIn=$('#bitrate'),rRng=$('#rateRange'),dIn=$('#destCount'),dRng=$('#destRange')
+const sliders=all('.sliders input')
 function updateEcon(){
- if(!hIn)return
- const hours=Math.max(0,+hIn.value||0)
- const rate=Math.max(0,+rIn.value||0)
- const n=Math.min(5,Math.max(1,Math.round(+dIn.value||1)))
+ const [hours,rate,n]=sliders.map(input=>input.valueAsNumber)
  const gb=hours*(rate+.16)*.45
  const tb=(rate+.16)*.324*n
- if($('#hoursVal'))$('#hoursVal').textContent=Math.round(hours)+' hrs'
- if($('#rateVal'))$('#rateVal').textContent=rate.toFixed(1)+' Mbps'
- if($('#destVal'))$('#destVal').textContent=n+(n===1?' output':' outputs')
- if($('#storageOut'))$('#storageOut').textContent=gb>=1000?(gb/1000).toFixed(2)+' TB':gb.toFixed(1)+' GB'
- if($('#trafficOut'))$('#trafficOut').textContent=tb.toFixed(2)+' TB'
- if($('#estimate'))$('#estimate').textContent='At '+rate.toFixed(1)+' Mbps video + 160 kbps AAC across '+n+(n===1?' destination':' destinations')+', plan for ~'+gb.toFixed(1)+' GB storage and ~'+tb.toFixed(2)+' TB/month outbound traffic (allow ~10% headroom). Check your host’s transfer allowance.'
-
+ const values=[hours+(hours===1?' hr':' hrs'),rate.toFixed(1)+' Mbps',n+(n===1?' output':' outputs')]
+ sliders.forEach((input,i)=>{
+  input.previousElementSibling.textContent=values[i]
+  input.setAttribute('aria-valuetext',values[i])
+  input.style.setProperty('--fill',100*(input.valueAsNumber-input.min)/(input.max-input.min)+'%')
+ })
+ $('#storageOut').textContent=gb>=1000?(gb/1000).toFixed(2)+' TB':gb.toFixed(1)+' GB'
+ $('#trafficOut').textContent=tb.toFixed(2)+' TB'
+ $('#estimate').textContent='Budget '+(Math.ceil(tb*110)/100).toFixed(2)+' TB with 10% headroom'
 }
-function bindPair(rng,num){
- if(!rng||!num)return
- rng.oninput=()=>{num.value=rng.value;updateEcon()}
- num.oninput=()=>{rng.value=Math.min(+rng.max,Math.max(+rng.min,+num.value||0));updateEcon()}
-}
-bindPair(hRng,hIn);bindPair(rRng,rIn);bindPair(dRng,dIn)
+sliders.forEach(input=>input.addEventListener('input',updateEcon))
 updateEcon()
 
 // Mission Control Interactive Tour
@@ -313,18 +292,9 @@ updateEcon()
  })
 }
 
-// Keep direct links and repeated clicks useful even after a panel is closed.
-function revealPanel(hash){
- if(hash==='#launch-wizard'||hash==='#demo'){
-  const panel=document.querySelector(hash)
-  panel.open=true
-  requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}))
- }
-}
 const supportMenu=$('.supportMenu')
 document.addEventListener('click',event=>{
  const link=event.target.closest('a')
- if(link)revealPanel(link.getAttribute('href'))
  if(!supportMenu.contains(event.target)||link)supportMenu.open=false
 })
 document.addEventListener('keydown',event=>{
@@ -333,8 +303,6 @@ document.addEventListener('keydown',event=>{
   supportMenu.querySelector('summary').focus()
  }
 })
-window.addEventListener('hashchange',()=>revealPanel(location.hash))
-revealPanel(location.hash)
 
 
 // Suggest a download without preventing users from choosing another computer.

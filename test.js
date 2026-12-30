@@ -31,7 +31,10 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.match(await (await get('/roadmap')).text(),/Next to verify/)
  const home=await (await get('/')).text()
  assert.equal(home.includes('id="join"'),hosted)
- assert.equal(home.includes('Join the managed waitlist'),hosted)
+ assert.equal(home.includes('Join the Cloud waitlist'),hosted)
+ for(const id of ['launch-wizard','demo','capacity'])assert.match(home,new RegExp('<section [^>]*id="'+id+'"'))
+ assert.match(home,/id="cloud"[\s\S]*?247ctrl Cloud/)
+ assert.doesNotMatch(home,/Customize the sample channel|Full screenshot|expandFlow/)
  assert.match(home, /id="mission-control"/)
  assert.match(home, /class="topPlatforms"[\s\S]*?data-pick-goal="twitch"[\s\S]*?data-pick-goal="youtube"[\s\S]*?<h1>/)
  const support=home.split('<details class="supportMenu">')[1].split('</details>')[0]
@@ -698,5 +701,22 @@ test('Simulate a year of 60 fps cadence and multiple FLV timestamp rollovers',()
   assert.equal(clock,ms)
   const window=check(ms,1+second*60)
   if(second&&window?.rate!==60)assert.fail('cadence changed at '+second)
+ }
+})
+
+test('Signal branding and private playback instructions stay consistent',()=>{
+ const read=file=>fs.readFileSync(file,'utf8')
+ const home=read('public/index.html')
+ const mark=read('public/mark.svg').match(/<g .*<\/g>/)[0]
+ const wordmark=home.match(/<svg [^>]+aria-label="247ctrl">(.*?)<\/svg>/)[1]
+ assert.ok(wordmark.includes(mark))
+ for(const file of ['public/dashboard.html','public/docs.html','deploy/index.html','public/signal.svg']){
+  assert.ok(read(file).includes(wordmark),file)
+ }
+ assert.equal(JSON.parse(read('public/manifest.webmanifest')).short_name,'247ctrl')
+ for(const file of ['public/index.html','public/app.js','pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs']){
+  const text=read(file)
+  assert.match(text,/Try private demo/,file)
+  assert.doesNotMatch(text,/zero (?:stream )?keys[.,]|No stream key needed|Try Private Demo|Can I try everything privately/,file)
  }
 })

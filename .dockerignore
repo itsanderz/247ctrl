@@ -5,3 +5,7 @@ data
 
 247-product.zip*
 .env*
+
+desktop/app/node_modules
+desktop/app/dist
+desktop/app/runtime

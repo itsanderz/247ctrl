@@ -51,7 +51,7 @@ export const COMPARISONS=[
    ['AI / Agent SDK & MCP','OpenAPI 3.1, JS/Python SDKs, Read-Only MCP','Closed SaaS']
   ],
   faqs:[
-   ['Does 247ctrl handle mixed resolutions like Gyre.pro?','Yes. Drop any MP4, MOV, MKV, or WebM into Channel Mode and Auto-Conform matches mismatched clips to Clip 1’s exact H.264/AAC profile automatically.'],
+   ['Does 247ctrl handle mixed resolutions like Gyre.pro?','Yes. Drop any MP4, MOV, MKV, or WebM into Channel mode and Auto-Conform matches mismatched clips to Clip 1’s exact H.264/AAC profile automatically.'],
    ['Can I broadcast to YouTube Live 24/7 without paying $49/month?','Yes. Self-host 247ctrl on your computer for free or on a raw VPS/PaaS from /deploy for a fraction of $49/mo with full storage ownership.']
   ]
  },
@@ -167,7 +167,7 @@ export const SELF_HOST_GUIDES=[
    'Open /deploy on 247ctrl and create a dedicated project + read/write API token in Hetzner Console.',
    'Pick Falkenstein, Nuremberg, or Helsinki and select CX23 or CX33 to preview exact monthly EUR pricing.',
    'Save the generated dashboard password, click Deploy to Hetzner, and revoke the temporary API token once HTTPS is ready.',
-   'Open your private HTTPS Mission Control dashboard, upload or import VODs, and verify playback with Local Test before going live.'
+   'Open your private HTTPS Mission Control dashboard, upload or import VODs, and verify playback with Test privately before going live.'
   ]
  },
  {
@@ -181,7 +181,7 @@ export const SELF_HOST_GUIDES=[
    'Click Deploy on Railway below to instantiate 247ctrl directly from GitHub with Dockerfile + deploy/railway.json.',
    'Attach a persistent volume mounted to /data so your encrypted vault, playlist, and EPG survive restarts.',
    'Set PUBLIC_ORIGIN and ADMIN_DIGEST (or use private networking / Tailscale) before adding Twitch or YouTube stream keys.',
-   'Open /dashboard, run Try Private Demo, and connect Twitch & YouTube in Channel Mode.'
+   'Open Mission Control and select Try private demo for a sample clip. Add your stream key when you’re ready to go live.'
   ]
  },
  {
@@ -223,7 +223,7 @@ export const SELF_HOST_GUIDES=[
    'Launch an Ubuntu 24.04 Cloud Compute instance in the region closest to your Twitch/YouTube ingest.',
    'Run curl -fsSL https://raw.githubusercontent.com/itsanderz/247ctrl/main/install.sh | bash',
    'Verify FFmpeg, yt-dlp, and disk space with node bin/247.mjs doctor.',
-   'Connect your Twitch & YouTube stream keys inside the encrypted local vault and run Local Test.'
+   'Preview your playlist privately. Add your stream key when you’re ready to go live.'
   ]
  },
  {
@@ -262,7 +262,7 @@ export const SELF_HOST_GUIDES=[
   steps:[
    'Clone the repository or download the source tarball from /source.',
    'Run docker compose up -d --build --wait (includes Node 22, FFmpeg, ffprobe, and yt-dlp pre-installed).',
-   'Open http://127.0.0.1:3247/dashboard and click Try Private Demo with zero stream keys.'
+   'Open http://127.0.0.1:3247/dashboard and select Try private demo to play a sample clip.'
   ]
  }
 ]
@@ -315,7 +315,7 @@ export const USE_CASES=[
   steps:[
    'Import your public Twitch VODs directly (up to 100 GB manually) or drop local OBS recordings.',
    'Enable Encore with your main Twitch handle so replays automatically pause whenever you go live — never splitting your audience.',
-   'Enter your Twitch/Kick/YouTube chat handles in Channel Mode to activate unified !vote 1/2 and !rate 1-5.'
+   'Enter your Twitch/Kick/YouTube chat handles in Channel mode to activate unified !vote 1/2 and !rate 1-5.'
   ],
   faqs:[
    ['How do I stay compliant with Twitch’s rerun rules?','Use a clearly labeled [Rerun] title prefix, check Twitch’s Rerun checkbox, stream to a separate replay channel, and enable Encore so reruns pause whenever your main channel goes live.']
@@ -347,7 +347,7 @@ export const USE_CASES=[
   epgTip:'Schedule your highest-converting gear reviews in Midday Showcase & Prime Time EPG blocks.',
   monetization:'Save your US + regional Amazon tags (UK, DE, CA, JP, FR, ES, IT, AU), let the Compliance Linter guard against Amazon TOS traps, and track clicks per drop via /go/:id.',
   steps:[
-   'Save your Amazon Associate tag and regional geo tags in Channel Mode → Interactive TV & Geo Affiliates.',
+   'Save your Amazon Associate tag and regional geo tags in Channel mode → Interactive TV & Geo Affiliates.',
    'Open Drops & Cues on any episode, click the product on the video frame (or enter a SAM 3.1 prompt), and paste the Amazon URL.',
    'Add /watch?overlay=1&safe=both&scale=1.25 to OBS so scannable QR codes and mandatory #ad · Paid Link badges appear above player bars.'
   ],
@@ -383,7 +383,7 @@ export const FIX_GUIDES=[
   cause:'YouTube Live streams can stay live indefinitely, but YouTube automatically disables VOD archiving once a continuous broadcast passes 12 hours.',
   fixes:[
    'Always keep your original master MP4s on your 247ctrl server or local archive — never rely on YouTube Live as your primary backup.',
-   'Watch 247ctrl’s built-in 11.5-hour YouTube archive guard banner in Channel Mode and Pocket Remote.',
+   'Watch 247ctrl’s built-in 11.5-hour YouTube archive guard banner in Channel mode and Pocket Remote.',
    'If you specifically want every 12-hour segment archived as a separate YouTube VOD, schedule clean daily rotations in Autopilot; otherwise let Always On run continuously.'
   ],
   faqs:[
@@ -424,7 +424,7 @@ export const FIX_GUIDES=[
   desc:'Why FFmpeg concat breaks or stutters between clips with different frame rates, audio sample rates, or pixel formats — and how Auto-Conform solves it.',
   cause:'Zero-CPU stream copy (`-c copy`) requires every MP4 in a concat loop to share identical H.264 8-bit 4:2:0 video dimensions, frame rate, timebase, and AAC-LC audio sample rate/channels.',
   fixes:[
-   'Upload videos through 247ctrl Channel Mode — it automatically sends X-Prepare: conform.',
+   'Upload videos through 247ctrl Channel mode — it automatically sends X-Prepare: conform.',
    'Matching clips join the playlist immediately with 0% re-encoding.',
    'Mismatched MOV, MKV, WebM, or differently-encoded MP4 clips are automatically normalized once to match Clip 1’s exact profile, keeping 24/7 playout at near-zero CPU.'
   ],
@@ -539,9 +539,9 @@ function wrapPage({title,desc,body,crumbs,faqs,extraType,extraFields,script='',p
     +`<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="247ctrl"><meta name="twitter:card" content="summary_large_image">`
     +`<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>`
     +(script?`<script defer src="${script}"></script>`:'')
-   const header=`<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><nav class="pNav" aria-label="Explore"><a href="/compare">Compare</a><a href="/self-host">Self-Host</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Fixes</a><a href="/docs">Docs</a></nav><div class="row"><a class="button small primary" href="/deploy">1-Click Deploy</a></div></div></header>`
-   const footer=`<footer class="wrap pFoot"><div><a href="/">247ctrl</a><a href="/compare">Comparisons</a><a href="/self-host">Self-Host Guides</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Troubleshooting</a><a href="/community">Updates &amp; Bugs</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI 3.1</a></div><div><a href="${SUPPORT_LINKS.coffee}" target="_blank" rel="noopener">Buy Me a Coffee ↗</a><a href="${SUPPORT_LINKS.twitch}" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="${REPO}" target="_blank" rel="noopener">GitHub ↗</a></div></footer>`
-   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Open-Source · Zero Lock-In · AGPL-3.0</span><h2>Ready to own your 24/7 Twitch &amp; YouTube channel?</h2><p>Rehearse privately on your computer in 60 seconds with zero stream keys, or launch on any cloud host in one click.</p></div><div class="pCtaBtns"><a class="button primary" href="/#launch-wizard">Build 3-Click Launch Plan →</a><a class="button" href="/deploy">1-Click Cloud Deploy Hub ↗</a><a class="button" href="/setup/assistant">Copy AI Assistant Prompt</a></div></section></main>${footer}</body></html>`
+   const header=`<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><nav class="pNav" aria-label="Explore"><a href="/compare">Compare</a><a href="/self-host">Self-host</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Fixes</a><a href="/docs">Docs</a></nav><div class="row"><a class="button small primary" href="/deploy">Compare hosts</a></div></div></header>`
+   const footer=`<footer class="wrap pFoot"><div><a href="/">247ctrl</a><a href="/compare">Comparisons</a><a href="/self-host">Self-hosting guides</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Troubleshooting</a><a href="/community">Updates &amp; Bugs</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI 3.1</a></div><div><a href="${SUPPORT_LINKS.coffee}" target="_blank" rel="noopener">Buy Me a Coffee ↗</a><a href="${SUPPORT_LINKS.twitch}" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="${REPO}" target="_blank" rel="noopener">GitHub ↗</a></div></footer>`
+   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Open-Source · Zero Lock-In · AGPL-3.0</span><h2>Ready to own your 24/7 Twitch &amp; YouTube channel?</h2><p>Preview your playlist privately. Add your stream key when you’re ready to go live.</p></div><div class="pCtaBtns"><a class="button primary" href="/#launch-wizard">Set up your channel →</a><a class="button" href="/deploy">Compare server options ↗</a><a class="button" href="/setup/assistant">Set up with AI</a></div></section></main>${footer}</body></html>`
   }
  }
 }
@@ -586,10 +586,10 @@ export function buildPseoPages(){
  pages.push(wrapPage({
   path:'/self-host',
   title:'Self-Host a 24/7 Twitch & YouTube Server on Any Cloud',
-  desc:'Step-by-step 1-click and 1-line deployment playbooks for running 247ctrl on Hetzner, Railway, DigitalOcean, Hostinger, Vultr, Render, Coolify, and Docker.',
+  desc:'Step-by-step guides for running 247ctrl on Hetzner, Railway, DigitalOcean, Hostinger, Vultr, Render, Coolify, and Docker.',
   crumbs:[['Home','/'],['Self-Host Guides','/self-host']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">Deploy Anywhere · Zero Lock-In</div><h1>Self-Host 247ctrl on Any Cloud or VPS.</h1><p class="pLead">247ctrl software is free forever (AGPL-3.0) with zero npm dependencies. Pick your preferred hosting provider below for exact egress math, recommended specs, and 1-click deployment.</p>
+  body:`<div class="eyebrow">Deploy Anywhere · Zero Lock-In</div><h1>Self-Host 247ctrl on Any Cloud or VPS.</h1><p class="pLead">247ctrl software is free forever (AGPL-3.0) with zero npm dependencies. Pick your preferred hosting provider below for traffic estimates, server requirements and setup instructions.</p>
   <div class="pCmdBox"><span>Universal 1-line Linux / macOS installer:</span><code>${esc(ONE_LINE_INSTALL)}</code><a href="/install.sh" target="_blank" rel="noopener">Inspect script ↗</a></div>
   <div class="pGrid">${SELF_HOST_GUIDES.map(g=>{
    const p=byId[g.providerId]
