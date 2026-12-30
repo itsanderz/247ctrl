@@ -23,14 +23,36 @@ export function cadence(expected){
  }
 }
 
+// Probe one receiver at a time. The oldest deadline wins, even during outages.
+export function dueReceiver(jobs,now=performance.now()){
+ if(jobs.some(j=>j.probe))return
+ return jobs.filter(j=>j.status==='running'&&j.autoCheck&&j.monitor&&j.probeDue<=now)
+  .sort((a,b)=>a.probeDue-b.probeDue)[0]
+}
+export function scheduleCheck(job,delay){
+ if(!job.autoCheck)return
+ job.probeDue=performance.now()+delay
+ job.nextCheck=Date.now()+delay
+}
+export function recordCheck(job,ok){
+ const clean=ok&&!job.issues.length
+ job.missed=clean?0:(job.missed||0)+1
+ job.needsCheck=!clean
+ job.awaitingReceiver=false
+ scheduleCheck(job,job.missed===1?15000:job.missed===2?60000:300000)
+}
+
 // Each output owns its timer and process. Only public counters enter API state.
 export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
  const job={name:output.name,frame:0,fps:0,updated:0,retries:0,failures:0,nextRetry:0,lastError:''}
- let proc,timer,watch,stopped=false,reason
+ let proc,timer,watch,stopped=false,reason,downSince
+ job.autoCheck=!!(output.monitor&&output.autoCheck)
+ Object.defineProperty(job,'probeDue',{value:Infinity,writable:true})
  Object.defineProperties(job,{outputId:{value:output.id},monitor:{value:output.monitor},probe:{value:null,writable:true}})
  function resetProbe(){
   job.probe?.kill('SIGKILL');job.probe=null
-  job.issues=[];job.peakDriftMs=null
+  job.nextCheck=0;job.probeDue=Infinity
+  if(!job.needsCheck){job.issues=[];job.peakDriftMs=null}
   job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
  }
  function start(){
@@ -38,6 +60,8 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   Object.assign(job,{status:'starting',started:Date.now(),outputUs:0,frame:0,updated:0,fps:0,nextRetry:0})
   reason=''
   const sample=cadence(expected)
+  const began=performance.now()
+  let progress=began
   job.degraded=false;job.rate=null
   const input=relay?['-analyzeduration','500000','-f','flv','-i','pipe:0']:playlist(dir)
   const target=!output.url?['-f','null','-']:output.url.startsWith('srt://')?
@@ -57,22 +81,24 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    if(key==='frame'&&n>job.frame)job.frame=n
    else if(key==='out_time_us'&&!job.frame&&n>job.outputUs)job.outputUs=n
    else return
+   progress=performance.now()
+   if(!job.updated)scheduleCheck(job,job.retries?3000:10000)
    if(!job.updated&&job.retries){
     job.recoveredAt=Date.now()
-    job.recoveryMs=Math.max(0,job.recoveredAt-job.outageAt)
+    job.recoveryMs=Math.round(progress-downSince)
     job.outageAt=null
     note('Output progress resumed.');job.lastError=''
    }
    job.updated=Date.now();job.status='running'
-   const window=sample(performance.now(),job.frame)
+   const window=sample(progress,job.frame)
    if(window){
     if(window.degraded!==job.degraded)note(window.degraded?'Frame rate low for 30 seconds. Check upload and CPU.':'Frame rate recovered.',window.degraded?'warning':'info')
     Object.assign(job,window)
    }
-   if(job.updated-job.started>60000)job.failures=0
+   if(progress-began>60000)job.failures=0
   })
   watch=setInterval(()=>{
-   if(Date.now()-(job.updated||job.started)>(job.updated?10000:20000)){
+   if(performance.now()-progress>(job.updated?10000:20000)){
     reason='Frame progress stalled';child.kill('SIGKILL')
    }
   },1000)
@@ -80,13 +106,16 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    clearInterval(watch);detach?.();proc=null;resetProbe()
    if(stopped){remove(job);return}
    job.lastError=reason||'Publisher exited ('+(code??'signal')+')'
+   if(!job.outageAt)downSince=performance.now()
    job.outageAt??=Date.now()
+   job.awaitingReceiver=job.autoCheck
    job.failures++
    if(!output.url&&!relay){
     job.status='failed';onFailed?.();note('Failed. Stop and check settings.','error');return
    }
    if(job.failures===16)note('Extended outage. Retrying every five minutes. Check the key and platform status.','warning')
-   const delay=Math.round(retryDelay(job.failures))
+   // One fast reconnect after a stable run. Retain backoff for bad endpoints.
+   const delay=job.failures===1&&job.updated?500:Math.round(retryDelay(job.failures))
    job.status='retrying';job.nextRetry=Date.now()+delay;job.retries++
    note(job.lastError+' • retry in '+Math.ceil(delay/1000)+'s','warning')
    timer=setTimeout(start,delay)
@@ -114,7 +143,7 @@ export function verify(job,report=()=>{}){
  const child=spawn('ffmpeg',['-nostdin','-nostats','-hide_banner','-rw_timeout','5000000',
   '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3)],
   {stdio:['ignore','pipe','pipe']})
- job.probe=child;job.delivery='checking';job.checked=0;job.issues=[];job.peakDriftMs=null
+ job.probe=child;job.delivery='checking';job.nextCheck=0
  const m=meter()
  observe(child,m)
  const timeout=setTimeout(()=>child.kill('SIGKILL'),15000)
@@ -125,7 +154,8 @@ export function verify(job,report=()=>{}){
   job.probe=null;job.checked=Date.now()
   job.delivery=code===0&&m.advanced(3)?'confirmed':'unconfirmed'
   job.issues=[...m.seen]
-  if(m.advanced(1))job.peakDriftMs=m.peakMs
+  job.peakDriftMs=m.advanced(1)?m.peakMs:null
+  recordCheck(job,job.delivery==='confirmed')
   report(job.delivery==='confirmed')
  })
 }

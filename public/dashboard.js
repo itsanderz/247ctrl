@@ -109,8 +109,8 @@ async function refresh(){
      line.append(el('div','Sending again after '+(j.recoveryMs/1000).toFixed(1)+' s. Check the platform preview.'))
     if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
     const seconds=Math.max(0,Math.floor((data.serverTime-j.checked)/1000))
-    const result=j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
-    line.append(el('div',result+(j.checked?' · '+seconds+'s ago':'')+(j.checked&&seconds>60?' · stale':'')))
+    const result=j.awaitingReceiver&&j.delivery!=='checking'?'Sending again. Waiting for receiver confirmation':j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
+    line.append(el('div',result+(j.checked&&j.delivery!=='checking'?' · '+seconds+'s ago'+(seconds>60?' · stale':''):'')+(j.nextCheck?' · '+(j.nextCheck<=data.serverTime?'Check queued':'Next check in '+Math.ceil((j.nextCheck-data.serverTime)/1000)+'s'):'')))
     if(j.issues?.length){
      const warning=el('div',j.issues.join(' + ')+' · '+advice(j.issues)+(j.issues.includes('drift')?' Peak '+j.peakDriftMs+' ms.':''))
      warning.className='issue';line.append(warning)

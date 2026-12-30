@@ -43,7 +43,7 @@ export function incidents(emit){
   const active=new Set()
   for(const [i,j] of jobs.entries()){
    const key='Output '+(i+1)
-   if(j.status==='retrying'||j.status==='failed'||j.outageAt||j.status==='running'&&now-j.updated>10000||j.degraded||j.issues?.length)active.add(key)
+   if(j.status==='retrying'||j.status==='failed'||j.outageAt||j.status==='running'&&now-j.updated>10000||j.degraded||j.issues?.length||j.needsCheck||j.awaitingReceiver)active.add(key)
   }
   if(relay&&['stalled','offline','incompatible'].includes(relay.live)||relay?.quality?.holding)active.add('Live input')
   if(['stalled','offline'].includes(relay?.backup))active.add('Playlist reader')

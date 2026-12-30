@@ -7,7 +7,7 @@ import {vodId,download} from './twitch.js'
 import {prepare,inspect} from './prepare.mjs'
 import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
-import {supervise,verify} from './supervisor.js'
+import {supervise,verify,dueReceiver} from './supervisor.js'
 import {createRelay} from './relay.js'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -85,11 +85,11 @@ let relay
 const receiptsLog=hosted?null:journal(dir)
 
 function sampleReceiver(job){
- const began=Date.now()
+ const began=performance.now()
  const slot=jobs.indexOf(job)+1
  verify(job,ok=>{
   const at=Date.now()
-  if(!receiptsLog.append({slot,at,elapsedMs:Math.max(0,at-began),confirmed:ok,issues:job.issues}))
+  if(!receiptsLog.append({slot,at,elapsedMs:Math.round(performance.now()-began),confirmed:ok,issues:job.issues}))
    note('Receiver history could not be saved. Check free space.','warning')
   const key=[ok,...job.issues].join()
   if(job.lastVerified!==key&&job.issues.length)note('Destination '+slot+' • Sample detected '+job.issues.join(', ')+'.','warning')
@@ -288,7 +288,7 @@ function diagnostics(){
   quality:source?.quality,liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
   live:source?.live||'inactive',switches:source?.switches||0,sourceAgeMs:age(source?.changed),
   outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
-   issues:j.issues,peakDriftMs:j.peakDriftMs,delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
+   missed:j.missed||0,awaitingReceiver:!!j.awaitingReceiver,issues:j.issues,peakDriftMs:j.peakDriftMs,delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
 }
 // Bind the dashboard review to this process and the exact private routing configuration.
@@ -695,7 +695,7 @@ server.listen(port,bind,()=>{
   }catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error');return}
   try{
    if(!testing&&!jobs.some(j=>j.probe)){
-    const due=jobs.find(j=>j.status==='running'&&j.monitor&&Date.now()-j.started>15000&&Date.now()-j.checked>=300000&&state.outputs.some(o=>o.id===j.outputId&&o.autoCheck))
+    const due=dueReceiver(jobs)
     if(due)sampleReceiver(due)
    }
   }catch{note('Receiver check unavailable. Publishing continues.','warning')}}

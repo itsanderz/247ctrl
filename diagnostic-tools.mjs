@@ -17,7 +17,7 @@ const tools=Object.entries(descriptions).map(([name,description])=>({name,descri
 export function report(tool,d){
  const mode=choice(d.mode,'idle test broadcast')
  const outputs=d.outputs.slice(0,5).map((o,i)=>({
-  issues:flags(o.issues),peakDriftMs:integer(o.peakDriftMs),delivery:choice(o.delivery,'unknown unchecked checking confirmed unconfirmed'),checkedAgeMs:integer(o.checkedAgeMs),
+  missed:integer(o.missed),awaitingReceiver:o.awaitingReceiver===true,issues:flags(o.issues),peakDriftMs:integer(o.peakDriftMs),delivery:choice(o.delivery,'unknown unchecked checking confirmed unconfirmed'),checkedAgeMs:integer(o.checkedAgeMs),
   degraded:o.degraded===true,rate:number(o.rate),slot:i+1,status:choice(o.status,'starting running stopping retrying failed'),
   frame:integer(o.frame),fps:number(o.fps),outputUs:integer(o.outputUs),
   progressAgeMs:integer(o.progressAgeMs),retries:integer(o.retries),retryInMs:integer(o.retryInMs)
@@ -30,7 +30,8 @@ export function report(tool,d){
   if(outputs.some(o=>['failed','retrying'].includes(o.status)))warnings.push('Inspect the affected receiver and its ingest settings.')
   if(outputs.some(o=>o.status==='running'&&o.progressAgeMs>5000))warnings.push('Output progress is stale. Check receiver playback.')
   if(outputs.some(o=>o.degraded))warnings.push('Low sending rate. Check server load and upload headroom.')
-  if(outputs.some(o=>o.delivery==='unconfirmed'))warnings.push('Inspect receiver playback and read permissions.')
+  if(outputs.some(o=>o.awaitingReceiver))warnings.push('Waiting for a receiver sample after an output interruption.')
+  if(outputs.some(o=>o.delivery==='unconfirmed'||o.missed))warnings.push('Inspect receiver playback and read permissions.')
   if(d.quality?.holding)warnings.push('Shield requested backup until the live signal stabilizes.')
   if(d.quality?.status==='unavailable')warnings.push('Live analysis unavailable. Check FFmpeg and CPU capacity.')
   for(const k of flags(d.quality?.issues))warnings.push('Live input symptom: '+k)

@@ -118,7 +118,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
    if(next.held?.length&&s.video&&s.audio){
     const held=next.held
     next.held=null
-    next.v=next.a=Date.now()
+    next.v=next.a=performance.now()
     activate(next)
     if(vod===next){
      next.epoch=performance.now()-next.clock
@@ -182,7 +182,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
  }
 
  function ready(s,now){
-  return s.video&&s.audio&&now-s.v<1800&&now-s.a<1800
+  return s.video&&s.audio&&s.v&&s.a&&now-s.v<1800&&now-s.a<1800
  }
  function compatible(){
   const a=avc(vod.video),b=avc(live.video)
@@ -194,7 +194,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
  function accept(s,t){
   if(stopped||s.retired)return
   if(s.held){s.held.push(t);return}
-  const video=t[0]===9,now=Date.now()
+  const video=t[0]===9,now=performance.now()
   if(t[12]===0){
    const field=video?'video':'audio'
    if(s===live&&s[field]&&!config(s[field]).equals(config(t)))state.live='checking'
@@ -261,7 +261,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
     const floor=Math.max(last+1,videoEnd-composition,audioEnd)
     offset=Math.round(Math.ceil((floor-0.5)/frameMs)*frameMs)
     active=s;base=pts
-    state.source=s===live?'live':'playlist';state.changed=now
+    state.source=s===live?'live':'playlist';state.changed=Date.now()
     note('Source • '+state.source)
    }
   }
@@ -296,14 +296,14 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
   let diagnostic=''
   p.stderr?.on('data',b=>{if(diagnostic.length<2048)diagnostic+=b.toString().slice(0,2048)})
   s.proc=p;children.add(p)
-  const started=Date.now()
+  const started=performance.now()
   const watch=setInterval(()=>{
-   if(Date.now()-(s.v||started)>8000||Date.now()-(s.a||started)>8000)p.kill('SIGKILL')
-   if(s===vod&&state.backup==='ready'&&!ready(s,Date.now())){
+   if(performance.now()-(s.v||started)>8000||performance.now()-(s.a||started)>8000)p.kill('SIGKILL')
+   if(s===vod&&state.backup==='ready'&&!ready(s,performance.now())){
     state.backup='stalled';note('Playlist feed stalled','warning')
    }
    if(s===live)detector?.tick()
-   if(s===live&&state.live==='healthy'&&!ready(live,Date.now())){
+   if(s===live&&state.live==='healthy'&&!ready(live,performance.now())){
     state.live='stalled';note('Shield detected missing audio or video','warning')
    }
   },500)
@@ -327,7 +327,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
    if(s===live){state.live='offline';detector?.disconnect()}
    else state.backup='offline'
    if(active===s){active=null;state.source='waiting'}
-   if(Date.now()-started>30000&&s.video)failures=0
+   if(performance.now()-started>30000&&s.video)failures=0
    const timer=setTimeout(()=>{timers.delete(timer);launch(s,failures+1)},Math.min(5000,retryDelay(failures+1)))
    timers.add(timer)
   })
