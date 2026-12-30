@@ -10,6 +10,12 @@ Without MEDIAMTX, the standard suite still checks publisher recovery but skips l
 
 The recovery test generates 1920×1080 video at 60 fps with solid colors and silent audio. It interrupts a local receiver, checks the second publisher remains independent, then kills and restarts the live input. The receiver checks decoded picture brightness, connection survival and publisher retry count. Times include polling and buffering. The test does not measure audio quality or end-to-end platform availability.
 
+## Local checks for 0.6.0
+
+One four-second synthetic 1080p60 loop fed three local RTMP receivers. Six end-of-clip switches over 26.71 seconds kept all three publishers connected with zero retries or decoder errors. Receiver rates averaged 59.91 fps. Local API p95 was 2.67 ms. This short test measures handoffs. It cannot establish platform latency or long-run stability.
+
+A requested 1–7 second cut on a two-second keyframe grid produced 2–6 seconds (240 frames). Integration tests compare encoded audio and video packets with the source. Notification checks use mocks.
+
 ## Local checks for 0.5.0
 
 One synthetic 1080p60 channel fed three separate FFmpeg RTMP receivers for a 40.45-second measurement window. Six queue changes appended a repeat and restarted the selected playlist at its first keyframe. Publisher processes stayed connected with zero retries. Receivers reported 60.13–60.27 fps over the sampled interval with no decoder or timestamp errors. Server acknowledgement of the active replacement took 128–538 ms, including polling. This measures local switching, not viewer latency. Frame counters are sampled and can round above the input rate.

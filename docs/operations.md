@@ -2,7 +2,13 @@
 
 For a private playback test or platform setup, use the [streaming guide](guide.md). This reference covers installation, storage, deployment and development.
 
-## Upgrade to 0.5.0
+## Incident webhook
+
+Optionally set ALERT_WEBHOOK_URL in the server’s private environment to an HTTPS endpoint accepting JSON with a single content field, such as a Discord webhook. Restart the server or recreate the Compose service. Keep the URL secret.
+
+During broadcasts the server reports detected input, reader and output problems and recoveries. Messages identify outputs by number and omit keys, URLs and filenames. Delivery is best effort with a five-second timeout, no redirects and no retries. Check Activity for failures. Use an independent uptime monitor to detect a host outage.
+
+## Upgrade to 0.6.0
 
 Use the dashboard for large files. The legacy single-request upload API retains a 10 GB limit. Keep the data directory on a filesystem supporting hard links and atomic renames. Back up paused upload metadata and its hash journal together with the partial file. A paused 0.4 upload can finish after upgrade. Use the original backup when rolling back.
 

@@ -39,6 +39,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.doesNotMatch(serverCard,/data-open="join"/)
  assert.doesNotMatch(home,/Inside the dashboard|1 TB of storage/)
  assert.ok(home.includes('https://x.com/itsanderz'))
+ assert.ok(home.includes('Made with ❤️ by'))
  assert.equal((await get('/api/report')).status,hosted?404:200)
  assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
@@ -66,11 +67,26 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal((await state()).videos.length,0)
  assert.equal(fs.readdirSync(dir).some(f=>f.startsWith('.sample-')),false)
  console.log('Sample rehearsal ms',Date.now()-sampleStart)
- execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',dir+'/demo.mp4'])
+ execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-g','15','-sc_threshold','0','-c:a','aac',dir+'/demo.mp4'])
  for(let i=0;i<2;i++)await post('upload',fs.readFileSync(dir+'/demo.mp4'))
  assert.equal((await (await get('/api/health')).json()).ready,true)
  const [first,second]=(await state()).videos
  const id=second.id
+ const range={id,start:0.1,end:1.9}
+ await assert.rejects(post('trim',{...range,action:'preview',start:2}),/range/)
+ const plan=await post('trim',{...range,action:'preview'})
+ assert.deepEqual([plan.from,plan.to],[.5,1.5])
+ await assert.rejects(post('trim',{...range,action:'save',token:'bad'}),/changed/)
+ const clip=await post('trim',{...range,action:'save',token:plan.token})
+ const hashes=(file,stream)=>JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams',stream,'-show_packets','-show_entries','packet=data_hash','-show_data_hash','sha256','-of','json',file])).packets.map(p=>p.data_hash)
+ for(const track of ['v:0','a:0']){
+  const original=hashes(dir+'/demo.mp4',track),copied=hashes(dir+'/'+clip.id+'.mp4',track)
+  assert.ok(copied.length>=30)
+  assert.ok(original.join('|').includes(copied.join('|')))
+  if(track==='v:0')assert.deepEqual(copied,original.slice(15,45))
+ }
+ assert.deepEqual(fs.readFileSync(dir+'/'+id+'.mp4'),fs.readFileSync(dir+'/demo.mp4'))
+ await post('remove',{id:clip.id})
  assert.equal(fs.statSync(dir+'/'+id+'.mp4').ino,fs.statSync(dir+'/'+first.id+'.mp4').ino)
  await post('repeat',{id})
  const repeated=(await state()).videos[2]
@@ -283,11 +299,21 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  fs.writeFileSync(badPath,original)
  const beforeSwitch=await api('state')
  assert.equal(beforeSwitch.queueChanged,true)
- await api('queue',{review:beforeSwitch.review})
+ await assert.rejects(api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()-1}),/future/)
+ await api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()+30000})
+ const waiting=(await api('state')).relay.pending
+ assert.equal(waiting.when,'time')
+ await assert.rejects(api('queue/cancel',{id:'stale'}),/no longer/)
+ await api('queue/cancel',{id:waiting.id})
+ assert.equal((await api('state')).relay.update,'cancelled')
+ await api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()+500})
  console.log('White queue at original receiver ms',await until(s=>bright&&s.relay.update==='applied'&&!s.queueChanged))
  assert.deepEqual((await api('state')).jobs.map(j=>j.started),beforeSwitch.jobs.map(j=>j.started))
  await api('move',{id:white.id,down:true})
- await api('queue',{review:(await api('state')).review})
+ await api('queue',{review:(await api('state')).review,when:'end'})
+ assert.equal((await api('state')).relay.pending.when,'end')
+ await pause(500)
+ assert.ok(bright,'Do not cut the current clip')
  await until(s=>!bright&&s.relay.update==='applied'&&!s.queueChanged)
  const prior=received
  assert.ok(prior>0)
@@ -498,4 +524,23 @@ test('extended publisher outage stays recoverable and Stop cancels the slow retr
  job.stop()
  assert.ok(removed)
  assert.throws(()=>job.retry())
+})
+
+import {incidents,deliver} from './studio.mjs'
+test('incident notifications are paired, deduplicated and contain no operator data',async()=>{
+ const events=[],observe=incidents((key,resolved)=>events.push([key,resolved]))
+ const source={name:'secret',url:'rtmp://private/key',status:'retrying'}
+ observe([source]);observe([source])
+ observe([{status:'running',updated:5000}],{live:'stalled'},5100)
+ observe([{status:'running',updated:6000}],{live:'healthy'},6100)
+ assert.deepEqual(events,[['Output 1',false],['Live input',false],['Output 1',true],['Live input',true]])
+ const send=async(url,options)=>{
+  assert.equal(url.protocol,'https:')
+  assert.equal(options.redirect,'error')
+  assert.deepEqual(JSON.parse(options.body),{content:'Output 1'})
+  return new Response(null,{status:204})
+ }
+ await deliver('https://example.invalid/mock',events[0][0],send)
+ await assert.rejects(deliver('http://example.invalid','no',send),/HTTPS/)
+ await assert.rejects(deliver('https://example.invalid','no',async()=>new Response(null,{status:500})),/failed/)
 })

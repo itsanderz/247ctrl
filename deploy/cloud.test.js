@@ -22,7 +22,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
- for(const path of ['reliability.mjs','intake.mjs','obs.mjs','public/intake.js','public/launch.js','workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'continuity.mjs', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
+ for(const path of ['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','public/intake.js','public/launch.js','workflow.mjs', 'public/workflow.js', 'public/workflow.css', 'continuity.mjs', 'links.mjs', 'prepare.mjs', 'server.js', 'relay.js', 'supervisor.js']){
   files[path]=read('../'+path)
   assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
  }

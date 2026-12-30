@@ -1,5 +1,12 @@
 # Patch notes
 
+## 0.6.0 — Finish the clip and schedule what plays next
+
+- Switch queues after a clip, immediately or at a local time during the current run. Cancel a pending switch without losing edits.
+- Choose recurring UTC weekdays in Autopilot.
+- Receive incident and recovery alerts in the browser or via an optional HTTPS webhook.
+- Trim a copy at keyframes without re-encoding while playback is stopped and Autopilot is disarmed.
+
 ## 0.5.0 — Change the queue while streaming
 
 - Apply compatible queue changes during manual playback or unfiltered Always on playback. The shared reader checks the new source before the switch. Applying immediately can cut a clip short.

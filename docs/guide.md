@@ -76,17 +76,29 @@ For a continuous channel, choose **Always on** from the templates. It starts imm
 3. **Save draft** remembers the settings. **Arm Autopilot** starts the schedule. An open window starts immediately. Rehearsal runs on the server without sending video to any destination.
 4. Select **Pause Autopilot** to stop the scheduled run and disarm future runs. **Stop & disarm** also cancels future runs. Pause before changing destinations, deleting files or starting manually.
 
-For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Windows repeat every day in UTC and can span midnight. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
+For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Choose **Every day** to select specific weekdays. Times use UTC. A window that crosses midnight belongs to the day it starts. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
 
 ## Change a playing queue
 
-1. Upload, import, repeat or reorder compatible clips during playback. The new order is saved for the next start, including automatic restarts. The current run keeps playing.
-2. To switch immediately, choose **Apply queue now** under **Playlist**. Check the first clip and confirm. The current clip can end early. A replacement reader starts at a keyframe while your existing publishers stay connected. If Shield is carrying a live feed, this updates the backup.
+1. Add or reorder clips. The saved order takes effect on the next start, including automatic restarts.
+2. Under **Playlist**, review the new first clip. Choose **After this clip** to let the current video finish, **Now** to interrupt it or **At a time…** to start switching at a local time within seven days. Confirm your choice. Publishers stay connected during a successful handoff. If Shield is carrying live video, the change affects the backup.
+
+   You can cancel a pending switch. Stopping or restarting also clears the timer. The saved playlist stays edited. Allow time for the reader to start and receivers to buffer. Older files may have estimated clip lengths.
 3. Check the result above the playlist and confirm picture and sound at each destination. If preparation fails, the old reader keeps playing. Correct the saved queue before restarting.
 
 Use manual playback or **Always on** with playlist order, all clips and the shared reader. Standby, timed schedules and filtered queues keep their original selection until the next start. Stop playback to delete a file. The handoff checks initial audio and video configuration. Use matching H.264 and AAC settings throughout. It cannot guarantee uninterrupted playback on every receiver.
 
 **Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
+
+## Trim a recording
+
+Stop playback and disarm Autopilot. Open a title in **Playlist**, choose **Trim a copy**, and mark the start and end in the player or enter seconds. Choose **Check cut**. Review the actual range before selecting **Add trimmed copy**. The new file joins the playlist alongside the original, so remove the original from playback if needed.
+
+Cuts snap inward to video keyframes. Widen the range if there are too few keyframes. The server copies encoded audio and video without re-encoding. Allow disk space for the copy. Check both tracks before broadcasting, especially around sensitive material. This tool is unsuitable for precise redaction.
+
+## Incident alerts
+
+Select **Enable browser alerts** in Activity and allow notifications. Keep the dashboard tab open. Use localhost or HTTPS. Background tabs may delay alerts. For unattended broadcasts, [configure a server webhook](operations.md#incident-webhook).
 
 ## Automatic Twitch archives
 

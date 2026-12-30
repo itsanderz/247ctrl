@@ -121,3 +121,17 @@ test('legacy 1440 minute schedules still renew daily',()=>{
  at(now+86400000)
  assert.deepEqual(calls,[[true,['A','B']],'stop',[true,['A','B']]])
 })
+
+test('selected UTC weekdays include overnight tails and skip unselected days',()=>{
+ const monday=validate({...recipe,days:[1]})
+ const t=Date.parse('2026-01-06T00:30Z')
+ assert.ok(windowAt(monday,t).active)
+ assert.equal(windowAt(monday,t+3600000).next,Date.parse('2026-01-12T23:30Z'))
+ const {pilot,calls,at}=setup()
+ pilot.configure({action:'arm',recipe:monday})
+ assert.equal(calls.length,0)
+ at(t);at(t+3600000);at(t+86400000)
+ assert.deepEqual(calls,[[true,['A','B']],'stop'])
+ for(const days of [[],[1,1],[7],['1'],null])assert.throws(()=>validate({...recipe,days}))
+ assert.throws(()=>validate({...monday,continuous:true}))
+})
