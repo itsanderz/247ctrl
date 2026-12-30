@@ -78,6 +78,24 @@ For a continuous channel, choose **Always on** from the templates. It starts imm
 
 For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Choose **Every day** to select specific weekdays. Times use UTC. A window that crosses midnight belongs to the day it starts. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
 
+## Encore
+
+Play recordings on a separate replay channel while your main Twitch channel is offline. You need an existing playlist and Twitch app credentials. Status checks use the public Twitch stream status. They do not import recordings or change Twitch settings.
+
+1. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the private server environment. Restart the server or recreate the Compose service. A downloader is unnecessary for status checks.
+2. Use **Use playlist only** under Shield if you have a live input configured. Open **Autopilot → Edit workflow** and select **Encore · while I’m offline**. Enter your main Twitch login without an @ sign. Check the spelling carefully.
+3. Keep **Local rehearsal** selected. Choose **Preview run** and **Arm Autopilot**. The server checks at roughly 30-second intervals. It needs two consecutive offline results before starting from the beginning. When the creator is live or a check fails, replays stop. Checks resume automatically. Network delays and Twitch reporting delays can extend overlap.
+4. Pause before changing settings. For a public run, use separate replay destinations only. **All destinations** sends to every configured output. Check each address, especially the account behind each key. 247ctrl cannot identify an account from a stream key. Publishing back to the watched channel can cause repeated stops and starts.
+5. Before arming, follow the disclosure checklist below. Arming persists after restart. **Pause Autopilot** or **Stop** disarms future playback.
+
+For limited hours, uncheck **Always on** and select the days and UTC window. Encore checks status only within the window. Use **Now** or **After this clip** for eligible queue edits. A future one-time switch is unavailable because a creator can go live before it runs. Stopping an Encore run does not raid another channel or transfer viewers.
+
+## Rerun disclosure
+
+Use only recordings you can rebroadcast. In Twitch stream information select **Rerun** and put **[Rerun]** at the start of both the title and Go Live notification. **Copy replay notice** prepares text for you. Apply it yourself and check the public player. See [Twitch guidance](https://help.twitch.tv/s/article/video-on-demand?language=en_US).
+
+If you use OBS, select **Download OBS badge** in Encore and add the PNG to the replay scene as an image source. Direct server playback does not insert graphics into the stream. An OBS badge does not change platform labels.
+
 ## Change a playing queue
 
 1. Add or reorder clips. The saved order applies on the next start unless a persistent timed switch is waiting.
@@ -192,6 +210,15 @@ Each destination receives the same playlist through an independent connection. Y
 **Shared reader** runs by default for manual and editable continuous playback. A reader failure can affect every output. Set `SHARED_READER=0` and restart for independent playlist readers without live queue changes. Shield already reads its backup once. Every destination still uses outbound bandwidth.
 
 **Protect your keys.** They are stored on the server in plaintext and may appear in process arguments. Use a trusted single-tenant host. Never share a complete destination URL.
+
+## Shield rehearsal
+
+1. Open **Shield** in Mission Control. Choose a compatible backup MP4. During a fault the whole playlist can play. Review every item.
+2. Connect a dedicated test feed using its playback address. Save the source. Match the encoder settings described below. Stop other playback and disarm Autopilot first.
+3. Choose **Rehearse privately**. This reads your source and plays locally without sending to any configured destination. Wait for the live source and backup to be ready.
+4. Disconnect only the test encoder. Once Shield shows the backup, reconnect it. Wait for the live source to return. Choose **End rehearsal**. If the feed stays unavailable, check the relay playback URL and encoder settings.
+
+The drill records local source selection. It cannot confirm what a viewer received. To broadcast later, add the intended destinations and review them before sending. For delivery checks, use an authorized receiver playback URL.
 
 ## Live backup
 

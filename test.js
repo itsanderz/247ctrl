@@ -210,7 +210,7 @@ test('retry delay grows and caps',()=>{
  assert.deepEqual([1,2,3,15,16,100].map(retryDelay),[2000,3000,4500,30000,300000,300000])
 })
 
-test('publisher recovery and live source loss',{timeout:95000},async t=>{
+test('publisher recovery and live source loss',{timeout:125000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-outage-'))
  const children=[]
  const child=(cmd,args,env={})=>{
@@ -333,6 +333,21 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  await api('quality',{policy:['observe']})
  assert.deepEqual((await api('state')).qualityPolicy,['observe'])
  await api('quality',{policy:[]})
+ // Shield can rehearse without opening a destination.
+ await pause(500)
+ const testFeed=send()
+ await pause(450)
+ await api('start',{test:true,review:(await api('state')).review})
+ await until(s=>s.relay?.drill==='live'&&s.relay.backup==='ready')
+ assert.equal((await api('state')).mode,'test')
+ await assert.rejects(api('stop',{drill:'stale'}),/changed/)
+ testFeed.kill('SIGKILL')
+ console.log('Private rehearsal backup ms',await until(s=>s.relay.drill==='backup'&&s.relay.source==='playlist'))
+ const restoredFeed=send()
+ console.log('Private rehearsal live return ms',await until(s=>s.relay.drill==='returned'&&s.relay.source==='live',18000))
+ await api('stop',{drill:(await api('state')).review})
+ await until(s=>!s.jobs.length)
+ restoredFeed.kill('SIGKILL')
  frames=0
  const sink=receiver()
  await pause(400)

@@ -28,6 +28,14 @@ Reorder the playlist, then choose **After this clip**, **Now** or **At a time…
 
 Upload recordings up to 100 GB through the dashboard. If the connection drops, choose the same file to resume. Manual Twitch imports support up to 100 GB. Unattended imports retain a 10 GB cap.
 
+## Replay while you’re offline
+
+Choose **Autopilot → Edit workflow → Encore**. Enter your main Twitch login. Rehearse privately, then use separate, clearly labeled rerun destinations. The server checks Twitch before starting playback. [Set up Encore](docs/guide.md#encore)
+
+## Protect a live show
+
+Open **Shield**, choose a backup MP4 and connect a test feed. Rehearse a disconnect and return without a publishing destination. [Run a Shield rehearsal](docs/guide.md#shield-rehearsal)
+
 ## Schedule a channel with Autopilot
 
 Open **Dashboard → Autopilot → Edit workflow**. Choose **Always on** for a fixed continuous loop without daily restarts. It defaults to a private rehearsal. Load **5 min daily from now** and preview the playlist before arming a private rehearsal. Pause when done. Public broadcasting and optional Twitch discovery require separate confirmation. [Read the workflow guide](docs/guide.md#autopilot-and-visual-workflows).

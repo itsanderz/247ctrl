@@ -1,5 +1,11 @@
 # Patch notes
 
+## 0.9.0 — Encore and private Shield rehearsals
+
+- Play a separate replay channel while your main Twitch channel is offline. Hold on unknown status and require two offline checks before restarting.
+- Prepare a Twitch notice and download a replay badge for OBS. Apply disclosures manually.
+- Rehearse live input loss and recovery with a backup playlist before connecting a destination.
+
 ## 0.8.0 — Verify playback after recovery
 
 - Retry a late end-of-clip switch once at the next boundary while the current queue continues.

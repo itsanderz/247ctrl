@@ -135,3 +135,62 @@ test('selected UTC weekdays include overnight tails and skip unselected days',()
  for(const days of [[],[1,1],[7],['1'],null])assert.throws(()=>validate({...recipe,days}))
  assert.throws(()=>validate({...monday,continuous:true}))
 })
+
+test('Encore waits for two offline samples, yields to live and holds on unknown status',async()=>{
+ const queue=[false,false,true,false,false,new Error('outage'),false,false]
+ const {pilot,calls,at}=setup({watch:async login=>{
+  assert.equal(login,'creator')
+  const x=queue.shift()
+  if(x instanceof Error)throw x
+  return x
+ }})
+ const w={...defaults,creator:'creator',continuous:true,target:'broadcast'}
+ const arm={recipe:w,action:'arm',confirm:true,outputs:['dest']}
+ assert.throws(()=>pilot.configure(arm),/rerun/)
+ pilot.configure({...arm,disclosed:true})
+ await flush()
+ assert.equal(calls.length,0)
+ for(const [i,n] of [1,2,2,3,4,4,5].entries()){
+  at(now+(i+1)*30000);await flush()
+  assert.equal(calls.length,n)
+ }
+ assert.deepEqual(calls.filter(x=>x==='stop'),['stop','stop'])
+ assert.equal(queue.length,0)
+ pilot.pause()
+ assert.equal(calls.at(-1),'stop')
+})
+test('Encore rejects malformed logins, ambiguous inputs and stale replies',async()=>{
+ const w={...defaults,creator:'main',continuous:true}
+ const arm={recipe:w,action:'arm'}
+ assert.throws(()=>validate({...w,creator:'main?'}))
+ assert.throws(()=>validate({...w,channel:'other'}))
+ assert.throws(()=>setup().pilot.configure(arm),/credentials/)
+ const conflict=setup({watch:async()=>false});conflict.state.live='private'
+ assert.throws(()=>conflict.pilot.configure(arm),/Shield/)
+ let resolve
+ const {pilot,calls}=setup({watch:()=>new Promise(f=>resolve=f)})
+ pilot.configure(arm);pilot.pause();resolve(false);await flush()
+ assert.equal(pilot.enabled(),false)
+ assert.deepEqual(calls,[])
+})
+test('Twitch status checks never request video archives and reject incomplete data',async()=>{
+ const paths=[],rows=[{access_token:'t',expires_in:3600},{data:[{id:'1'}]},{data:[]},{data:[{id:'1'}]},{}]
+ const api=discoverer('app','secret',async url=>{paths.push(url);return {ok:true,json:()=>rows.shift()}})
+ assert.equal(await api('creator',true),false)
+ await assert.rejects(api('creator',true))
+ assert.ok(paths.every(p=>!p.includes('videos')))
+})
+
+test('Encore rechecks after a scheduler gap and honors scheduled windows',async()=>{
+ const {pilot,calls,at}=setup({watch:async()=>false})
+ pilot.configure({action:'arm',recipe:{...recipe,creator:'studio'}})
+ await flush();at(now+30000);await flush()
+ assert.equal(calls.length,1)
+ at(now+180000);await flush()
+ assert.equal(calls.at(-1),'stop')
+ at(now+210000);await flush()
+ assert.equal(calls.length,3)
+ at(now+1800000);await flush()
+ assert.equal(calls.at(-1),'stop')
+ assert.equal(pilot.view().status,'Waiting for schedule')
+})

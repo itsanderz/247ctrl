@@ -10,7 +10,7 @@ During broadcasts the server reports detected input, reader and output problems 
 
 The private alerts.json file holds up to 100 pending messages across restarts. If full, new alerts remain in Activity only. A different webhook URL cannot receive this backlog. Delivery can repeat if a response is lost. Check disk space if Activity reports memory-only alerts. Use an independent uptime monitor to detect a host outage.
 
-## Upgrade to 0.8.0
+## Upgrade to 0.9.0
 
 Use the dashboard for large files. The legacy single-request upload API retains a 10 GB limit. Keep the data directory on a filesystem supporting hard links and atomic renames. Back up paused upload metadata and its hash journal together with the partial file. A paused 0.4 upload can finish after upgrade. Use the original backup when rolling back.
 
