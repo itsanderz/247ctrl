@@ -78,6 +78,7 @@
   "links.mjs",
   "prepare.mjs",
   "server.js",
+  "studio.mjs",
   "site.mjs",
   "skills/setup-247/SKILL.md",
   "skills/setup-247/agents/openai.yaml",

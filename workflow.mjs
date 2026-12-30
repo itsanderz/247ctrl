@@ -3,6 +3,11 @@ export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:0
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function validate(w){
  const continuous=w?.continuous===true
+ const days=w?.days
+ if(days!==undefined){
+  requireThat(!continuous&&Array.isArray(days)&&days.length>0&&days.length<=7&&new Set(days).size===days.length&&days.every(n=>Number.isInteger(n)&&n>=0&&n<7),'Select one or more days for a timed schedule.')
+  w={...w};delete w.days
+ }
  if(continuous){w={...w};delete w.continuous}
  requireThat(w&&Object.keys(w).sort().join()===Object.keys(defaults).sort().join()&&w.version===1,'Expected a complete version 1 workflow.')
  requireThat(typeof w.channel==='string'&&/^[a-z0-9_]{0,25}$/.test(w.channel),'Use a lowercase Twitch login, not a URL.')
@@ -13,15 +18,21 @@ export function validate(w){
   requireThat(!w.channel&&w.order!=='shuffle','Continuous playback uses a fixed queue. Choose a daily schedule for discovery or daily shuffle.')
   return {...w,continuous:true}
  }
- return {...w}
+ return days?{...w,days:[...days]}:{...w}
 }
 export function windowAt(w,now){
  if(w.continuous)return {start:now,end:Number.MAX_SAFE_INTEGER,active:true,next:now}
  const [h,m]=w.start.split(':').map(Number)
  let start=Math.floor(now/86400000)*86400000+(h*60+m)*60000
  if(start>now)start-=86400000
+ const allowed=t=>!w.days||w.days.includes(new Date(t).getUTCDay())
+ for(let i=0;i<7&&!allowed(start);i++)start-=86400000
  const end=start+w.minutes*60000,active=now<end
- return {start,end,active,next:active?start:start+86400000}
+ let next=start
+ if(!active){
+  for(let i=1;i<=7;i++){next=start+i*86400000;if(next>now&&allowed(next))break}
+ }
+ return {start,end,active,next}
 }
 export function select(w,videos,seed){
  const entries=videos.slice()

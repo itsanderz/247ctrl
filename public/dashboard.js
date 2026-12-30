@@ -126,10 +126,10 @@ async function refresh(){
  $('#logWarning').hidden=data.logSaved
  paintCanvas(r,healthy)
  paintLog(events)
- const signature=JSON.stringify([videos,outputs,busy,!!data.importing,uploading]);if(signature===last)return;last=signature
+ const signature=JSON.stringify([videos,outputs,busy,!!data.armed,!!data.importing,uploading]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
- const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;$('#clipPlayer').showModal()})
+ const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;setupTrim(id,duration,busy||data.armed);$('#clipPlayer').showModal()})
  const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
  up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
  row('#videos',preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
@@ -182,17 +182,17 @@ $('#test').onclick=()=>action('start',{test:true})
 $('#start').onclick=()=>reviewStart(data)
 $('#stop').onclick=()=>action('stop')
 $('.close').onclick=()=>$('#clipPlayer').close()
-$('#clipPlayer').onclose=()=>$('#clipPlayer video').removeAttribute('src')
+$('#clipPlayer').onclose=()=>{$('#clipPlayer video').removeAttribute('src');closeTrim()}
 let poll
 async function pollState(){
  clearTimeout(poll)
- if(document.hidden)return
+ if(document.hidden&&!alerting)return
  await refresh()
  schedulePoll()
 }
 function schedulePoll(){
  clearTimeout(poll)
- if(!document.hidden)poll=setTimeout(pollState,data?.jobs.length||data?.importing?1500:15000)
+ if(!document.hidden||alerting)poll=setTimeout(pollState,data?.jobs.length||data?.importing?1500:15000)
 }
 document.addEventListener('visibilitychange',pollState)
 document.addEventListener('workflowchange',pollState)

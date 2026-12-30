@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto'
 import {guard} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {quiet,playlist,copy,retryDelay} from './supervisor.js'
@@ -67,44 +68,107 @@ export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
-export function createRelay(dir,url,note,policy=[],fps=0){
+export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
  const detector=url&&policy.length?guard(policy,state,note):null
  const clients=new Map(),children=new Set(),timers=new Set()
  let active,base=0,last=-1,offset=0,stopped=false
  let videoEnd=0,audioEnd=0,pace=true
  const frameMs=fps>0?1000/fps:40
- let vod={},pending
+ let vod={clips:clips.slice()},pending
  const live={}
  // Warm an isolated reader. Only publish after both tracks and a compatible
  // keyframe arrive. The old reader remains the recovery path until commit.
- function replace(path,commit,done){
+ function replace(path,commit,done,{when='now',at,clips=[]}={}){
   if(stopped||pending||state.backup!=='ready')throw Error('Wait for the current playlist to be ready.')
-  const candidate={}
-  state.update='checking'
-  pending={candidate,commit,done,deadline:setTimeout(()=>reject(candidate),15000)}
-  launch(candidate,0,path)
+  if(when==='end'&&!state.clip)throw Error('The current clip length is unknown. Use Apply now.')
+  const candidate={clips}
+  const task=pending={candidate,commit,done,when,path}
+  state.pending={id:randomUUID(),when,at:when==='time'?at:null}
+  state.update='scheduled'
+  if(when==='time')task.timer=setTimeout(()=>warm(task),Math.max(0,at-Date.now()))
+  else if(when==='now'||state.clip.remainingMs<=1500)warm(task)
+ }
+ function warm(task){
+  if(task!==pending||task.started)return
+  task.started=true
+  if(task.when!=='end')state.update='checking'
+  task.deadline=setTimeout(()=>reject(task.candidate),15000)
+  launch(task.candidate,0,task.path)
+ }
+ function clearPlan(task){
+  clearTimeout(task.deadline);clearTimeout(task.timer)
+  pending=null;delete state.pending
+ }
+ // Count actual H.264 access units, not dashboard polling intervals. Never
+ // hold a replacement reader for the length of a recording.
+ function advance(s,key){
+  if(!s.clips.length||!(fps>0))return
+  if(s.left===0&&key){
+   if(pending?.when==='end'){
+    const next=pending.candidate
+    if(next.held?.length){
+     const held=next.held
+     next.held=null
+     next.v=next.a=Date.now()
+     activate(next)
+     if(vod===next){
+      next.epoch=performance.now()-next.clock
+      next.buffer=held
+      drain(next)
+      return
+     }
+    }else reject(next)
+   }
+   s.index=(s.index+1)%s.clips.length
+   s.left=null
+  }
+  const clip=s.clips[s.index]
+  s.left??=clip.frames||Math.max(1,Math.round(clip.duration*fps))
+  s.left=Math.max(0,s.left-1)
+  state.clip={position:s.index+1,remainingMs:Math.ceil(s.left*frameMs),estimated:!clip.frames}
+  if(pending?.when==='end'&&state.clip.remainingMs<=1500)warm(pending)
+ }
+ // A warmed reader may already have bytes in its pipe when it takes over.
+ // Pace buffered packets against their DTS, with at most one read in flight.
+ function drain(s){
+  if(stopped||s.retired)return
+  while(s.buffer.length){
+   const tag=s.buffer[0]
+   const stamp=unwrap(tag.readUIntBE(4,3)+tag[7]*16777216,s.clock)
+   const wait=s.epoch+stamp-performance.now()
+   if(wait>5){
+    s.proc.stdout.pause()
+    s.wake=setTimeout(()=>drain(s),Math.min(1000,wait))
+    return
+   }
+   accept(s,s.buffer.shift())
+   if(s.retired)return
+  }
+  s.wake=null
+  s.proc.stdout.resume()
  }
  function retire(s){
+  clearTimeout(s.wake)
   s.retired=true
   s.proc?.kill('SIGKILL')
  }
- function reject(s){
+ function reject(s,cancelled=false){
   if(pending?.candidate!==s)return
   const task=pending
-  pending=null;clearTimeout(task.deadline);retire(s)
-  state.update='rejected'
-  task.done(false)
+  clearPlan(task);retire(s)
+  state.update=cancelled?'cancelled':'rejected'
+  task.done(false,cancelled)
  }
  function activate(s){
   const task=pending
   const a=vod.video&&avc(vod.video),b=avc(s.video)
   if(!a||!b||!a.equals(b)||!vod.audio||!config(vod.audio).equals(config(s.audio)))return reject(s)
   try{task.commit()}catch{return reject(s)}
-  clearTimeout(task.deadline);pending=null
+  clearPlan(task)
   retire(vod)
   if(active===vod)active=null
-  vod=s;state.update='applied'
+  vod=s;state.update='applied';delete state.clip
   task.done(true)
  }
 
@@ -120,6 +184,7 @@ export function createRelay(dir,url,note,policy=[],fps=0){
  }
  function accept(s,t){
   if(stopped||s.retired)return
+  if(s.held){s.held.push(t);return}
   const video=t[0]===9,now=Date.now()
   if(t[12]===0){
    const field=video?'video':'audio'
@@ -144,6 +209,7 @@ export function createRelay(dir,url,note,policy=[],fps=0){
    const prefix=s.prefix;s.prefix=null;s.bytes=0
    for(const packet of prefix)accept(s,packet)
    if(s.retired)return
+   if(s.held){s.held.push(t);return}
   }
   const raw=t.readUIntBE(4,3)+t[7]*16777216
   // Unwrap 32-bit FLV milliseconds across the ~49.7 day boundary.
@@ -151,8 +217,17 @@ export function createRelay(dir,url,note,policy=[],fps=0){
   s.clock=Math.max(s.clock,pts)
   if(s===pending?.candidate){
    if(!key||!ready(s,now))return
+   if(pending.when==='end'){
+    s.held=[t]
+    s.proc.stdout.pause()
+    return
+   }
    activate(s)
    if(s!==vod)return
+  }
+  if(s===vod&&video){
+   advance(s,key)
+   if(s.retired)return
   }
   if(s===live&&detector&&s.video&&s.audio)
    detector.write(t,key?()=>[header,s.video,s.audio]:null)
@@ -202,13 +277,13 @@ export function createRelay(dir,url,note,policy=[],fps=0){
  }
  function launch(s,failures=0,path){
   if(stopped||s.retired)return
-  Object.assign(s,{clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
+  Object.assign(s,{index:0,left:null,clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
   const input=s!==live?(path?[...playlist(dir).slice(0,-1),path]:playlist(dir)):['-rw_timeout','5000000','-i',url]
   // Prevent repeated launches from accumulating accelerated catch-up.
   // Older builds predate the option and use their native -re pacing.
   const paced=s!==live&&pace
   if(paced)input.unshift('-readrate_catchup','1')
-  const p=spawn('ffmpeg',[...quiet,'-threads','1',...input,...copy,'-flvflags','no_duration_filesize','-f','flv','pipe:1'],{stdio:['ignore','pipe',paced?'pipe':'ignore']})
+  const p=spawn('ffmpeg',[...quiet,'-threads','1',...input,...copy,'-flush_packets','1','-flvflags','no_duration_filesize','-f','flv','pipe:1'],{stdio:['ignore','pipe',paced?'pipe':'ignore']})
   let diagnostic=''
   p.stderr?.on('data',b=>{if(diagnostic.length<2048)diagnostic+=b.toString().slice(0,2048)})
   s.proc=p;children.add(p)
@@ -224,14 +299,14 @@ export function createRelay(dir,url,note,policy=[],fps=0){
    }
   },500)
   p.on('error',()=>note('Source worker could not start','error'))
-  const parse=parser(t=>accept(s,t))
+  const parse=parser(t=>s.buffer?s.buffer.push(t):accept(s,t))
   p.stdout.on('data',chunk=>{
    // Coalesce the tags in each source read into a writev per publisher.
    for(const p of clients.keys())p.stdin.cork()
-   try{parse(chunk)}finally{for(const p of clients.keys())p.stdin.uncork()}
+   try{parse(chunk);if(s.buffer&&!s.wake)drain(s)}finally{for(const p of clients.keys())p.stdin.uncork()}
   })
   p.once('close',()=>{
-   clearInterval(watch);children.delete(p)
+   clearInterval(watch);children.delete(p);clearTimeout(s.wake);s.wake=null;s.buffer=null
    if(stopped||s.retired)return
    if(paced&&!s.video&&diagnostic.includes('readrate_catchup')){
     pace=false
@@ -239,6 +314,7 @@ export function createRelay(dir,url,note,policy=[],fps=0){
    }
    if(pending?.candidate===s)return reject(s)
    s.a=s.v=0
+   if(s===vod&&pending)reject(pending.candidate)
    if(s===live){state.live='offline';detector?.disconnect()}
    else state.backup='offline'
    if(active===s){active=null;state.source='waiting'}
@@ -248,13 +324,13 @@ export function createRelay(dir,url,note,policy=[],fps=0){
   })
  }
  launch(vod);if(url)launch(live)
- return {state,replace,subscribe(child){
+ return {state,replace,cancel(){if(pending)reject(pending.candidate,true)},subscribe(child){
   child.stdin.on('error',()=>{})
   clients.set(child,{start:null})
   return ()=>clients.delete(child)
  },stop(){
   stopped=true;detector?.stop()
-  if(pending)reject(pending.candidate)
+  if(pending)reject(pending.candidate,true)
   for(const t of timers)clearTimeout(t)
   for(const p of children)p.kill('SIGKILL')
   clients.clear()

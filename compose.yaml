@@ -3,6 +3,7 @@ services:
     build: .
     init: true
     environment:
+      - ALERT_WEBHOOK_URL
       - TWITCH_CLIENT_ID
       - TWITCH_CLIENT_SECRET
     ports: ["127.0.0.1:3247:3247"]

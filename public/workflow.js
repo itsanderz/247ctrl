@@ -7,25 +7,37 @@
  <div class="wfPath">
  <section><b>01 &nbsp; Source</b><label>Twitch login · optional<input maxlength="25" id="wfChannel" placeholder="Playlist only" autocomplete="off"></label><small id="wfDiscovery"></small></section>
  <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option></select></label><label>Max clips · 0 for all<input type="number" min="0" max="500" id="wfLimit"></label></section>
- <section><b>03 &nbsp; Schedule</b><label class="always"><input type="checkbox" id="wfAlways"> Always on</label><small id="wfLoop">Starts now. Loops until stopped.</small><label>Daily start · UTC<input type="time" id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" id="wfMinutes"></label></section>
+ <section><b>03 &nbsp; Schedule</b><label class="always"><input type="checkbox" id="wfAlways"> Always on</label><small id="wfLoop">Starts now. Loops until stopped.</small><details id="wfDays"><summary>Every day</summary><div class="week"></div></details><label>Start · UTC<input type="time" id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" id="wfMinutes"></label></section>
  <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small></section>
  </div></fieldset>
  <p id="wfTrace"></p><div class="wfBar"><button id="wfPreview">Preview run</button><button id="wfSave">Save draft</button><button id="wfExport">Export JSON</button><button id="wfImport">Import JSON</button><input hidden type="file" accept=".json" id="wfFile"><button class="primary" id="wfArm">Arm Autopilot</button></div>
- <p>Armed workflows resume after restart. Always on starts immediately and loops until stopped. Pause stops scheduled playback. Queue changes apply at the next start unless you choose Apply queue now. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
+ <p>Armed workflows resume after restart. Always on starts immediately and loops until stopped. Pause stops scheduled playback. Switch queues during eligible runs or leave changes for the next start. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
  const $=id=>root.querySelector('#wf'+id)
  let loaded=false,armed=false,working=false,generation=0
  const time=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+ const week=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+ const selectedDays=()=>[...$('Days').querySelectorAll('input:checked')].map(x=>Number(x.value))
+ for(const n of [1,2,3,4,5,6,0]){
+  const day=document.createElement('label')
+  day.innerHTML='<input type="checkbox" value="'+n+'">'+week[n]
+  $('Days').querySelector('.week').append(day)
+ }
  function fill(w){
+  for(const box of $('Days').querySelectorAll('input'))box.checked=!w.days||w.days.includes(Number(box.value))
   for(const key of ['Channel','Order','Limit','Start','Minutes','Target'])$(key).value=w[key.toLowerCase()]
   $('Always').checked=!!w.continuous
   changed()
  }
  function recipe(){
-  return {version:1,...($('Always').checked?{continuous:true}:{}),channel:$('Channel').value.trim().toLowerCase(),order:$('Order').value,limit:$('Limit').valueAsNumber,start:$('Start').value,minutes:$('Minutes').valueAsNumber,target:$('Target').value}
+  const days=selectedDays()
+  return {version:1,...($('Always').checked?{continuous:true}:days.length===7?{}:{days}),channel:$('Channel').value.trim().toLowerCase(),order:$('Order').value,limit:$('Limit').valueAsNumber,start:$('Start').value,minutes:$('Minutes').valueAsNumber,target:$('Target').value}
  }
  function changed(){
   const loop=$('Always').checked
   $('Loop').hidden=!loop
+  $('Days').hidden=loop
+  const days=selectedDays()
+  $('Days').querySelector('summary').textContent=days.length===7?'Every day':days.map(i=>week[i]).join(', ')||'Choose days'
   for(const field of ['Start','Minutes']){
    $(field).disabled=loop
    $(field).closest('label').hidden=loop
@@ -89,7 +101,7 @@
    return
   }
   const live=w.target==='broadcast'
-  if(!confirm((live?'Send to '+p.names.join(', ')+' using the current queue at each start':'Run a local rehearsal')+(w.continuous?' continuously until stopped, including after restart? ':' every day at '+w.start+' UTC for '+w.minutes+' minutes, including after restart? ')+(p.slot.active?'The window is open now. ':'')+(p.live?'Live input takes priority. ':'')+'Pause or Stop to disarm.'))return
+  if(!confirm((live?'Send to '+p.names.join(', ')+' using the current queue at each start':'Run a local rehearsal')+(w.continuous?' continuously until stopped, including after restart? ':' '+(w.days?w.days.map(i=>week[i]).join(', '):'every day')+' at '+w.start+' UTC for '+w.minutes+' minutes, including after restart? ')+(p.slot.active?'The window is open now. ':'')+(p.live?'Live input takes priority. ':'')+'Pause or Stop to disarm.'))return
   show(await api({action:'arm',recipe:w,outputs:p.outputs,review:p.review,authorized:!!w.channel,confirm:live}))
  })
  bind('Export',async()=>{

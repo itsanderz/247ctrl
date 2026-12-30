@@ -1,3 +1,4 @@
+import {trimPlan,cut,incidents,deliver} from './studio.mjs'
 import {audit,identity,journal,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
 import {configureOBS} from './obs.mjs'
@@ -21,6 +22,17 @@ process.umask(0o077)
 const port=Number(process.env.PORT||3247), bind=process.env.BIND||'127.0.0.1', hosted=process.env.SITE_ONLY==='1'
 const origin=process.env.PUBLIC_ORIGIN||''
 const verifier=process.env.ADMIN_DIGEST||''
+const webhook=hosted?'':process.env.ALERT_WEBHOOK_URL
+delete process.env.ALERT_WEBHOOK_URL
+const alerts=[]
+let observeIncidents
+function notify(key,resolved){
+ const content='247ctrl · '+key+(resolved?' recovered.':' needs attention. Check Mission Control.')
+ alerts.unshift({id:randomUUID(),content})
+ alerts.length=Math.min(12,alerts.length)
+ note(content,resolved?'info':'warning')
+ if(webhook)void deliver(webhook,content).catch(()=>note('Incident webhook failed. Check the configured endpoint.','warning'))
+}
 const resume=process.env.RESUME_BROADCAST==='1'
 if(origin||verifier){
  if(hosted||bind!=='127.0.0.1'||!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)||!/^[a-f0-9]{64}$/.test(verifier))throw Error('Invalid private dashboard configuration')
@@ -92,6 +104,7 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ observeIncidents=null
  standby=null
  uncache?.()
  if(jobs.length)note('Stop requested.')
@@ -148,7 +161,7 @@ async function register(id,name,path,twitchId,digest){
       check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
       const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
       check(!state.videos.length||state.videos[0].profile===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
-      state.videos.push({id,name,size,profile,digest,duration:+format.duration,...(twitchId?{twitchId}:{})})
+      state.videos.push({id,name,size,profile,digest,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{})})
       try{save()}catch(e){state.videos.pop();throw e}
       note('Recording added.')
 }
@@ -202,10 +215,13 @@ function queueFile(list){
  }).join('\n')+'\n'
 }
 function canUpdate(){
- return !!(editable&&relay&&!standby&&jobs.length&&relay.state.update!=='checking'&&currentQueue!==ids(state.videos))
+ return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&currentQueue!==ids(state.videos))
 }
 function updateQueue(d){
  check(!busy&&canUpdate()&&d.review===review(),'Queue changed or unavailable. Review it again.')
+ const when=d.when??'now'
+ check(['now','end','time'].includes(when),'Choose when to apply the queue.')
+ if(when==='time')check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
  const list=state.videos.slice(),key=ids(list),path=dir+'/next-'+randomUUID()+'.txt'
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
  try{
@@ -213,9 +229,10 @@ function updateQueue(d){
    check(key===ids(state.videos)&&!busy,'Queue changed during preparation.')
    queueFile(list)
    fs.renameSync(path,dir+'/queue.txt')
-  },ok=>{
+  },(ok,cancelled)=>{
    if(!ok){
     try{fs.rmSync(path,{force:true})}catch{}
+    if(cancelled)return note('Planned queue change cancelled.')
     note('Queue switch cancelled. Check matching encoders and keyframe spacing.','warning')
     return
    }
@@ -223,7 +240,7 @@ function updateQueue(d){
    uncache?.()
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
-  })
+  },{when,at:d.at,clips:list})
  }catch(e){fs.rmSync(path,{force:true});throw e}
 }
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
@@ -294,7 +311,7 @@ function promote(d){
  check(promotionReady(),'Standby is not ready or the queue changed. Check the source and restart standby.')
  if(resume){state.broadcast=true;save()}
  const {active,expected}=standby
- standby=null;testing=false
+ standby=null;testing=false;observeIncidents??=incidents(notify)
  if(!active){
   const rehearsal=jobs[0]
   jobs=[]
@@ -318,9 +335,10 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
+    observeIncidents=test?null:incidents(notify)
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
     const expected=Number(num)/Number(den)
-    if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected)
+    if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist)
     standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
     uncache?.()
@@ -397,7 +415,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&Object.hasOwn(files,url)&&(!origin||fs.existsSync('public/'+files[url]))&&!(hosted&&url==='/dashboard'))return sendFile(res,'public/'+files[url])
   if(!post&&url==='/license')return sendFile(res,'LICENSE')
   if(!post&&url==='/source'){
-    const members=origin?['reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -420,7 +438,7 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({queueChanged:canUpdate(),serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({alerts,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
@@ -526,6 +544,11 @@ const server=http.createServer(async(req,res)=>{
    if(resume)save()
    return json({ok:true})
   }
+  if(url==='/api/queue/cancel'){
+   check(relay?.state.pending&&relay.state.pending.id===d.id,'The planned change is no longer pending.')
+   relay.cancel()
+   return json({ok:true})
+  }
   if(url==='/api/queue'){updateQueue(d);return json({ok:true},202)}
   if(url==='/api/promote'){
     promote(d)
@@ -548,6 +571,27 @@ const server=http.createServer(async(req,res)=>{
   check((staging||!jobs.length)&&!busy,'Stop playout before making changes.')
   check(staging||!pilot.enabled(),'Pause Autopilot before changing destinations, deleting clips or starting manually.')
   const i=state.videos.findIndex(v=>v.id===d.id)
+  if(url==='/api/trim'){
+   const v=state.videos[i]
+   check(v&&!v.quarantined&&tools,'Choose an available recording.')
+   check(d.action==='preview'||d.action==='save','Choose preview or save.')
+   busy=true
+   const id=randomUUID(),out=dir+'/'+id+'.mp4'
+   try{
+    const source=identity(dir,v)
+    const plan=await trimPlan(source.path,v,d.start,d.end)
+    const token=createHmac('sha256',reviewKey).update(JSON.stringify([source.key,v.id,plan])).digest('hex')
+    if(d.action==='preview')return json({from:plan.from,to:plan.to,token})
+    check(token===d.token,'Recording or selection changed. Check the cut again.')
+    await cut(source.path,out,plan,Math.min(100e9,(diskFree()??0)-1e9))
+    check(identity(dir,v).key===source.key,'Recording changed. Try again.')
+    await register(id,'Clip · '+v.name.slice(0,170)+' · '+plan.from+'–'+plan.to+'s',out,null,await digestFile(out))
+    return json({ok:true,id})
+   }finally{
+    busy=false
+    if(!state.videos.some(x=>x.id===id))fs.rmSync(out,{force:true})
+   }
+  }
   if(url==='/api/rehearse'){
    check(tools&&!state.videos.length,'Use Local test with your own playlist.')
    busy=true
@@ -626,6 +670,8 @@ server.listen(port,bind,()=>{
     if(due)sampleReceiver(due)
    }
   }catch{note('Receiver check unavailable. Publishing continues.','warning')}}
+  const watchIncidents=setInterval(()=>{if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)},1000)
+  watchIncidents.unref()
   interval=setInterval(tick,5000)
   tick()
  }

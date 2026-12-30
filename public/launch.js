@@ -25,18 +25,36 @@ document.querySelector('#videos').before(space)
 const uploadProblem=document.createElement('p')
 uploadProblem.setAttribute('role','alert')
 space.after(uploadProblem)
-const swap=document.createElement('button'),notice=document.createElement('p')
-swap.className='primary'
-swap.hidden=true
-swap.textContent='Apply queue now'
-notice.setAttribute('role','status')
-uploadProblem.after(notice,swap)
+const timing=document.createElement('div')
+timing.id='queuePlan'
+timing.innerHTML=`<p id="queueNotice" role="status"></p>
+<div id="timingControls"><label>Switch playlist<select id="moment">
+<option value="end">After this clip</option><option value="time">At a time…</option><option value="now">Now</option>
+</select></label><label id="dateField" hidden>Local date and time<input type="datetime-local" id="switchTime"></label>
+<button class="primary" id="applyQueue">Schedule change</button></div>
+<button id="cancelQueue" hidden>Cancel change</button>`
+uploadProblem.after(timing)
+const swap=timing.querySelector('#applyQueue'),notice=timing.querySelector('#queueNotice')
+function queueLabels(){
+ const when=$('#moment').value
+ $('#dateField').hidden=when!=='time'
+ swap.textContent=when==='now'?'Apply queue now':when==='end'?'Finish clip & switch':'Schedule change'
+}
+timing.querySelector('#moment').onchange=queueLabels
+timing.querySelector('#cancelQueue').onclick=()=>action('queue/cancel',{id:data.relay?.pending?.id})
 swap.onclick=async()=>{
  const {review,videos,mode,relay}=data
- const message=relay?.source==='live'?'Update the backup playlist while the live feed stays on air?':'Start the updated playlist now? This can cut the current clip short.'
- if(!confirm(message+' First clip: '+videos[0].name+'. '+(mode==='test'?'Playback stays private.':'This applies to all active destinations.')))return
+ const when=$('#moment').value
+ const at=when==='time'?new Date($('#switchTime').value).getTime():undefined
+ if(when==='time'&&!(at>Date.now()&&at<=Date.now()+604800000)){
+  notice.textContent='Choose a future time within seven days.'
+  return
+ }
+ const timing=when==='time'?'on '+new Date(at).toLocaleString():when==='end'?'after this clip':'now'
+ const question=relay?.source==='live'?'Update the backup playlist ':'Switch the playlist '
+ if(!confirm(question+timing+'? First clip: '+videos[0].name+'. '+(when==='end'?'':'This can cut a clip short. ')+(mode==='test'?'Playback stays private.':'Applies to all active destinations.')))return
  swap.disabled=true
- if(!await action('queue',{review})){
+ if(!await action('queue',{review,when,at})){
   notice.textContent=$('#info').textContent
   swap.disabled=false
  }
@@ -56,11 +74,16 @@ function launchView(s,uploading){
  const rate=seconds&&bytes?bytes/seconds:750000
  space.textContent=free==null?'Storage estimate unavailable.':(free/1e9).toFixed(1)+' GB free · about '+(Math.max(0,free-1e9)/rate/3600).toFixed(1)+' h '+(seconds?'at this playlist’s bitrate':'at 6 Mbps')+' with 1 GB reserved. Conversion needs extra space.'
  const update=s.relay?.update
- swap.hidden=!s.queueChanged
+ displayAlerts(s)
+ const plan=s.relay?.pending
+ $('#timingControls').hidden=!s.queueChanged
+ $('#cancelQueue').hidden=!plan
+ queueLabels()
  swap.disabled=busy||blocked||s.relay?.backup!=='ready'
- notice.textContent=update==='checking'?'Checking the new queue while playback continues…':
+ notice.textContent=plan&&update==='scheduled'?(plan.when==='time'?'Scheduled for '+new Date(plan.at).toLocaleString():'Switching after this clip · about '+Math.ceil((s.relay.clip?.remainingMs||0)/1000)+'s left')+'. Stop or restart cancels the switch.':
+  update==='checking'?'Checking the new queue while playback continues…':
   s.queueChanged&&update==='rejected'?'Switch cancelled. The previous queue is still selected. Check encoding and try again.':
-  s.queueChanged?'Changes saved. Apply now or wait for the next start.':update==='applied'?'Updated queue in use.':''
+  s.queueChanged?'Saved for next start. Switch sooner during this session.':update==='applied'?'Updated queue in use.':update==='cancelled'?'Change cancelled.':''
  const test=s.mode==='test',out=s.outputs.length
  const checked=s.jobs.filter(j=>j.delivery==='confirmed'&&j.checked&&s.serverTime-j.checked<=60000&&s.serverTime>=j.checked&&j.status==='running'&&!j.issues?.length&&!j.degraded&&s.serverTime-j.updated<5000).length
  const single=out===1?'1 destination':out+' destinations'
@@ -126,4 +149,85 @@ function reviewStart(s){
   else $('#reviewError').textContent=$('#info').textContent+' Close and review again.'
  }
  dialog.showModal()
+}
+
+const alertButton=document.createElement('button'),alertInfo=document.createElement('p')
+alertButton.className='small'
+alertButton.textContent='Enable browser alerts'
+document.querySelector('#history h3').after(alertButton)
+document.querySelector('#history .row').after(alertInfo)
+let alerting=false,lastAlert
+alertButton.hidden=!('Notification' in window)
+alertButton.onclick=async()=>{
+ try{
+  alerting=!alerting&&await Notification.requestPermission()==='granted'
+  lastAlert=data?.alerts?.[0]?.id
+  alertButton.textContent=alerting?'Disable browser alerts':'Enable browser alerts'
+  if(!alerting&&Notification.permission!=='granted')alertButton.textContent='Allow alerts in browser settings'
+ }catch{alerting=false;alertButton.textContent='Notifications unavailable'}
+ schedulePoll()
+}
+function displayAlerts(s){
+ alertInfo.textContent=(alerting?'Alerts on while this tab stays open. ':'')+(s.webhook?'Server webhook configured. ':'')+(s.alerts[0]?.content||'')
+ if(!alerting||!s.alerts.length)return
+ const previous=s.alerts.findIndex(a=>a.id===lastAlert)
+ const recent=s.alerts.slice(0,previous<0?s.alerts.length:previous)
+ lastAlert=s.alerts[0].id
+ for(const a of recent.reverse()){
+  try{new Notification('247ctrl',{body:a.content,tag:a.id})}
+  catch{alerting=false;alertButton.textContent='Notifications unavailable'}
+ }
+}
+
+const trim=document.createElement('details')
+trim.id='trim'
+trim.innerHTML=`<summary>Trim a copy</summary>
+<p>Keep the original and add a new clip to your playlist. Cuts snap inward to keyframes without re-encoding.</p>
+<div class="cutFields"><label>Start in seconds<input type="number" id="cutStart" min="0" step="0.001"></label>
+<button id="setStart">Start here</button><label>End in seconds<input type="number" id="cutEnd" min="0" step="0.001"></label>
+<button id="setEnd">End here</button></div>
+<p id="cutStatus" role="status"></p><button class="primary" id="saveCut">Check cut</button>`
+document.querySelector('#clipPlayer').append(trim)
+let trimSession
+function closeTrim(){trimSession=null}
+function setupTrim(id,duration,locked){
+ const session=trimSession={}
+ const video=$('#clipPlayer video'),start=$('#cutStart'),end=$('#cutEnd'),btn=$('#saveCut'),status=$('#cutStatus')
+ trim.open=false;trim.hidden=locked
+ start.value=0;end.value=duration.toFixed(3)
+ function reset(){
+  session.token=null
+  btn.disabled=false;btn.textContent='Check cut'
+  status.textContent=''
+ }
+ reset()
+ start.oninput=end.oninput=reset
+ $('#setStart').onclick=()=>{start.value=video.currentTime.toFixed(3);reset()}
+ $('#setEnd').onclick=()=>{end.value=video.currentTime.toFixed(3);reset()}
+ btn.onclick=async()=>{
+  const saving=!!session.token
+  const range={id,start:start.valueAsNumber,end:end.valueAsNumber,action:saving?'save':'preview',token:session.token}
+  if(!(range.start>=0&&range.end>range.start)){status.textContent='Choose a start before the end.';return}
+  const fields=[start,end,btn,$('#setStart'),$('#setEnd')]
+  fields.forEach(el=>el.disabled=true)
+  status.textContent=saving?'Copying the selected recording…':'Finding keyframes…'
+  try{
+   const r=await fetch('/api/trim',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(range)})
+   const result=await r.json()
+   if(saving)await refresh()
+   if(session!==trimSession)return
+   if(!r.ok)throw Error(result.error)
+   if(saving){
+    $('#clipPlayer').close()
+    $('#info').textContent='Trimmed copy added. Preview it in your playlist.'
+   }else{
+    session.token=result.token
+    status.textContent='Selected '+result.from+'s to '+result.to+'s · '+(result.to-result.from).toFixed(2)+' seconds'
+    btn.textContent='Add trimmed copy'
+    video.currentTime=result.from
+   }
+  }catch(e){if(session===trimSession){reset();status.textContent=e.message}}
+  finally{if(session===trimSession)fields.forEach(el=>el.disabled=false)}
+ }
+ for(const el of trim.querySelectorAll('input,button'))el.disabled=false
 }
