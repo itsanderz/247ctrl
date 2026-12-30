@@ -25,7 +25,7 @@ export async function prepare(source,output,preset,signal){
  const height=Number(preset),width=height===720?1280:1920
  const before=(await stat(source)).size
  const disk=await statfs(dirname(output))
- const limit=Math.min(1e10,Math.floor(disk.bavail*disk.bsize-1e9))
+ const limit=Math.min(1e11,Math.floor(disk.bavail*disk.bsize-1e9))
  if(limit<1e6)throw Error('Keep at least 1 GB free for staging.')
  const tmp=output+'.'+randomUUID()+'.mp4'
  const audio=a.codec_name==='aac'&&a.profile==='LC'&&[1,2].includes(a.channels)&&['44100','48000'].includes(a.sample_rate)?['-c:a','copy']:['-c:a','aac','-ac','2','-ar','48000','-b:a','160k']
@@ -35,7 +35,7 @@ export async function prepare(source,output,preset,signal){
    '-vf',`scale=${Math.min(width,v.width)}:${Math.min(height,v.height)}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1`,
    '-c:v','libx264','-threads','2','-preset','fast','-crf','19','-pix_fmt','yuv420p',
    '-force_key_frames','expr:gte(t,n_forced*2)','-fps_mode','passthrough',...audio,'-fs',String(limit),tmp],
-   {signal,timeout:6*3600000,killSignal:'SIGKILL'})
+   {signal,timeout:24*3600000,killSignal:'SIGKILL'})
   const after=(await stat(tmp)).size,check=await inspect(tmp)
   if(after>=limit||Math.abs(check.duration-duration)>0.2||check.v.width>width||check.v.height>height)
    throw Error('Incomplete conversion or size limit reached.')

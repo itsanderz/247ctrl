@@ -25,8 +25,24 @@ document.querySelector('#videos').before(space)
 const uploadProblem=document.createElement('p')
 uploadProblem.setAttribute('role','alert')
 space.after(uploadProblem)
+const swap=document.createElement('button'),notice=document.createElement('p')
+swap.className='primary'
+swap.hidden=true
+swap.textContent='Apply queue now'
+notice.setAttribute('role','status')
+uploadProblem.after(notice,swap)
+swap.onclick=async()=>{
+ const {review,videos,mode,relay}=data
+ const message=relay?.source==='live'?'Update the backup playlist while the live feed stays on air?':'Start the updated playlist now? This can cut the current clip short.'
+ if(!confirm(message+' First clip: '+videos[0].name+'. '+(mode==='test'?'Playback stays private.':'This applies to all active destinations.')))return
+ swap.disabled=true
+ if(!await action('queue',{review})){
+  notice.textContent=$('#info').textContent
+  swap.disabled=false
+ }
+}
 function checkSpace(f,s){
- const problem=!s?'Reconnect to the server before uploading.':!f.size?'Choose a video with content.':f.size>1e10?'This file exceeds 10 GB. Trim it or split it into smaller MP4s before uploading.':
+ const problem=!s?'Reconnect to the server before uploading.':!f.size?'Choose a video with content.':f.size>1e11?'This file exceeds 100 GB. Trim it or split it into smaller MP4s before uploading.':
  !s.pausedUpload&&s.freeBytes!=null&&s.freeBytes<f.size+1e9?'Free up '+Math.ceil((f.size+1e9-s.freeBytes)/1e8)/10+' GB before uploading. Keep 1 GB in reserve.':''
  uploadProblem.textContent=problem
  return !problem
@@ -39,6 +55,12 @@ function launchView(s,uploading){
  const bytes=s.videos.reduce((n,v)=>n+v.size,0),seconds=s.videos.reduce((n,v)=>n+v.duration,0)
  const rate=seconds&&bytes?bytes/seconds:750000
  space.textContent=free==null?'Storage estimate unavailable.':(free/1e9).toFixed(1)+' GB free · about '+(Math.max(0,free-1e9)/rate/3600).toFixed(1)+' h '+(seconds?'at this playlist’s bitrate':'at 6 Mbps')+' with 1 GB reserved. Conversion needs extra space.'
+ const update=s.relay?.update
+ swap.hidden=!s.queueChanged
+ swap.disabled=busy||blocked||s.relay?.backup!=='ready'
+ notice.textContent=update==='checking'?'Checking the new queue while playback continues…':
+  s.queueChanged&&update==='rejected'?'Switch cancelled. The previous queue is still selected. Check encoding and try again.':
+  s.queueChanged?'Changes saved. Apply now or wait for the next start.':update==='applied'?'Updated queue in use.':''
  const test=s.mode==='test',out=s.outputs.length
  const checked=s.jobs.filter(j=>j.delivery==='confirmed'&&j.checked&&s.serverTime-j.checked<=60000&&s.serverTime>=j.checked&&j.status==='running'&&!j.issues?.length&&!j.degraded&&s.serverTime-j.updated<5000).length
  const single=out===1?'1 destination':out+' destinations'

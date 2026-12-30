@@ -11,7 +11,7 @@
  <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small></section>
  </div></fieldset>
  <p id="wfTrace"></p><div class="wfBar"><button id="wfPreview">Preview run</button><button id="wfSave">Save draft</button><button id="wfExport">Export JSON</button><button id="wfImport">Import JSON</button><input hidden type="file" accept=".json" id="wfFile"><button class="primary" id="wfArm">Arm Autopilot</button></div>
- <p>Armed workflows resume after restart. Always on starts immediately and loops until stopped. Pause stops scheduled playback. Queue changes apply next start. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
+ <p>Armed workflows resume after restart. Always on starts immediately and loops until stopped. Pause stops scheduled playback. Queue changes apply at the next start unless you choose Apply queue now. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
  const $=id=>root.querySelector('#wf'+id)
  let loaded=false,armed=false,working=false,generation=0
  const time=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})

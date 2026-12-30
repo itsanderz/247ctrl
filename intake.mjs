@@ -8,13 +8,23 @@ const hash=data=>createHash('sha256').update(data).digest('hex')
 // One staging slot per installation. The caller serializes access with imports.
 export function intake(dir){
  const meta=dir+'/.upload.json',part=dir+'/.upload.part'
+ const journal=dir+'/.upload.hashes'
+ // Per-block hashes are stored once. The atomic offset in meta is the
+ // committed length. An interrupted write is overwritten at that offset.
+ function withHashes(m){
+  if(m.hashes)return m // v0.4 paused transfer
+  const n=Math.ceil(m.offset/block)
+  const hex=n?fs.readFileSync(journal,'ascii').slice(0,n*64):''
+  ensure(hex.length===n*64,'Upload record incomplete. Discard and retry.')
+  return {...m,hashes:hex.match(/[a-f0-9]{64}/g)||[]}
+ }
  const read=()=>fs.existsSync(meta)?JSON.parse(fs.readFileSync(meta)):null
  const save=m=>{
   fs.writeFileSync(meta+'.tmp',JSON.stringify(m),{mode:0o600})
   fs.renameSync(meta+'.tmp',meta)
  }
  function discard(){
-  for(const p of [meta,part,meta+'.tmp'])fs.rmSync(p,{force:true})
+  for(const p of [meta,part,meta+'.tmp',journal])fs.rmSync(p,{force:true})
  }
  function expire(){
   if(!fs.existsSync(meta)||Date.now()-fs.statSync(meta).mtimeMs>86400000)discard()
@@ -26,18 +36,18 @@ export function intake(dir){
  }
  function begin({name,size,preset}){
   expire()
-  ensure(typeof name==='string'&&name.length<=255&&Number.isSafeInteger(size)&&size>0&&size<=1e10,'Choose a video up to 10 GB.')
+  ensure(typeof name==='string'&&name.length<=255&&Number.isSafeInteger(size)&&size>0&&size<=1e11,'Choose a video up to 100 GB.')
   ensure(['auto','original','1080','720'].includes(preset),'Choose an upload quality.')
   const m=read()
   if(m){
    ensure(m.name===name&&m.size===size,'Another upload is paused. Resume it or discard it first.')
    save({...m,preset})
-   return {...m,preset,block}
+   return {...withHashes(m),preset,block}
   }
-  const next={id:randomUUID(),name,size,preset,offset:0,hashes:[]}
+  const next={id:randomUUID(),name,size,preset,offset:0}
   fs.writeFileSync(part,'',{flag:'wx',mode:0o600})
   save(next)
-  return {...next,block}
+  return {...next,hashes:[],block}
  }
  async function append(id,offset,digest,stream){
   const m=current(id),length=Math.min(block,m.size-m.offset)
@@ -62,12 +72,20 @@ export function intake(dir){
    await handle.datasync()
   }finally{await handle.close()}
   m.offset+=length
-  m.hashes.push(digest)
+  if(m.hashes)m.hashes.push(digest)
+  else{
+   const h=await fs.promises.open(journal,offset?'r+':'w+',0o600)
+   try{
+    const result=await h.write(Buffer.from(digest,'ascii'),0,64,offset/block*64)
+    ensure(result.bytesWritten===64,'Upload record failed. Reselect the file.')
+    await h.datasync()
+   }finally{await h.close()}
+  }
   save(m)
   return {offset:m.offset}
  }
  async function finish(id){
-  const m=current(id)
+  const m=withHashes(current(id))
   ensure(m.offset===m.size&&fs.statSync(part).size===m.size,'Upload incomplete.')
   const full=createHash('sha256')
   let i=0

@@ -43,11 +43,11 @@
 <p>Each sample checks a playback address. Slot numbers refer to the output order at the time of the check.</p>
 <button id="reloadSamples">Refresh samples</button> <a href="/api/receivers" download="receiver-history.json">Export JSON</a>
 <div id="recentSamples" role="status"></div></details>
-<section id="pilot" aria-label="Autopilot"></section><div class="plans"><article id="library"><h3>Playlist</h3><p>Matching H.264 + AAC MP4s, up to 10 GB each. Edits during playback apply on the next start.</p><div id="videos"></div>
+<section id="pilot" aria-label="Autopilot"></section><div class="plans"><article id="library"><h3>Playlist</h3><p>Matching H.264 + AAC MP4s, up to 100 GB each. Edits are saved for the next start unless you apply them now.</p><div id="videos"></div>
 <button id="audit">Check library</button><p id="auditResult" role="status"></p><label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="auto">Auto · keep original up to 1080p</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p>Optimization re-encodes SDR video and can lose detail. Keep your original. Stop playback and pause Autopilot first.</p><label class="button">Add video<input type="file" accept="video/mp4" id="upload" hidden></label>
 <button id="pauseUpload" hidden>Pause upload</button>
 <button id="discardUpload" hidden>Discard paused upload</button>
-<h3>Import from Twitch</h3><p>Public VODs up to 1080p and 10 GB. For private recordings, download a copy from Video Producer and use Add video.</p>
+<h3>Import from Twitch</h3><p>Public VODs up to 1080p and 100 GB. For private recordings, download a copy from Video Producer and use Add video.</p>
 <form id="twitch"><label>Twitch VOD link<input type="url" required placeholder="https://www.twitch.tv/videos/…"></label>
 <label><input id="rights" type="checkbox" style="width:auto;display:inline" required> I have permission to import and broadcast this video.</label>
 <button>Import VOD</button></form>

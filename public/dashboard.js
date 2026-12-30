@@ -86,6 +86,7 @@ async function refresh(){
   jobs.some(j=>j.degraded)?'Sending below the expected frame rate. Check CPU and upload speed before changing your encoder.':
   jobs.some(j=>j.delivery==='unconfirmed')?'Open the platform preview and check its playback address. Publishing continues.':
   r?.live==='incompatible'?'Match the live encoder to the playlist. Your playlist stays on air.':
+  jobs.some(j=>j.status==='retrying'&&j.failures>15)?'Extended outage. Check the stream key and platform status. Retrying every five minutes.':
   jobs.some(j=>j.status==='retrying')?'Reconnecting the affected output automatically. Other destinations keep running.':
   !outputs.length?'Add a destination when you’re ready to broadcast.':
   data.standby?.active?'Only the selected outputs are live here. Take over adds the remaining outputs. Stop their previous publisher first.':
@@ -104,6 +105,8 @@ async function refresh(){
     j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-data.serverTime)/1000))+'s':j.status
   const line=el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
   if(data.mode!=='test'&&outputs[i]){
+    if(j.status==='running'&&j.recoveredAt&&data.serverTime-j.recoveredAt<60000)
+     line.append(el('div','Sending again after '+(j.recoveryMs/1000).toFixed(1)+' s. Check the platform preview.'))
     if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
     const seconds=Math.max(0,Math.floor((data.serverTime-j.checked)/1000))
     const result=j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
@@ -123,13 +126,13 @@ async function refresh(){
  $('#logWarning').hidden=data.logSaved
  paintCanvas(r,healthy)
  paintLog(events)
- const signature=JSON.stringify([videos,outputs,busy]);if(signature===last)return;last=signature
+ const signature=JSON.stringify([videos,outputs,busy,!!data.importing,uploading]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
  const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;$('#clipPlayer').showModal()})
  const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
  up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
- row('#videos',preview,up,down,...busy?[]:[el('button','Repeat',()=>action('repeat',{id})),el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
+ row('#videos',preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
  })
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
  }catch{

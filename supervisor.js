@@ -2,7 +2,7 @@ import {decodeArgs,meter,observe} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
-export const retryDelay = failures => Math.min(30000,2000 * 1.5 ** (failures-1))
+export const retryDelay = failures => failures>15?300000:Math.min(30000,2000 * 1.5 ** (failures-1))
 export const playlist = dir => ['-re','-stream_loop','-1','-f','concat','-safe','1','-i',dir+'/queue.txt']
 export const copy = ['-map','0:v:0','-map','0:a:0','-c','copy']
 export const quiet = ['-hide_banner','-loglevel','error','-nostdin']
@@ -57,7 +57,12 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    if(key==='frame'&&n>job.frame)job.frame=n
    else if(key==='out_time_us'&&!job.frame&&n>job.outputUs)job.outputUs=n
    else return
-   if(!job.updated&&job.retries){note('Output progress resumed.');job.lastError=''}
+   if(!job.updated&&job.retries){
+    job.recoveredAt=Date.now()
+    job.recoveryMs=Math.max(0,job.recoveredAt-job.outageAt)
+    job.outageAt=null
+    note('Output progress resumed.');job.lastError=''
+   }
    job.updated=Date.now();job.status='running'
    const window=sample(performance.now(),job.frame)
    if(window){
@@ -75,9 +80,12 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    clearInterval(watch);detach?.();proc=null;resetProbe()
    if(stopped){remove(job);return}
    job.lastError=reason||'Publisher exited ('+(code??'signal')+')'
-   if(++job.failures>15||!output.url&&!relay){
+   job.outageAt??=Date.now()
+   job.failures++
+   if(!output.url&&!relay){
     job.status='failed';onFailed?.();note('Failed. Stop and check settings.','error');return
    }
+   if(job.failures===16)note('Extended outage. Retrying every five minutes. Check the key and platform status.','warning')
    const delay=Math.round(retryDelay(job.failures))
    job.status='retrying';job.nextRetry=Date.now()+delay;job.retries++
    note(job.lastError+' • retry in '+Math.ceil(delay/1000)+'s','warning')
