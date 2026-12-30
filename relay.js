@@ -68,8 +68,9 @@ export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
-export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
+export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
+ if(rehearse&&url)state.drill='waiting'
  const detector=url&&policy.length?guard(policy,state,note):null
  const clients=new Map(),children=new Set(),timers=new Set()
  let active,base=0,last=-1,offset=0,stopped=false
@@ -274,6 +275,11 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
     offset=Math.round(Math.ceil((floor-0.5)/frameMs)*frameMs)
     active=s;base=pts
     state.source=s===live?'live':'playlist';state.changed=Date.now()
+    if(state.drill){
+     if(s===live&&state.drill==='waiting')state.drill='live'
+     else if(s===vod&&state.drill==='live')state.drill='backup'
+     else if(s===live&&state.drill==='backup')state.drill='returned'
+    }
     note('Source • '+state.source)
    }
   }

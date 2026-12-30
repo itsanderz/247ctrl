@@ -230,6 +230,7 @@ function updateQueue(d,restore=false){
  check(!busy&&(restore||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
  const when=d.when??'now'
  check(['now','end','time'].includes(when),'Choose when to apply the queue.')
+ if(when==='time'&&pilot.enabled()&&state.pilot?.recipe?.creator)throw Error('Encore may stop when you go live. Choose Now or After this clip.')
  if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
  const list=state.videos.slice(),key=ids(list),path=dir+'/next-'+randomUUID()+'.txt'
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
@@ -360,7 +361,7 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     observeIncidents=test?null:incidents(notify)
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
     const expected=Number(num)/Number(den)
-    if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist)
+    if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm)
     if(state.switchPlan){
      try{updateQueue({when:'time',at:plan.at,review:review()},true)}
      catch(e){relay.stop();relay=null;throw e}
@@ -383,9 +384,10 @@ if(!hosted){
  const {autopilot,discoverer}=await import('./workflow.mjs')
  const {TWITCH_CLIENT_ID:id,TWITCH_CLIENT_SECRET:secret}=process.env
  delete process.env.TWITCH_CLIENT_SECRET
+ const twitchAPI=id&&secret?discoverer(id,secret):null
  pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list)=>broadcast(test,list,true),
   inspect:()=>({busy,running:!!jobs.length,ready:tools,get free(){return diagnostics().freeBytes}}),
-  discover:id&&secret&&twitch?discoverer(id,secret):null,ingest:id=>importTwitch(id,10e9)})
+  watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:id=>importTwitch(id,10e9)})
 }
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
@@ -567,6 +569,7 @@ const server=http.createServer(async(req,res)=>{
    if(d.action==='arm'&&d.recipe?.target==='broadcast'&&(req.headers.origin||'review' in d))check(d.review===review(),'Channel changed. Preview the workflow again.')
    check(!busy||d.action!=='arm','Wait for media preparation.');return json(pilot.configure(d))}
   if(url==='/api/stop'){
+   if('drill' in d)check(testing&&relay?.state.drill&&d.drill===review()&&!pilot.enabled(),'Rehearsal changed. Refresh the dashboard.')
    stop()
    if(resume)state.broadcast=false
    pilot.pause()

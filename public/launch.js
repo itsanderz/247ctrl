@@ -6,7 +6,7 @@ launch.innerHTML=`
 <div class="launchActions">
 <button id="sample" class="primary">Try a private demo</button>
 <button id="nextStep"></button>
-<a id="protect" href="#live">Protect a live feed ↗</a>
+<a id="protect" href="#shield">Protect a live feed ↗</a>
 </div>
 </section>
 <dialog id="demoPlayer" aria-labelledby="demoLabel">
@@ -15,7 +15,7 @@ launch.innerHTML=`
 <form method="dialog"><button>Done</button></form></dialog>
 <dialog id="review" aria-labelledby="reviewLabel">
 <h2 id="reviewLabel">Review your broadcast</h2>
-<p id="reviewProgram"></p><ol id="sendList"></ol><p id="restartRule"></p>
+<p id="reviewProgram"></p><p id="replayHint">Showing recorded video on Twitch? Select Rerun and add [Rerun] to your title and Go Live notification before sending.</p><ol id="sendList"></ol><p id="restartRule"></p>
 <p id="reviewError" role="alert"></p>
 <div class="launchActions"><form method="dialog"><button autofocus>Cancel</button></form>
 <button class="primary" id="confirmStart"></button></div></dialog>`
@@ -66,7 +66,29 @@ function checkSpace(f,s){
  return !problem
 }
 let trying=false
+function shieldGuide(s,uploading){
+ const r=s.relay,drill=r?.drill,button=$('#drillGo')
+ const steps=$('#shieldSteps').children
+ const ready=!!s.videos.length
+ for(const [i,done] of [ready,s.liveConfigured,drill==='returned'].entries())steps[i].classList.toggle('done',!!done)
+ const directions={
+  waiting:r?.live==='incompatible'?'Match H.264 and AAC settings on the live encoder and backup.':'Start your test encoder. Waiting for a compatible live signal.',
+  live:r?.backup==='ready'?'Live selected. Disconnect only the test encoder. Leave this rehearsal running.':'Waiting for the backup video to be ready.',
+  backup:'Backup selected. Reconnect your test encoder and wait for live video.',
+  returned:r?.source==='live'?'Live → backup → live observed locally. No destination was contacted.':'Return observed earlier. The live source is currently unavailable.'
+ }
+ const [title,help,go]=drill?['End rehearsal',directions[drill],()=>action('stop',{drill:s.review})]:
+  s.jobs.length||s.armed?['View playback','Stop playback and pause Autopilot for a private rehearsal.',()=>location.hash='jobs']:
+  !ready?['Choose backup','Add an MP4. Your playlist plays while the source is unavailable.',()=>$('#upload').click()]:
+  !s.liveConfigured?['Connect live input','Paste the playback URL from your relay below. Keep your publish key separate.',()=>$('#live input').focus()]:
+  ['Rehearse privately','Use a dedicated test feed. No destination is needed. The whole playlist is your backup.',()=>action('start',{test:true,review:s.review})]
+ $('#drillStatus').textContent=help
+ button.textContent=title
+ button.disabled=!drill&&(uploading||!!s.importing||!s.tools)
+ button.onclick=async()=>{if(await go()===false)$('#drillStatus').textContent=$('#info').textContent}
+}
 function launchView(s,uploading){
+ shieldGuide(s,uploading)
  const running=s.jobs.length>0,empty=!s.videos.length,blocked=s.videos.some(v=>v.quarantined)
  const busy=uploading||!!s.importing||trying
  const free=s.freeBytes

@@ -2,6 +2,11 @@
 export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:00',minutes:60,target:'rehearsal'}
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function validate(w){
+ if(w&&Object.hasOwn(w,'creator')){
+  const {creator,...base}=w
+  requireThat(typeof creator==='string'&&/^[a-z0-9_]{1,25}$/.test(creator)&&base.channel==='','Enter the main Twitch login. Encore uses your existing playlist.')
+  return {...validate(base),creator}
+ }
  const continuous=w?.continuous===true
  const days=w?.days
  if(days!==undefined){
@@ -54,7 +59,7 @@ export function discoverer(id,secret,request=fetch){
   if(!r.ok)throw Error('Twitch unavailable')
   return r.json()
  }
- return async channel=>{
+ return async (channel,statusOnly=false)=>{
   if(Date.now()>=expires){
    const auth=await call('https://id.twitch.tv/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:id,client_secret:secret,grant_type:'client_credentials'})})
    token=auth.access_token
@@ -64,22 +69,44 @@ export function discoverer(id,secret,request=fetch){
   try{
    const [user]=await get('users?login='+encodeURIComponent(channel))
    if(!user||!/^\d+$/.test(user.id))throw Error('Unknown channel')
-   if((await get('streams?user_id='+user.id)).length)return null
+   const streams=await get('streams?user_id='+user.id)
+   if(!Array.isArray(streams))throw Error('Missing Twitch status')
+   if(statusOnly)return streams.length>0
+   if(streams.length)return null
    const [video]=await get('videos?user_id='+user.id+'&type=archive&sort=time&first=1')
    return video?.user_id===user.id&&video.viewable==='public'&&/^[1-9]\d{0,19}$/.test(video.id)?video.id:null
   }catch(e){expires=0;throw e}
  }
 }
 
-export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ingest,clock=Date.now}){
+export function autopilot({state,save,note,inspect,play,stop,cancel,discover,watch,ingest,clock=Date.now}){
  let ownedUntil=0,checking=false,revision=0,nextCheck=0,status='Paused',poll='Idle'
+ let gate=null
+ function resetGate(){gate={due:0,offline:0,busy:false,reason:'Checking Twitch'}}
+ resetGate()
+ async function checkCreator(w,g){
+  g.busy=true
+  let live
+  try{live=await watch(w.creator)}catch{}
+  if(g!==gate||!enabled())return
+  g.busy=false
+  g.due=clock()+30000
+  g.offline=live===false?Math.min(2,g.offline+1):0
+  const message=live===true?'Creator live · replays paused':live!==false?'Twitch unavailable · replays paused':g.offline===1?'Confirming creator is offline':'Creator offline'
+  if(message!==g.reason)note(message,live===undefined?'warning':'info')
+  g.reason=message
+  try{tick()}catch{
+   try{pause()}catch{}
+   note('Encore paused. Check storage and playback settings.','error')
+  }
+ }
  const config=()=>state.pilot?.recipe||defaults
  const enabled=()=>!!state.pilot?.enabled
  function plan(recipe){
   const w=validate(recipe),now=clock(),slot=windowAt(w,now),runtime=inspect()
   const items=select(w,state.videos,slot.next)
   return {recipe:w,slot,count:items.length,seconds:items.reduce((s,x)=>s+x.duration,0),first:items.slice(0,5).map(x=>x.name),
-   outputs:state.outputs.map(o=>o.id),canDiscover:!!discover,live:!!state.live,ready:runtime.ready}
+   outputs:state.outputs.map(o=>o.id),canWatch:!!watch,canDiscover:!!discover,live:!!state.live,ready:runtime.ready}
  }
  function persist(pilot){
   const old=state.pilot
@@ -90,6 +117,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ing
  function pause(){
   const wasEnabled=enabled()
   if(wasEnabled){state.pilot.enabled=false;revision++}
+  resetGate()
   if(ownedUntil)stop()
   if(poll==='Importing latest archive')cancel?.()
   ownedUntil=0
@@ -105,17 +133,23 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ing
   const p=plan(d.recipe),w=p.recipe,arm=d.action==='arm'
   if(arm){
    requireThat(!inspect().running&&!state.broadcast&&p.ready,'Stop playback and check FFmpeg before arming.')
+   if(w.creator){
+    requireThat(watch,'Configure Twitch app credentials to check your main channel.')
+    requireThat(!p.live,'Choose playlist only before using Encore. Shield uses a separate live input.')
+    requireThat(w.target!=='broadcast'||d.disclosed===true,'Confirm a separate replay destination and rerun labels.')
+   }
    requireThat(p.count||w.channel,'Add a clip or choose a Twitch channel.')
    requireThat(!w.channel||(discover&&d.authorized===true),'Configure Twitch discovery and confirm permission.')
    if(w.target==='broadcast')requireThat(d.confirm===true&&p.outputs.length&&JSON.stringify(p.outputs)===JSON.stringify(d.outputs),'Confirm all current destinations before arming.')
   }
   persist({recipe:w,enabled:arm,outputs:p.outputs})
+  resetGate()
   note(arm?'Autopilot armed for '+w.target+'.':'Workflow saved.')
   status=arm?'Waiting for schedule':'Paused'
   if(arm)tick()
   return view()
  }
- function view(){return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canDiscover:!!discover,slot:windowAt(config(),clock())}}
+ function view(){return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canWatch:!!watch,canDiscover:!!discover,slot:windowAt(config(),clock())}}
  async function scan(w){
   const rev=revision
   checking=true;poll='Checking Twitch'
@@ -142,6 +176,17 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,ing
    nextCheck=now+900000
    void scan(w)
   }
+  if(w.creator&&slot.active){
+   if(gate.due&&now>gate.due+45000){
+    gate.offline=0;gate.reason='Waiting for fresh Twitch status'
+   }
+   if(!gate.busy&&now>=gate.due)void checkCreator(w,gate)
+   if(gate.offline<2||now>gate.due+45000){
+    if(ownedUntil){ownedUntil=0;stop()}
+    status=gate.offline<2?gate.reason:'Waiting for fresh Twitch status'
+    return
+   }
+  }else if(w.creator)resetGate()
   if(ownedUntil){status='Running · '+w.target;return}
   if(!slot.active){status='Waiting for schedule';return}
   const runtime=inspect()

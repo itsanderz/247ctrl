@@ -50,3 +50,14 @@
 #queuePlan [hidden],#trim[hidden]{display:none!important}
 #clipPlayer{max-height:90dvh;overflow:auto}
 #clipPlayer video{max-height:48dvh}
+
+#shield,#routes{scroll-margin-top:90px}
+#shield{border-bottom:1px solid #393640;padding-bottom:20px;margin-bottom:24px}
+#shieldSteps{padding-left:21px;line-height:1.85;font-size:14px}
+#shieldSteps .done{color:#8be6bb}
+#shieldSteps .done:after{content:' ✓'}
+#drillGo{margin:8px 0 22px}
+#wfDisclosure{padding:16px;background:#201c30;border:1px solid #504267;border-radius:12px}
+#wfCopyButton{margin-top:12px}
+#wfCopy,#drillStatus{color:#d2c3ff}
+#pilot .always input[type=checkbox]{width:16px;height:16px;flex-shrink:0}
