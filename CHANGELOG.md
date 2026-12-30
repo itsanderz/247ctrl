@@ -1,5 +1,25 @@
 # Patch notes
 
+## Unreleased
+
+- Open setup from the platform logos, browse guides separately and find community links under Support.
+- Verify pinned installer assets before enabling guided server creation.
+
+### Added
+- **Channel Mode + Studio Mode:** Clean 3-step streamer onboarding with Auto-Conform uploads (`X-Prepare: conform`), local AES-256-GCM vault (`vault.mjs`), Zero-GPU `"Up Next"` bumpers (`stinger.mjs`), and local dead-air silence scanning (`analyze.mjs`).
+- **Live Shopping, Geo-Aware Amazon Affiliate Commerce & FTC Compliance:** Automatic network detection (Amazon Associates, Shopify, LTK, Impact, Epic), US + 9-region Amazon OneLink storefront routing (`US/UK/DE/CA/JP/FR/IT/ES/AU`), real-time Amazon TOS & FTC compliance linter, proximate `#ad · Paid Link` badges, statutory disclosures, `/go/:cueId` short redirects with regional click analytics, and Meta SAM 3.1-ready spatial video hotspots.
+- **Sponsor & Affiliate Gear Rotator + Brand Deal CSV:** Rotating lower-third carousel with impression, click, CTR, and region tracking plus formula-safe RFC-4180 CSV export (`/api/sponsors/report.csv`).
+- **Unified Multi-Platform Chat Hub & 24-Hour EPG:** Simultaneous Twitch IRC, Kick Pusher WebSocket, and YouTube Live Chat listeners for `!vote 1/2`, `!rate 1-5`, and reactions alongside a 24-hour TV Guide (`/watch` & `/epg.xml`).
+- **Zero-Trust Fragment-Safe Pocket Remote (iOS & Android PWA):** Multi-topology QR pairing (Public, Tailscale, Wi-Fi LAN, Localhost), Stream-Safe Host Approval mode, Screen Wake Lock, Daylight High-Contrast Mode, colorblind-safe geometric tally shapes, WCAG 2.5.7 2-tap Stop fallback, PWA Service Worker (`/sw.js`), and offline action queue.
+- **Twitch & YouTube OBS Safe-Zone Presets & Closed Captions:** One-click `?overlay=1&safe=twitch|youtube|both&scale=1.25&cc=1` overlays plus `.srt`/`.vtt` closed-caption uploads, live OBS CC bar, and searchable transcripts on `/watch`.
+- **1-Click Cloud & VPS Deploy Hub (`/deploy`):** Official 1-click blueprints for Railway, DigitalOcean (`.do/deploy.template.yaml`), Render (`render.yaml`), Coolify (`deploy/coolify.yaml`), Fly.io (`deploy/fly.toml`), guided Hetzner browser installer, and auditable 1-line `install.sh`.
+- **Agent / LLM-Agnostic Platform & Transparency:** OpenAPI 3.1 spec (`/openapi.json`), zero-dependency JS (`sdk/client.mjs`) & Python (`sdk/client.py`) SDKs, universal `skills/operate-247/SKILL.md`, expanded `/llms.txt`, multi-goal copy-paste prompts, 1-click sanitized crash reports (`/api/crash-report`), inline tooltips, soft-delete Undo Toasts, and public `docs/KNOWN_ISSUES.md`.
+
+### Fixed
+- Purged all product UI emojis in favor of bespoke 1.75px custom SVG icons (`public/icons.js`).
+- Fixed zero-trust LAN routing to validate both TCP peer IP and `Host` header against spoofing.
+- Fixed mobile header spacing, Daylight mode active drop contrast, and top-center live CC placement in scaled OBS overlays.
+
 ## 0.9.0 — Encore and private Shield rehearsals
 
 - Play a separate replay channel while your main Twitch channel is offline. Hold on unknown status and require two offline checks before restarting.

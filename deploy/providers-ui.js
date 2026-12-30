@@ -35,8 +35,8 @@
    const badge=document.createElement('span');badge.className='provBadge';badge.textContent=p.badge
    top.append(h3,badge)
 
-   const hl=document.createElement('div');hl.className='provHighlight';hl.textContent=p.highlight
-   const desc=document.createElement('p');desc.textContent=p.summary
+   const hl=document.createElement('div');hl.className='provHighlight';hl.textContent=p.id==='hetzner'?'See your account price before deploying':p.highlight
+   const desc=document.createElement('p');desc.textContent=p.id==='hetzner'?'Create a dedicated server with HTTPS in your Hetzner account.':p.summary
 
    const acts=document.createElement('div');acts.className='provActions'
    const a=document.createElement('a')

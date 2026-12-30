@@ -22,9 +22,14 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
- for(const path of ["studio.mjs","reliability.mjs","intake.mjs","obs.mjs","vault.mjs","conform.mjs","bus.mjs","stinger.mjs","audience.mjs","platforms.mjs","library.mjs","analyze.mjs","manifest.mjs","qr.mjs","epg.mjs","cues.mjs","affiliate.mjs","rotator.mjs","providers.mjs","captions.mjs","hotspots.mjs","pairing.mjs","public/style.css","public/icons.js","public/sw.js","public/intake.js","public/launch.js","public/watch.html","public/watch.js","public/remote.html","public/remote.js","public/remote.css","public/manifest.webmanifest","public/pair.html","public/pair.js","public/channel-mode.js","public/channel-mode.css","workflow.mjs","public/workflow.js","public/workflow.css","continuity.mjs","links.mjs","prepare.mjs","server.js","relay.js","supervisor.js"]){
+ const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
+ for(const path of ['server.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+  assert.ok(manifest.some(([, ,asset])=>asset===path),path)
+ }
+ for(const [,digest,path] of manifest){
+  assert.match(path,/^(?:public\/)?[\w.-]+$/)
   files[path]=read('../'+path)
-  assert.ok(files['deploy/install.sh'].includes(createHash('sha256').update(files[path]).digest('hex')+'  '+path))
+  assert.equal(createHash('sha256').update(files[path]).digest('hex'),digest,path)
  }
  const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
  mkdirSync(join(cwd,'public'))

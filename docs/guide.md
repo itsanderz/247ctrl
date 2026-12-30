@@ -40,7 +40,7 @@ Use **Stop stream** before maintenance. Run `docker compose down` to stop the se
 
 Choose this option for an independent server. You need a Hetzner account and a read/write token for a dedicated project. Use only a trusted copy of the installer.
 
-1. Select **Review server options**. Paste the project token into the deployment page. Your browser sends it directly to Hetzner. Keep it out of chat and issue reports.
+1. Open **Server setup** in the website footer. Choose **Hetzner Cloud** and select **Use guided installer below**. Paste the project token into the deployment page. Your browser sends it directly to Hetzner. Keep it out of chat and issue reports.
 2. Choose a location and server size. Review the server and IPv4 price. Traffic overages cost extra. The server’s local disk is the only storage included.
 3. Save the generated password in your password manager with username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
 4. Wait for the server address. Bookmark it and revoke the temporary token. At this point installation continues even if you close the browser.
@@ -54,14 +54,14 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 ## Your first stream
 
-With an empty playlist, select **Try a private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
+With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
 
 For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. A private test needs no platform account or destination.
 
-1. Open **Mission control**. For a playlist-only test, leave **Live takeover** unset. If you saved a live source, a local test will also pull that feed.
-2. Select **Add video** and choose the clip. Click its name to preview the picture and sound.
-3. Select **Local test**. Watch the frame count increase. Let the test run longer than the clip to check that it loops.
-4. Select **Stop stream**. Wait for **Channel offline** before deleting clips or changing destinations.
+1. Open **Mission control** in **Channel mode**. If you previously configured a live source in Studio, a private test can also pull that feed.
+2. Select **Choose video** and pick the recording. Wait until it appears in the playlist.
+3. Select **Test privately**. Let playback run longer than the clip to check that it loops. Switch to **Studio mode** for frame counts and signal details.
+4. Select **Stop stream** before connecting Twitch or YouTube. Choose **Review stream** to inspect the destinations before you publish.
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
 

@@ -35,6 +35,7 @@
   "deploy/payload.js",
   "deploy/static.py",
   "diagnostic-tools.mjs",
+  "docs/README.md",
   "docs/brand.md",
   "docs/build.mjs",
   "docs/guide.md",

@@ -1,42 +1,73 @@
 # Contributing to 247ctrl
 
-A useful first contribution is to try [your first stream](docs/guide.md#your-first-stream) on a fresh installation. Tell us where you got stuck and what you expected to see.
+We welcome bug reports, documentation improvements, platform deploy templates, and focused engineering pull requests. Start by reading [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/GLOSSARY.md`](docs/GLOSSARY.md) to understand the four trust boundaries and core broadcast concepts.
 
-## Report a problem
+A great first contribution is running [your first stream](docs/guide.md#your-first-stream) on a fresh checkout and reporting anywhere the onboarding felt unclear or brittle.
 
-Search existing issues first. Include the install method, platform, relevant tool versions, smallest reproducible steps, expected behavior and actual result. Use generated media when possible. For a playback issue, tell us whether it happened during Local test or at the receiver.
+---
 
-Keep tokens, stream keys, full ingest URLs, private videos, server addresses and unredacted logs out of issues and pull requests. For a possible vulnerability, contact the repository owner privately. Avoid posting exploit details in public issues.
+## Development Setup
 
-## Test a change
+### Requirements
+- **Node.js 22+** (zero external `npm` dependencies — no `npm install` needed!)
+- **FFmpeg & ffprobe** (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian/Ubuntu)
+- Optional: **`yt-dlp`** (for Twitch VOD imports) and **`MediaMTX`** (for live failover outage tests)
 
-1. Use Node.js 22 or later and FFmpeg with ffprobe. Run `npm start` locally. Leave the dashboard on loopback.
-2. Edit the user guide in [docs/guide.md](docs/guide.md). Run `npm run build:docs` to refresh the searchable site. Update the screenshot only with safe sample data.
-3. After changing runtime or dashboard files, run `npm run build:deploy` to refresh the compact installer. Include generated changes with the source.
-4. Run `npm test`. To include the live source outage case, set `MEDIAMTX` to a MediaMTX 1.23.0 executable. Tests use temporary files and localhost. No cloud account or stream key is needed.
-5. Describe what changed for users and how you verified it. Include mobile and desktop screenshots for visual changes. Mention any untested paths.
+### Common Commands
+```bash
+npm start                     # Launch Mission Control on http://127.0.0.1:3247/dashboard
+node bin/247.mjs start --lan  # Launch with zero-trust Wi-Fi/Tailscale phone pairing
+node bin/247.mjs doctor       # Verify runtime dependencies & disk headroom
+npm test                      # Run full automated test suite (localhost only, no stream keys)
+npm run build:docs            # Rebuild searchable HTML docs from docs/guide.md
+npm run build:deploy          # Rebuild compact Hetzner cloud-init payload (<32 KB limit)
+```
 
-For broadcast changes, preserve manual stop, independent destination retries and stream key redaction. Do not commit operator data, benchmark credentials or recordings.
+---
 
-## Take an issue through review
+## Codebase Navigation
 
-Read the [conduct policy](CODE_OF_CONDUCT.md) and [review process](GOVERNANCE.md). Search open issues, then use the bug or feature form. For small documentation fixes, open a PR directly. For features, agree on acceptance criteria before coding. Comment on an issue to coordinate work.
+| Area | Key Files |
+| --- | --- |
+| **HTTP Server & Trust Boundaries** | `server.js`, `vault.mjs`, `bus.mjs`, `site.mjs` |
+| **Playout, Shield & Continuity** | `relay.js`, `supervisor.js`, `continuity.mjs`, `links.mjs` |
+| **Media Ingest & Post-Processing** | `conform.mjs`, `prepare.mjs`, `intake.mjs`, `stinger.mjs`, `analyze.mjs`, `library.mjs` |
+| **Autopilot & Platform Integrations** | `workflow.mjs`, `platforms.mjs`, `twitch.js`, `obs.mjs` |
+| **Interactive TV, Commerce & Hotspots** | `audience.mjs`, `epg.mjs`, `cues.mjs`, `affiliate.mjs`, `hotspots.mjs`, `qr.mjs` |
+| **Zero-Trust Pocket Remote** | `pairing.mjs`, `public/remote.html`, `public/remote.js`, `public/remote.css`, `public/pair.html`, `public/pair.js` |
+| **Mission Control UI & Icons** | `public/dashboard.html`, `public/channel-mode.js`, `public/icons.js`, `public/watch.html`, `public/watch.js` |
+| **CLI & Deployment Templates** | `bin/247.mjs`, `install.sh`, `deploy/coolify.yaml`, `deploy/railway.json`, `deploy/fly.toml`, `deploy/install.sh` |
+| **Tests** | `test.js`, `v1-features.test.mjs`, `deploy/cloud.test.js`, `workflow.test.mjs`, `continuity.test.mjs`, `intake.test.mjs`, `mcp.test.mjs`, `assistant.test.mjs`, `reliability.test.mjs` |
 
-Fork the repository, branch from main and keep the PR to one change. Add a failing regression test for a bug, implement the fix and run the suite. Update [patch notes](CHANGELOG.md) for visible changes. Link the issue with `Closes #123`. Contributions use the project's AGPL-3.0-only license.
+---
 
-## Packaging a contribution
+## Good First PR Ideas
 
-Add each new distributable file to `docs/source.json`. This explicit list controls both the website download and release ZIP. Check the diff for private data and generated files before review. Never add a data folder or secrets.
+- **Add an Affiliate Network (`affiliate.mjs`):** Add host detection, tag/UTM handling, and TOS lint rules for another creator commerce network with unit tests in `v1-features.test.mjs`.
+- **Add a Chat Platform Listener (`platforms.mjs`):** Add a read-only chat listener for YouTube Live chat or Kick chat that feeds `!vote 1/2`, `!rate 1-5`, and reactions into `audience.mjs`.
+- **Add a Self-Host Deploy Template (`deploy/`):** Contribute a verified compose/manifest template (e.g., Dokploy, Unraid, CasaOS, Proxmox LXC) with a clear README row.
+- **UI Polish & Accessibility:** Improve keyboard navigation, contrast, or responsive layouts across `Channel Mode`, `/watch`, and `/remote` using custom SVGs from `public/icons.js` (no emojis in UI).
 
-From a clean standalone product checkout, run `npm test` and then `node docs/package.mjs` to build a ZIP from the reviewed commit. The manual **Build release candidate** workflow runs the tests and attaches a ZIP and checksum for review. It does not publish a release. Run the additional live-switching test in [verification](docs/verification.md) before signing off.
+---
 
-## Maintenance and upgrade checks
+## Engineering Guardrails
 
-Use the following workflow with any coding assistant, or with [pstack](https://github.com/cursor/plugins/tree/main/pstack) if installed. No plugin is required to contribute.
+1. **Keep Zero Runtime Dependencies:** Do not add packages to `package.json` `dependencies`. Use Node.js 22+ standard library APIs.
+2. **Respect the Four Trust Boundaries:** Never leak stream keys, OAuth tokens, local file paths, or pairing secrets into `/api/state`, `/api/diagnostics`, `/api/manifest`, `/watch`, logs, or MCP responses.
+3. **Preserve CSP (`default-src 'self'`):** Never add inline `<script>` tags to HTML files; place scripts in external `.js` files.
+4. **No Emojis in Product UI:** Use crisp custom SVG icons from `public/icons.js` instead of raw emojis.
+5. **Keep Hetzner Cloud-Init Under 32 KB:** After modifying runtime or dashboard files, update `deploy/install.sh` asset hashes and run `npm run build:deploy` + `node --test deploy/cloud.test.js`.
+6. **Keep `docs/source.json` in Sync:** Every new distributable file must be listed in `docs/source.json` so `/source` tarballs and release ZIPs remain complete and pass `test.js`.
 
-1. Write the observed failure, expected receiver behavior and smallest synthetic reproduction. Separate observations from hypotheses.
-2. Identify which boundary failed. Check source timestamps, publisher progress, receiver decoding and platform playback separately. Keep a failing regression case before changing the implementation.
-3. Make the narrowest fix. For dependency upgrades change one component at a time, record versions and compare against the last known good build.
-4. Have another reviewer trace stop, retry, restart, credential redaction and partial failure paths. Document any missing evidence.
-5. Run the verification guide, inspect the installer asset hashes and compare the dashboard on mobile and desktop. Stage a private rehearsal and document a rollback target before upgrading an active channel.
-6. After incidents, land the regression test or automated check alongside the fix. Link the sanitized report, reproduction and patch notes. Never upload a customer recording or destination key.
+---
+
+## Pull Request Checklist
+
+- [ ] Read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](GOVERNANCE.md).
+- [ ] Keep PRs focused on one logical change and include a regression test.
+- [ ] Run `npm test` (and `npm run build:deploy` if runtime/UI files changed) and verify 100% pass.
+- [ ] Never include personal stream keys, tokens, recordings, or unredacted logs.
+- [ ] Include desktop and mobile (390px) screenshots for visual UI changes.
+- [ ] Update [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
+
+All contributions are licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)). For security vulnerabilities, follow [`SECURITY.md`](SECURITY.md) privately rather than opening a public issue.

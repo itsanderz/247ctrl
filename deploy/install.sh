@@ -76,14 +76,13 @@ b2128894049fecf83f05b675198b7218f0211248b3f3df42731c26567624872e  rotator.mjs
 6c553cd7117f1c72b31662cde47419f7043b3b6524e9b33c59c34f9bf1ea7058  providers.mjs
 d87ae3b6a05f4aabc95114a8107f9ed69577b37c6992135ed472717de69371f0  captions.mjs
 9dfb9ca633f37f777fa985fcf941de034cd3ba3676dcb5bb2e08f3eb0bd546ef  public/sw.js
+0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/4510143d1c27efc783c12c2db74542224ec4157c/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/ec6dc866f0648137514a58a983c31b0cedec0fe6/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
-curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
-echo '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE' | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
 cat >/etc/systemd/system/stream247.service <<UNIT
 [Unit]

@@ -33,6 +33,13 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(home.includes('id="join"'),hosted)
  assert.equal(home.includes('Join the managed waitlist'),hosted)
  assert.match(home, /id="mission-control"/)
+ assert.match(home, /class="topPlatforms"[\s\S]*?data-pick-goal="twitch"[\s\S]*?data-pick-goal="youtube"[\s\S]*?<h1>/)
+ const support=home.split('<details class="supportMenu">')[1].split('</details>')[0]
+ for(const host of ['github.com','buymeacoffee.com','twitch.tv'])assert.ok(support.includes(host))
+ assert.doesNotMatch(home,/class="library"/)
+ const guides=await (await get('/guides')).text()
+ assert.match(guides,/<h1>Guides and tools<\/h1>/)
+ for(const [,href] of guides.matchAll(/href="(\/[^"#]+)"/g))assert.equal((await get(href)).status,200,href)
  assert.deepEqual([...home.matchAll(/data-focus="(.*?)"/g)].map(m=>m[1]),['overview','playlist','shield','output'])
  const serverCard=home.split('Your server</h3>')[1].split('</article>')[0]
  assert.match(serverCard,/data-open="server"/)

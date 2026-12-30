@@ -312,3 +312,26 @@ updateEcon()
   })
  })
 }
+
+// Keep direct links and repeated clicks useful even after a panel is closed.
+function revealPanel(hash){
+ if(hash==='#launch-wizard'||hash==='#demo'){
+  const panel=document.querySelector(hash)
+  panel.open=true
+  requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}))
+ }
+}
+const supportMenu=$('.supportMenu')
+document.addEventListener('click',event=>{
+ const link=event.target.closest('a')
+ if(link)revealPanel(link.getAttribute('href'))
+ if(!supportMenu.contains(event.target)||link)supportMenu.open=false
+})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&supportMenu.open){
+  supportMenu.open=false
+  supportMenu.querySelector('summary').focus()
+ }
+})
+window.addEventListener('hashchange',()=>revealPanel(location.hash))
+revealPanel(location.hash)
