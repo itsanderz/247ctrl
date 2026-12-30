@@ -2,6 +2,7 @@
 
 ## 0.8.0 — Verify playback after recovery
 
+- Retry a late end-of-clip switch once at the next boundary while the current queue continues.
 - Select **Check automatically** with a receiver URL to check delivery after reconnects and retry failed or flagged samples sooner.
 - Keep incidents open during rechecks. View the next check in Mission Control and inspect recovery through read-only MCP.
 - Retry an interrupted publisher independently after half a second. Track stalls with a monotonic clock so system clock changes do not restart healthy media workers.

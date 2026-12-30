@@ -22,6 +22,8 @@ One synthetic 1080p60 channel published to three independent local MediaMTX serv
 
 Both measurements start at the interruption and include polling overhead. The 86.33-second run produced six samples. A clean sample requires both tracks to advance with no detected freeze, silence or clock drift. It cannot confirm what a platform shows every viewer.
 
+A separate 117.13-second test used three FFmpeg receivers under the same background encoder load. All 12 timed and 12 end-of-clip changes completed. One request with 150 ms left was deferred to the following boundary. Receivers measured 59.92, 59.93 and 59.94 fps with zero publisher retries or decoder errors. State API p95 was 7.95 ms.
+
 The clock test steps through a simulated year in ten-second increments to check frame cadence and 32-bit FLV timestamp rollovers. Real-time endurance, memory usage over days and provider behavior require a separate soak test.
 
 ## Local checks for 0.7.0

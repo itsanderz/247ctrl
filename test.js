@@ -575,7 +575,17 @@ test('Webhook backoff survives restart and preserves incident order',async t=>{
 
 test('Always on restores the old queue until the scheduled time', {timeout:30000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'planned-'))
- const env={...process.env,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
+ // Stall exactly one replacement reader without touching the original reader.
+ fs.writeFileSync(dir+'/ffmpeg',`#!/bin/sh
+case "$*" in
+ *next-*.txt*) if [ -f "$DATA_DIR/delay" ]; then
+   rm "$DATA_DIR/delay"
+   exec sleep 10
+ fi ;;
+esac
+PATH="$ORIGINAL_PATH" exec ffmpeg "$@"
+`,{mode:0o700})
+ const env={...process.env,PATH:dir+path.delimiter+process.env.PATH,ORIGINAL_PATH:process.env.PATH,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
  let child
  async function start(){
   child=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
@@ -610,6 +620,16 @@ test('Always on restores the old queue until the scheduled time', {timeout:30000
  await waitFor(s=>s.relay?.update==='applied')
  assert.ok(Date.now()>=at)
  assert.equal(length(),2)
+ await api('repeat',{id})
+ fs.writeFileSync(dir+'/delay','')
+ const ready=await waitFor(s=>s.relay?.clip?.remainingMs>1000)
+ await api('queue',{review:ready.review,when:'end'})
+ const deferred=await waitFor(s=>s.relay?.pending?.deferred)
+ assert.equal(length(),2)
+ assert.equal(deferred.jobs[0].started,ready.jobs[0].started)
+ const switched=await waitFor(s=>s.relay?.update==='applied')
+ assert.equal(switched.jobs[0].started,ready.jobs[0].started)
+ assert.equal(length(),3)
  await api('repeat',{id})
  await api('queue',{review:(await api()).review,when:'time',at:Date.now()+60000})
  await api('stop',{})
