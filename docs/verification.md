@@ -10,6 +10,20 @@ Without MEDIAMTX, the standard suite still checks publisher recovery but skips l
 
 The recovery test generates 1920×1080 video at 60 fps with solid colors and silent audio. It interrupts a local receiver, checks the second publisher remains independent, then kills and restarts the live input. The receiver checks decoded picture brightness, connection survival and publisher retry count. Times include polling and buffering. The test does not measure audio quality or end-to-end platform availability.
 
+## Local checks for 0.8.0
+
+One synthetic 1080p60 channel published to three independent local MediaMTX servers with automatic receiver checks. Two additional FFmpeg encoders ran libx264 veryfast at 1080p60 with two threads each. After clean samples on all three, we killed and restarted each receiver in turn. The other publisher start times stayed unchanged. Each interrupted output reconnected on its first retry.
+
+| Output | Sending resumed | Fresh clean sample |
+| --- | ---: | ---: |
+| 1 | 2.346 s | 14.845 s |
+| 2 | 3.503 s | 15.141 s |
+| 3 | 2.403 s | 15.067 s |
+
+Both measurements start at the interruption and include polling overhead. The 86.33-second run produced six samples. A clean sample requires both tracks to advance with no detected freeze, silence or clock drift. It cannot confirm what a platform shows every viewer.
+
+The clock test steps through a simulated year in ten-second increments to check frame cadence and 32-bit FLV timestamp rollovers. Real-time endurance, memory usage over days and provider behavior require a separate soak test.
+
 ## Local checks for 0.7.0
 
 Three local RTMP receivers decoded one synthetic 1080p60 loop while two additional FFmpeg processes encoded 1080p60 test patterns using libx264 veryfast with two threads each. Across 30.09 seconds, three end-of-clip and three timed switches kept the same publishers with zero retries or decoder errors. Receivers measured 59.81, 60.08 and 59.81 fps. State API p95 was 6.12 ms. Polling observed timed handoffs 18–30 ms after target, including polling overhead. This measures server timing, not end-to-end viewer delay.

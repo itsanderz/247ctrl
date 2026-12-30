@@ -379,11 +379,15 @@ test('publisher recovery and live source loss',{timeout:95000},async t=>{
  assert.deepEqual((await api('report')).outputs[0].issues.sort(),['freeze','silence'])
  await api('stop',{});await until(s=>!s.jobs.length)
  await api('drop',{id})
- await api('output',{name:'missing',url:receiverURL,monitor:receiverURL+'-missing'})
+ await api('output',{name:'missing',url:receiverURL,monitor:receiverURL+'-missing',autoCheck:true})
  await api('start',{})
  await until(s=>s.jobs[0]?.status==='running')
  await api('verify',{id:(await api('state')).outputs[0].id})
  await until(s=>s.jobs[0].delivery==='unconfirmed',18000)
+ const missed=(await api('state')).jobs[0]
+ assert.equal(missed.missed,1)
+ assert.equal(missed.status,'running')
+ assert.ok(missed.nextCheck>=missed.checked+14900)
  const history=await api('receivers')
  assert.deepEqual(history.rows.map(x=>x.confirmed),[false,true])
  assert.doesNotMatch(JSON.stringify(history),/private-check/)
@@ -612,4 +616,45 @@ test('Always on restores the old queue until the scheduled time', {timeout:30000
  await close();await start()
  assert.equal((await api()).jobs.length,0)
  assert.ok(!JSON.parse(fs.readFileSync(dir+'/state.json')).switchPlan)
+})
+
+import {dueReceiver,recordCheck} from './supervisor.js'
+test('Receiver failures stay open until clean media, with fair bounded rechecks',()=>{
+ const events=[],watch=incidents((slot,resolved)=>events.push([slot,resolved]))
+ const j={autoCheck:true,monitor:true,status:'running',updated:100,issues:[]}
+ const other={...j,probeDue:1}
+ for(const [ok,expected] of [[false,15000],[false,60000],[false,300000],[true,300000]]){
+  const before=performance.now()
+  recordCheck(j,ok)
+  assert.ok(j.probeDue>=before+expected&&j.probeDue<=performance.now()+expected)
+  assert.equal(dueReceiver([j],j.probeDue-1),undefined)
+  assert.equal(dueReceiver([j,other],j.probeDue),other)
+  assert.equal(dueReceiver([j,{...other,probe:true}],j.probeDue),undefined)
+  assert.equal(dueReceiver([j],j.probeDue),j)
+  watch([j],null,101)
+  watch([{...j,delivery:'checking'}],null,102)
+ }
+ assert.deepEqual(events,[['Output 1',false],['Output 1',true]])
+ j.awaitingReceiver=true
+ watch([j],null,103)
+ j.issues=['silence']
+ recordCheck(j,true)
+ watch([j],null,104)
+ assert.equal(events.length,3)
+ j.issues=[]
+ recordCheck(j,true)
+ watch([j],null,105)
+ assert.equal(events.length,4)
+})
+
+test('Simulate a year of 60 fps cadence and multiple FLV timestamp rollovers',()=>{
+ const check=cadence(60)
+ let clock=0
+ for(let second=0;second<=365*86400;second+=10){
+  const ms=second*1000
+  clock=unwrap(ms>>>0,clock)
+  assert.equal(clock,ms)
+  const window=check(ms,1+second*60)
+  if(second&&window?.rate!==60)assert.fail('cadence changed at '+second)
+ }
 })

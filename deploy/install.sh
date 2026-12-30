@@ -30,10 +30,10 @@ tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
 tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader unavailable'
 # Fetch only pinned public runtime files. Verify before running the service.
 for asset in studio.mjs reliability.mjs intake.mjs obs.mjs public/intake.js public/launch.js workflow.mjs public/workflow.js public/workflow.css continuity.mjs links.mjs prepare.mjs server.js relay.js supervisor.js; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/24ec27c87ab272bd047c6252bf1405a431414d23/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/465e119280bd43725898fde64824ace81c68f279/$asset" -o "$asset"
 done
 sha256sum -c - <<'WORKFLOW'
-6fd34b3f71a088f3ddfad51c376169f32212358860cd78d4a7c69bd688963299  studio.mjs
+2f950c2a15fdb9c1c42b304eb0e158547948baf91d4b0d37335e86f1fbc5fe92  studio.mjs
 aa5721c5c243c086a5714a9fa6a99b39ee3159c3905adfa8475fe6ae51a48bb3  reliability.mjs
 236c25c1708ba3edf64169fd8b25ec5ba88259de88f34bfe077e02b276841143  intake.mjs
 53eb42af6d258a07493f0ea9f7476bf495bccd3840513005ba987f0e87433fdd  obs.mjs
@@ -45,9 +45,9 @@ e0497c87920cfead4a85321b8595c52ee4412d29cb12b6b04de00eb949ae71ea  public/workflo
 41c0b436f0583dd625c4b79067d13ecb91d60137c847e75259609515d9f360cf  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-8b933a9298630f4d822a8740afec9f319d00b52ae18162369ba63eba47112501  server.js
-e57a8dd7a80d45d670b3b6e3a8e916c41f9d2b8ffa8bb71671819cf609aa9707  relay.js
-59352f76d3150f9ab3d903bd4f6143897a8c2665a1732fa4157cf4d57218d75c  supervisor.js
+e1f64ee7acc6407ce47c4fdf56b2be8834d659c54f5fdeae09306801bbd01966  server.js
+458dbb26daa20e9db426a94416d37a4e5546b9ff38cf7e5c2a920dac99d46a32  relay.js
+150c7d6e5f206f659de34dbf5a2e2ddd4bff65467d2131a8d10c879a9639de1e  supervisor.js
 WORKFLOW
 curl -fsSL --retry 3 https://www.gnu.org/licenses/agpl-3.0.txt -o LICENSE
 echo '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE' | sha256sum -c -

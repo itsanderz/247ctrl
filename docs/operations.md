@@ -10,7 +10,7 @@ During broadcasts the server reports detected input, reader and output problems 
 
 The private alerts.json file holds up to 100 pending messages across restarts. If full, new alerts remain in Activity only. A different webhook URL cannot receive this backlog. Delivery can repeat if a response is lost. Check disk space if Activity reports memory-only alerts. Use an independent uptime monitor to detect a host outage.
 
-## Upgrade to 0.7.0
+## Upgrade to 0.8.0
 
 Use the dashboard for large files. The legacy single-request upload API retains a 10 GB limit. Keep the data directory on a filesystem supporting hard links and atomic renames. Back up paused upload metadata and its hash journal together with the partial file. A paused 0.4 upload can finish after upgrade. Use the original backup when rolling back.
 
@@ -47,7 +47,7 @@ Keep the control port private. The default local dashboard has no login and is i
 
 1. Add matched H.264/AAC MP4 clips, up to 100 GB each through the resumable dashboard uploader. Use consistent stream layout, frame rate, audio, resolution, time base, GOP and bitrate. Only some compatibility checks are automatic.
 2. Arrange videos with the arrows. Click the title for a preview. Local test loops packets into a null sink without publishing.
-3. Add full RTMP or RTMPS destinations, including keys. Review & go live sends the playlist to every listed output. Check each platform's own ingest dashboard. 247 runs one FFmpeg stream-copy process per destination and reports process progress, not viewer delivery. Use **Apply queue now** for compatible changes to a playing queue. Each failed destination retries independently starting after 2 seconds and increasing by 1.5× up to 30 seconds, then every five minutes after 15 retries. A minute of operation resets the failure count. Stop cancels retries. Check access and destination settings during extended outages. Local playout does not resume automatically by default.
+3. Add full RTMP or RTMPS destinations, including keys. Review & go live sends the playlist to every listed output. Check each platform's own ingest dashboard. 247 runs one FFmpeg stream-copy process per destination and reports process progress, not viewer delivery. Enable **Check automatically** with a playback address to verify each receiver independently. After a disconnection, the incident stays open until a clean receiver sample. With manual checks, repeat a failed check yourself. Each failed destination retries independently starting after half a second for an established connection or two seconds for a new one and increasing by 1.5× up to 30 seconds, then every five minutes after 15 retries. A minute of operation resets the failure count. Stop cancels retries. Check access and destination settings during extended outages. Local playout does not resume automatically by default.
 4. The homepage graph is a simulation. Managed hosting is planned.
 
 ## Live takeover (experimental)

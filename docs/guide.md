@@ -232,7 +232,7 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 
 **The dashboard shows seconds instead of frames.** Some FFmpeg versions report only output time during stream copy. Check that the number advances past the end of your clip. Verify picture and sound separately at the destination.
 
-**One destination stopped.** Check its platform status, stream key and ingest URL. Retries start after two seconds and back off to 30 seconds. After 15 retries, the affected publisher tries every five minutes until recovery or Stop. Choose **Retry now** to skip the wait. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
+**One destination stopped.** Check its platform status, stream key and ingest URL. A previously working output gets a quick retry after half a second. Initial connection failures wait two seconds. Further failures back off to 30 seconds. After 15 retries, the affected publisher tries every five minutes until recovery or Stop. Choose **Retry now** to skip the wait. Other outputs can continue. Stopping the channel to edit a key interrupts all destinations.
 
 **The dashboard says Stalled.** Check whether the frame counter advances and whether the receiving platform still shows video. The supervisor restarts a publisher after 20 seconds without initial progress or 10 seconds without further progress.
 
@@ -252,7 +252,7 @@ For an unattended channel, use a service supervisor with a durable data director
 
 **If the picture stutters**, check Activity. Three consecutive ten-second windows below 92% of the playlist frame rate trigger a warning on builds that report video counters. Two healthy windows clear it. Variable frame rates can affect this estimate. Check upload and CPU first. A stalled publisher is recycled independently. Retry now skips its current delay. After repeated failures check the stream key and provider status. Stop and restart after correcting the settings.
 
-**For periodic checks**, add a playback URL and select Sample every five minutes. Checks run on the server, one at a time, with a 15-second timeout. A failed sample leaves publishers running. Activity records receiver status changes. **Health report** downloads a local summary with anonymous output slots, counters and event categories. Review before sharing. Nothing is sent automatically. Use StreamerToolkits for OBS-specific checks.
+**For periodic checks**, add a playback URL and select **Check automatically**. Healthy receivers are sampled every five minutes. After a failed or flagged sample the next check is due in 15 seconds, then one minute, then every five minutes. A reconnect triggers a fresh check after three seconds of progress. The oldest due check goes first on the next five-second scheduler tick. Checks run on the server, one at a time, with a 15-second timeout. A failed sample leaves publishers running. Activity records receiver status changes. **Health report** downloads a local summary with anonymous output slots, counters and event categories. Review before sharing. Nothing is sent automatically. Use StreamerToolkits for OBS-specific checks.
 
 ## Activity and feedback
 

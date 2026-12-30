@@ -1,5 +1,11 @@
 # Patch notes
 
+## 0.8.0 — Verify playback after recovery
+
+- Select **Check automatically** with a receiver URL to check delivery after reconnects and retry failed or flagged samples sooner.
+- Keep incidents open during rechecks. View the next check in Mission Control and inspect recovery through read-only MCP.
+- Retry an interrupted publisher independently after half a second. Track stalls with a monotonic clock so system clock changes do not restart healthy media workers.
+
 ## 0.7.0 — Keep scheduled switches through restarts
 
 - Restore timed playlist switches in Always on and auto-resuming broadcasts. Stop still cancels the plan.
