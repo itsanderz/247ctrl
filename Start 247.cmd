@@ -24,7 +24,7 @@ if not exist "%TOOLS%" mkdir "%TOOLS%" || goto storage
 set "ARCHIVE=%TOOLS%\node-%RANDOM%-%RANDOM%.zip"
 curl.exe --fail --location --proto "=https" --retry 2 --connect-timeout 15 --max-time 600 --progress-bar -o "%ARCHIVE%" "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip" || goto network
 echo   Verifying the download...
-powershell.exe -NoProfile -NonInteractive -Command "if ((Get-FileHash -LiteralPath $env:ARCHIVE -Algorithm SHA256 -ErrorAction Stop).Hash -ne '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366') { exit 1 }" || goto checksum
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $file=[IO.File]::OpenRead($env:ARCHIVE); try { $hex=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($file)).Replace('-','') } finally { $file.Dispose() }; if ($hex -ne '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366') { exit 1 }" || goto checksum
 tar.exe -xf "%ARCHIVE%" -C "%TOOLS%" "node-v22.24.0-win-x64/node.exe" || goto storage
 del /q "%ARCHIVE%"
 :launch
