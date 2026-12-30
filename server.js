@@ -14,7 +14,7 @@ import {spawn,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {pipeline} from 'node:stream/promises'
 import {Transform} from 'node:stream'
-import {randomUUID,createHash,timingSafeEqual} from 'node:crypto'
+import {createHmac,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 process.umask(0o077)
@@ -198,8 +198,7 @@ function diagnostics(){
  const age=at=>at?Math.max(0,now-at):null
  const elapsed=state.videos.reduce((sum,v)=>sum+v.duration,0)
  const bytes=state.videos.reduce((sum,v)=>sum+v.size,0)
- let freeBytes=null
- try{const disk=fs.statfsSync(dir);freeBytes=disk.bavail*disk.bsize}catch{}
+ const freeBytes=diskFree()
  const mode=!jobs.length?'idle':testing?'test':'broadcast'
  const source=relay?.state
  const recent=events.slice(0,20).map(({at,level,message})=>{
@@ -224,6 +223,27 @@ function diagnostics(){
   outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
    issues:j.issues,peakDriftMs:j.peakDriftMs,delivery:j.delivery,checkedAgeMs:age(j.checked),degraded:!!j.degraded,rate:j.rate,fps:j.fps||null,progressAgeMs:age(j.updated),retries:j.retries,retryInMs:j.nextRetry?Math.max(0,j.nextRetry-now):null})),
   recent}
+}
+// Bind the dashboard review to this process and the exact private routing configuration.
+const reviewKey=randomUUID()
+function review(){
+ return createHmac('sha256',reviewKey).update(JSON.stringify([snapshot(),state.outputs,resume])).digest('hex')
+}
+function diskFree(){
+ try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
+}
+async function rehearsal(){
+ const tmp=fs.mkdtempSync(dir+'/.sample-')
+ try{
+  const file=tmp+'/sample.mp4'
+  const ff=(...args)=>run('ffmpeg',['-nostdin','-hide_banner','-nostats',...args],{timeout:15000,killSignal:'SIGKILL'})
+  await ff('-f','lavfi','-i','testsrc2=s=480x270:r=24','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','3','-c:v','libx264','-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',file)
+  const {stdout,stderr}=await ff('-stream_loop','1','-i',file,'-map','0:v','-map','0:a','-af','volumedetect','-progress','pipe:1','-f','null','-')
+  const frames=Number([...stdout.matchAll(/^frame=(\d+)/gm)].at(-1)?.[1])
+  const peak=Number(stderr.match(/max_volume: (-?[\d.]+) dB/)?.[1])
+  check(frames>=144&&peak>-60,'Could not verify the sample picture and audio.')
+  return {frames,clip:fs.readFileSync(file,'base64')}
+ }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
 function snapshot(){
  return JSON.stringify([state.videos.map(v=>v.id),state.outputs.map(o=>o.id),state.live,state.qualityPolicy])
@@ -297,7 +317,7 @@ const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
  const json=(o,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(o))}
  try{
   if(origin&&req.headers.host!==new URL(origin).host)return json({},403)
@@ -330,7 +350,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
   if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
-  if(!hosted&&!post&&['/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
+  if(!hosted&&!post&&['/launch.js','/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
@@ -367,7 +387,7 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
-  if(!hosted&&!post&&url==='/api/state')return json({standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
+  if(!hosted&&!post&&url==='/api/state')return json({serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools})
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
@@ -462,7 +482,10 @@ const server=http.createServer(async(req,res)=>{
     check(['Downloading','Optimizing'].includes(importing?.phase),'No active download.')
     controller.abort();return json({ok:true})
   }
-  if(url==='/api/workflow'){check(!busy||d.action!=='arm','Wait for media preparation.');return json(pilot.configure(d))}
+  if(url==='/api/workflow'){
+   if(d.action==='preview')return json({...pilot.configure(d),names:state.outputs.map(o=>o.name),review:review()})
+   if(d.action==='arm'&&d.recipe?.target==='broadcast'&&(req.headers.origin||'review' in d))check(d.review===review(),'Channel changed. Preview the workflow again.')
+   check(!busy||d.action!=='arm','Wait for media preparation.');return json(pilot.configure(d))}
   if(url==='/api/stop'){
    stop()
    if(resume)state.broadcast=false
@@ -491,6 +514,13 @@ const server=http.createServer(async(req,res)=>{
   check((staging||!jobs.length)&&!busy,'Stop playout before making changes.')
   check(staging||!pilot.enabled(),'Pause Autopilot before changing destinations, deleting clips or starting manually.')
   const i=state.videos.findIndex(v=>v.id===d.id)
+  if(url==='/api/rehearse'){
+   check(tools&&!state.videos.length,'Use Local test with your own playlist.')
+   busy=true
+   try{return json(await rehearsal())}
+   catch{throw Error('Sample failed. Check free space and FFmpeg support for H.264 and AAC.')}
+   finally{busy=false}
+  }
   if(url==='/api/audit'){
     busy=true
     try{
@@ -543,6 +573,7 @@ const server=http.createServer(async(req,res)=>{
   else if(url==='/api/remove'&&i>=0){state.videos.splice(i,1);save();fs.rmSync(dir+'/'+d.id+'.mp4',{force:true})}
   else if(url==='/api/move'&&i>=0){const j=i+(d.down?1:-1);if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]}
   else if(url==='/api/start'){
+    if('review' in d||(d.test!==true&&req.headers.origin))check(d.review===review(),'Your channel changed. Review the current sources and destinations again.')
     if('initialOutputs' in d)check(d.confirm===true&&d.initialOutputs!==null,'Confirm the initial output selection.')
     broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)
   }else return json({},404)

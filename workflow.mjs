@@ -2,14 +2,21 @@
 export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:00',minutes:60,target:'rehearsal'}
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function validate(w){
+ const continuous=w?.continuous===true
+ if(continuous){w={...w};delete w.continuous}
  requireThat(w&&Object.keys(w).sort().join()===Object.keys(defaults).sort().join()&&w.version===1,'Expected a complete version 1 workflow.')
  requireThat(typeof w.channel==='string'&&/^[a-z0-9_]{0,25}$/.test(w.channel),'Use a lowercase Twitch login, not a URL.')
  requireThat(['playlist','recent','shuffle'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
  requireThat(typeof w.start==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)&&Number.isInteger(w.minutes)&&w.minutes>=1&&w.minutes<=1440,'Choose a UTC start and 1–1440 minutes.')
  requireThat(['rehearsal','broadcast'].includes(w.target),'Choose rehearsal or broadcast.')
+ if(continuous){
+  requireThat(!w.channel&&w.order!=='shuffle','Continuous playback uses a fixed queue. Choose a daily schedule for discovery or daily shuffle.')
+  return {...w,continuous:true}
+ }
  return {...w}
 }
 export function windowAt(w,now){
+ if(w.continuous)return {start:now,end:Number.MAX_SAFE_INTEGER,active:true,next:now}
  const [h,m]=w.start.split(':').map(Number)
  let start=Math.floor(now/86400000)*86400000+(h*60+m)*60000
  if(start>now)start-=86400000

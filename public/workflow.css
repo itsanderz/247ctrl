@@ -20,3 +20,19 @@
 #pilot #wfNotice:not(:empty){margin-top:14px;color:#f9cf95}
 @media(max-width:900px){#pilot .wfPath{grid-template-columns:1fr 1fr}#pilot .wfPath section+section:before{content:none}}
 @media(max-width:570px){#pilot .wfPath{grid-template-columns:1fr}#pilot .wfPath section+section:before{content:'↓';left:50%;top:-23px}#pilot .wfBar button{font-size:13px;padding:8px 11px}}
+
+#launch section,.launchActions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#launch section{padding:18px 22px;background:linear-gradient(115deg,#211c34,#131318 64%);border:1px solid #403650;border-radius:16px;margin-bottom:16px;justify-content:space-between}
+#launch section>div:first-child{flex:1 1 280px}
+#launch p,#capacity{font-size:14px;color:#c7c4d5;line-height:1.5;margin:5px 0}
+#launch a{font-size:14px;color:#c5afff}
+#launch dialog{max-width:min(92vw,520px);overflow-wrap:anywhere}
+#launch dialog p{margin:16px 0}
+#launch video{width:100%;border-radius:10px;margin-bottom:16px}
+#launch li{padding:4px}
+#launch [hidden]{display:none!important}
+#launch #reviewError,#capacity+[role=alert]{color:#ffbfac}
+#pilot #wfAlways{width:auto;min-height:0;accent-color:#af93ff}
+
+#pilot label.always{display:flex;align-items:center;gap:8px;cursor:pointer}
+#pilot .always input{margin:0}

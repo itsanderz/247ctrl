@@ -88,6 +88,7 @@
   "workflow.test.mjs",
   "intake.mjs",
   "obs.mjs",
+  "public/launch.js",
   "public/intake.js",
   "intake.test.mjs",
   "reliability.mjs",

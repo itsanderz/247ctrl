@@ -52,7 +52,8 @@ async function refresh(){
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
  $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
- $('#standby').hidden=running
+ launchView(data,uploading)
+ $('#standby').hidden=running||!outputs.length
  $('#standby').disabled=busy||!tools||!videos.length||!outputs.length
  $('#promote').hidden=!data.standby
  $('#promote').disabled=!data.standby?.ready
@@ -71,7 +72,7 @@ async function refresh(){
  const r=data.relay
  renderRules(r?.quality,busy)
  const seconds=videos.reduce((sum,v)=>sum+(v.duration||0),0)
- const healthy=jobs.filter(j=>j.status==='running'&&Date.now()-j.updated<5000).length
+ const healthy=jobs.filter(j=>j.status==='running'&&data.serverTime-j.updated<5000).length
  $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
  $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
  $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
@@ -89,22 +90,22 @@ async function refresh(){
   !outputs.length?'Add a destination when you’re ready to broadcast.':
   data.standby?.active?'Only the selected outputs are live here. Take over adds the remaining outputs. Stop their previous publisher first.':
   data.standby?'This server is playing locally. Before taking over, stop the previous publisher and disable its automatic restart. Restart standby after playlist changes.':
-  !running?'Choose Local test to rehearse, or Go live to start your playlist.':''
+  !running?'Choose Local test to rehearse, or review destinations to go live.':''
 
  $('#source').textContent=r?'Source · '+r.source+(data.liveConfigured?' · Shield backup '+r.backup+' · Live input '+r.live+' · '+r.switches+' switches':' · Shared reader'):data.liveConfigured?'Live source saved':'Playlist only'
  $('#live button').disabled=$('#clear').disabled=busy
  $('#clear').hidden=!data.liveConfigured
  if(data.mode==='test'&&healthy===1)$('#state').textContent=data.standby?(data.standby.ready?'Standby ready':'Checking standby'):'Local rehearsal'
- if(data.mode==='broadcast'&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
+ if(data.mode==='broadcast'&&jobs.length&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
  if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed'))$('#state').textContent='Check outputs'
  $('#jobs').replaceChildren(...jobs.map((j,i)=>{
-  const age=Math.max(0,Math.floor((Date.now()-j.updated)/1000))
+  const age=Math.max(0,Math.floor((data.serverTime-j.updated)/1000))
   const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+(j.rate??j.fps)+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':
-    j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-Date.now())/1000))+'s':j.status
+    j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-data.serverTime)/1000))+'s':j.status
   const line=el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
   if(data.mode!=='test'&&outputs[i]){
     if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
-    const seconds=Math.max(0,Math.floor((Date.now()-j.checked)/1000))
+    const seconds=Math.max(0,Math.floor((data.serverTime-j.checked)/1000))
     const result=j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
     line.append(el('div',result+(j.checked?' · '+seconds+'s ago':'')+(j.checked&&seconds>60?' · stale':'')))
     if(j.issues?.length){
@@ -125,18 +126,24 @@ async function refresh(){
  const signature=JSON.stringify([videos,outputs,busy]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
- const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('video').src='/video/'+id;$('dialog').showModal()})
+ const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;$('#clipPlayer').showModal()})
  const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
  up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
  row('#videos',preview,up,down,...busy?[]:[el('button','Repeat',()=>action('repeat',{id})),el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
  })
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
- }catch{$('#state').textContent='Server unreachable'}
+ }catch{
+  $('#state').textContent='Server unreachable'
+  $('#step').textContent='Connection lost'
+  $('#why').textContent='Current delivery is unknown. Check the server connection and platform preview.'
+  $('#start').disabled=$('#test').disabled=true
+ }
 }
 $('#discardUpload').onclick=()=>{if(confirm('Delete the incomplete upload?'))action('transfer',{action:'discard'})}
 $('#upload').onchange=async e=>{
  const f=e.target.files[0]
  if(!f)return
+ if(!checkSpace(f,data)) {e.target.value='';return}
  const abort=new AbortController(),progress=msg=>$('#info').textContent=msg
  uploading=true
  $('#pauseUpload').hidden=false
@@ -169,10 +176,10 @@ $('#promote').onclick=()=>{
  if(session&&confirm('Is the previous publisher stopped? Take over all configured outputs now?'))action('promote',{session,confirm:true})
 }
 $('#test').onclick=()=>action('start',{test:true})
-$('#start').onclick=()=>confirm('Broadcast this playlist to all configured destinations?')&&action('start')
+$('#start').onclick=()=>reviewStart(data)
 $('#stop').onclick=()=>action('stop')
-$('.close').onclick=()=>$('dialog').close()
-$('dialog').onclose=()=>$('video').removeAttribute('src')
+$('.close').onclick=()=>$('#clipPlayer').close()
+$('#clipPlayer').onclose=()=>$('#clipPlayer video').removeAttribute('src')
 let poll
 async function pollState(){
  clearTimeout(poll)
