@@ -80,7 +80,7 @@ function launchView(s,uploading){
  $('#cancelQueue').hidden=!plan
  queueLabels()
  swap.disabled=busy||blocked||s.relay?.backup!=='ready'
- notice.textContent=plan&&update==='scheduled'?(plan.when==='time'?'Scheduled for '+new Date(plan.at).toLocaleString():'Switching after this clip · about '+Math.ceil((s.relay.clip?.remainingMs||0)/1000)+'s left')+(plan.persistent?'. Survives restart. Stop cancels the switch.':'. Stop or restart cancels the switch.'):
+ notice.textContent=plan&&update==='scheduled'?(plan.when==='time'?'Scheduled for '+new Date(plan.at).toLocaleString():(plan.deferred?'Switch delayed. Retrying after this clip · about ':'Switching after this clip · about ')+Math.ceil((s.relay.clip?.remainingMs||0)/1000)+'s left')+(plan.persistent?'. Survives restart. Stop cancels the switch.':'. Stop or restart cancels the switch.'):
   update==='checking'?'Checking the new queue while playback continues…':
   s.queueChanged&&update==='rejected'?'Switch cancelled. The previous queue is still selected. Check encoding and try again.':
   s.queueChanged?'Saved for next start. Switch sooner during this session.':update==='applied'?'Updated queue in use.':update==='cancelled'?'Change cancelled.':''

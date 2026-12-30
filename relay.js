@@ -126,7 +126,19 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[]){
      drain(next)
      return
     }
-   }else if(!timed)reject(next)
+   }else if(!timed){
+    // A late request can lose the race to the next keyframe. Keep playing
+    // the current queue and warm once more near the next clip boundary.
+    if(state.pending.deferred)reject(next)
+    else{
+     clearTimeout(pending.deadline)
+     retire(next)
+     pending.candidate={clips:next.clips}
+     pending.started=false
+     state.pending.deferred=true
+     note('Next reader still warming. Retrying after this clip.','warning')
+    }
+   }
   }
   if(boundary){
    s.index=(s.index+1)%s.clips.length
