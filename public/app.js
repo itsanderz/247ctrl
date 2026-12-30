@@ -175,8 +175,8 @@ const goalMeta={
   note:'Rehearsal rule: Test a disconnect and recovery against a private rehearsal before showtime so keyframes and audio settings match cleanly.'}
 }
 const runMeta={
- local:{tag:'LOCAL QUICK START',where:'on your computer',eta:'~60 sec to private test',btn:'Download & run locally →',modal:'install',
-  step1:'Download 247ctrl and double-click Start 247.command (Mac) or Start 247.cmd (Windows) to open Mission Control locally.'},
+ local:{tag:'LOCAL QUICK START',where:'on your computer',eta:'Free private demo',btn:'Download & run locally →',modal:'install',
+  step1:'Choose your operating system and follow the setup steps to open Mission Control.'},
  hetzner:{tag:'SERVER OPTIONS',where:'on a hosted server',eta:'Compare providers',btn:'Compare hosting options ↗',href:'/deploy',
   step1:'Choose a host with enough space for your playlist and enough monthly transfer for each destination. Follow its setup guide.'},
  vps:{tag:'DOCKER + SSH SERVER',where:'on your Linux server',eta:'~3 min · Docker Compose',btn:'Read Docker server setup →',href:'/docs#server-setup',
@@ -335,3 +335,28 @@ document.addEventListener('keydown',event=>{
 })
 window.addEventListener('hashchange',()=>revealPanel(location.hash))
 revealPanel(location.hash)
+
+
+// Suggest a download without preventing users from choosing another computer.
+const downloads={
+ windows:['Windows ZIP','247-product.zip','Extract the entire ZIP to a folder you’ll keep.','Double-click Start 247.cmd in the extracted folder.','Approve any missing tools. Keep the window open while streaming.','First launch may download about 155 MB. No Docker or administrator account required for native setup.'],
+ debian:['Linux package (.deb)','247ctrl-linux.deb','Open the .deb in your software installer and choose Install.','Launch 247ctrl from Applications.','If asked, press Y then Enter to download Node.js. Keep the terminal open.','The package installs FFmpeg through your system. On x64 and ARM64, setup can download Node.js for your user account.'],
+ linux:['Linux ZIP','247-product.zip','Install FFmpeg and ffprobe using your software manager.','Extract the ZIP and open a terminal in the 247 folder.','Run sh "./Start 247.sh" and follow the prompts.','Use a recent Linux distribution with curl, xz and tar. Keep the terminal open while streaming.'],
+ mac:['Mac ZIP','247-product.zip','Unzip the download and open the 247 folder.','Double-click Start 247.command.','Leave the terminal open for native playback.','Use Node.js 22+ and FFmpeg, Homebrew or running Docker Compose.']
+}
+const systemPicker=$('#computerOS')
+function showDownload(){
+ const [label,file,first,second,third,note]=downloads[systemPicker.value]
+ $('#osDownload').textContent='Download '+label
+ $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/'+file
+ $('#osSteps').replaceChildren(...[first,second,third].map(text=>{
+  const li=document.createElement('li')
+  li.textContent=text
+  return li
+ }))
+ $('#osNote').textContent=note
+}
+const platform=navigator.userAgentData?.platform||navigator.platform||''
+systemPicker.value=/^Win/i.test(platform)?'windows':/Linux/i.test(platform)?'debian':'mac'
+systemPicker.onchange=showDownload
+showDownload()

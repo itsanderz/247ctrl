@@ -13,15 +13,20 @@ You can also run the local package on an existing server. Keep the admin port pr
 
 ## Local setup
 
-Extract the package into a folder you’ll keep. Native installs store your playlist, recordings and credentials in the data folder beside the app.
+Choose your operating system under **Run locally for free**. Keep your computer awake while streaming. You can try a private demo without a stream key.
 
-- **macOS** — Double-click `Start 247.command`. Keep the terminal window open. If Homebrew is installed, the launcher can use it to install missing tools.
-- **Windows** — Start Docker Desktop, then double-click `Start 247.cmd`.
-- **Linux** — Run `sh "./Start 247.command"` in the extracted folder.
+- **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. If prompted, press Y to install missing Node.js and FFmpeg tools for your account. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
+- **Ubuntu or Debian desktop** — Open the .deb in your software installer and choose **Install**. Launch **247ctrl** from Applications. If asked, press Y and Enter for a private Node.js download. If the file opens as an archive, use **Open With** and select your software installer.
+- **Other Linux desktops** — Extract the ZIP, open a terminal in the 247 folder and run `sh "./Start 247.sh"`. Install FFmpeg and ffprobe with your software manager. Setup can download Node.js for recent glibc-based x64 and ARM64 systems with curl, xz, tar and sha256sum. Other systems need Node.js 22 or newer installed first.
+- **macOS** — Extract the ZIP and double-click `Start 247.command`. Use Node.js 22+ with FFmpeg, Homebrew or Docker Compose.
 
-On macOS or Linux, use Node.js 22 or later with FFmpeg and ffprobe, or a running Docker Compose installation. Docker keeps media in a named volume. Changing the project folder name or switching between Docker and native mode can make an existing library appear empty.
+**When you see Ready**, Mission Control opens in your browser. If it does not open, visit `http://127.0.0.1:3247/dashboard`. Choose **Try private demo**. Keep the launcher window open and press Ctrl+C there when you want to stop native playback.
 
-Open `http://127.0.0.1:3247/dashboard`. You should see **Channel offline** and an **Add video** button. If you see **FFmpeg missing**, check that both ffmpeg and ffprobe are on the server’s PATH and restart 247ctrl.
+**Returning users** — Keep the entire original folder. An existing native library beside the app takes priority. Start Docker Desktop first if you already use a Docker library. Reuse the same Compose project folder. If Docker is unavailable, decline the separate native library prompt to avoid seeing an empty playlist.
+
+**Where your files live** — New native Windows installs use `%LOCALAPPDATA%\247ctrl\data`. Linux uses `~/.local/share/247ctrl/data` unless XDG_DATA_HOME is set. Native Mac installs keep data beside the app. Preserve the entire data folder, including hidden keys. Native Twitch imports also need yt-dlp.
+
+**If setup stops**, check your connection and available disk space, then reopen the launcher. Do not bypass a failed checksum or security warning. If port 3247 belongs to another app, close it only if you recognize it.
 
 **Keep this port private.** The local dashboard has no login. Anyone who can reach it can control the channel. For a server you manage yourself, forward the port with `ssh -N -L 3247:127.0.0.1:3247 user@host` from your computer.
 

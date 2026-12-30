@@ -1,5 +1,5 @@
 """Run on a disposable, idle desktop runner using a new private library."""
-import http.server,json,os,pathlib,shutil,subprocess,sys,tempfile,threading,time,urllib.request
+import http.server,json,os,pathlib,subprocess,sys,tempfile,threading,time,urllib.request
 
 win=os.name=='nt'
 url='http://127.0.0.1:3247'

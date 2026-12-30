@@ -8,6 +8,17 @@ Run a 24/7 channel on Twitch or YouTube from your own recordings. Try a private 
 
 ## Quick start
 
+| Computer | Download | First launch |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract All, then double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and double-click `Start 247.command` |
+
+[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.9.5)
+
+### Run from source
+
 For the current source, install Git, Node.js 22 or newer, FFmpeg and ffprobe. Twitch imports also use yt-dlp. No npm install is required.
 
 ```sh

@@ -32,10 +32,10 @@ For guide changes run `npm run build:docs`. For release builds with Python 3 and
 
 ## Start
 
-Extract the package to a permanent writable folder. Double-click **Start 247.command** on macOS or **Start 247.cmd** on Windows. On Linux run `sh "./Start 247.command"`. Open the [dashboard](http://127.0.0.1:3247/dashboard) if your browser doesn't open. A second launch reuses the healthy local service. The launcher never starts a broadcast.
+Start with the [desktop setup guide](guide.md#local-setup). New Windows and Linux installations use the current user's application data directory. Preserve that folder, including the vault key, across upgrades. Use the same launcher on every start.
 
-- macOS and Linux use existing Node 22+, FFmpeg and ffprobe when available. If those are missing, start Docker with Compose or use an existing Homebrew installation. The launcher can install missing Node and FFmpeg packages through Homebrew. Native media lives in data/ next to the app. Keep that folder when upgrading. Keep the terminal open and use Ctrl-C to stop.
-- Windows requires running Docker Desktop with recent Compose. The container uses the Compose project's media volume. Keep the same project directory name across updates. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Never delete the volume unless you want to erase your library. Docker and native storage are separate. On Unix use SETUP_MODE=native or SETUP_MODE=docker to select explicitly.
+- On a machine with a Docker library, keep the same project directory name. Start Docker before launching 247ctrl. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Do not delete the media volume.
+- Use SETUP_MODE=native or SETUP_MODE=docker to select a runtime explicitly. These runtimes have separate storage. Linux packages install the application under /usr/lib/247ctrl. Docker users should continue starting Compose from their original project directory.
 - For AI assistance, attach the extracted package and paste SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.
 - Verify readiness with `curl -fsS http://127.0.0.1:3247/api/health`. Twitch readiness is separate and optional. This checks local tools and HTTP service only.
 

@@ -1,6 +1,10 @@
 # Patch notes
 
-## Unreleased
+## 0.9.5 — Desktop setup
+
+- Windows x64 can run natively with verified per-user tools.
+- Ubuntu and Debian users can install a desktop shortcut. Other Linux users have a dedicated launcher.
+- The download dialog suggests a package and shows steps for the selected operating system.
 
 - Open setup from the platform logos, browse guides separately and find community links under Support.
 - Verify pinned installer assets before enabling guided server creation.

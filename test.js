@@ -57,7 +57,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  const list=execFileSync('tar',['tzf','-'],{input:src}).toString()
  assert.deepEqual(list.trim().split('\n').sort(),JSON.parse(fs.readFileSync('docs/source.json')).sort())
  assert.match(list,/public\/index.html/);assert.doesNotMatch(list,/feedback.jsonl|activity.json|state.json|waitlist.jsonl|\.fonts|\.hetzner-token/)
- for(const member of ['Start 247.command','Start 247.cmd','SETUP.txt','skills/setup-247/SKILL.md','healthcheck.js'])assert.ok(list.split('\n').includes(member))
+ for(const member of ['Start 247.command','Start 247.cmd','Start 247.sh','bin/desktop.mjs','desktop/build-deb.sh','SETUP.txt','skills/setup-247/SKILL.md','healthcheck.js'])assert.ok(list.split('\n').includes(member))
  assert.match(await (await get('/setup-prompt')).text(),/setup-247/)
  for(const member of ['docs/guide.md','docs/build.mjs','CONTRIBUTING.md','public/dashboard-preview.png','.github/ISSUE_TEMPLATE/bug.yml'])assert.ok(list.split('\n').includes(member))
  const docs=await (await get('/docs')).text()

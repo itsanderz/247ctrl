@@ -118,7 +118,7 @@ OBS</a>
 <span class="wizEta" id="wizPlanEta">~60 sec to private test</span>
 </div>
 <ol class="stepList" id="wizPlanSteps">
-<li>Download 247ctrl and double-click <code>Start 247.command</code> (Mac) or <code>Start 247.cmd</code> (Windows) to open Mission Control locally.</li>
+<li>Choose your operating system and follow the setup steps.</li>
 <li>Click <strong>Try private demo</strong> with zero keys, then paste a public Twitch VOD URL (up to 100 GB) or drop compatible MP4s.</li>
 <li>Copy the built-in <code>[Rerun]</code> notice, arm <strong>Encore</strong> for your main Twitch handle, and review your separate replay channel before going live.</li>
 </ol>
@@ -244,16 +244,31 @@ OBS</a>
 <div class="eyebrow">Step 1 of 2 · Choose how to start</div>
 <h2 id="startTitle">Start your 24/7 channel</h2>
 <p>Self-host 247ctrl for free. Rehearse privately first—nothing broadcasts until you review and confirm your destinations.</p>
-<button class="route" data-open="install"><strong>1. Try on my computer first (60 sec, free) →</strong><span>Download the app and run a private demo. No stream key required.</span></button>
+<button class="route" data-open="install"><strong>1. Try on my computer →</strong><span>Download the app and run a private demo. No stream key required.</span></button>
 <button class="route" data-open="server"><strong>2. Run on a server →</strong><span>Keep streaming with your laptop closed.</span></button>
 <button class="route" data-open="agents"><strong>3. Set up with my AI assistant →</strong><span>Copy a verified prompt for Claude Code, Codex, Gemini CLI, or Antigravity.</span></button>
 <div class="modalFooterLinks"><span>Platform playbooks:</span><a href="/guides/twitch-vod-playlist">Twitch 24/7 →</a><a href="/guides/youtube-24-7">YouTube 24/7 →</a></div>
 </dialog>
 
-<dialog id="install"><button class="close icon" aria-label="Close" data-icon="close"></button><div class="eyebrow">Self-hosted · Local quick start</div><h2>Run 247ctrl locally</h2><p>Extract the download, then double-click <strong>Start 247.command</strong> on Mac or <strong>Start 247.cmd</strong> on Windows. Your private Mission Control dashboard opens automatically.</p>
-<p>Mac and Linux use Node 22+ and FFmpeg, or Docker Compose. Homebrew can install missing tools. Windows needs Docker Desktop. On Linux run <code>sh "./Start 247.command"</code>.</p>
-<div class="row"><a class="button primary" href="/source">Download 247ctrl</a><button data-open="agents">Use AI assistant</button><button data-open="startHere">← Back</button></div>
-<p id="setupStatus" role="status">Next: in Mission Control, click <strong>Try private demo</strong> to verify playback before adding Twitch or YouTube.</p><p><a href="/docs#local-setup">Setup instructions for your device →</a></p><a class="button local" href="/dashboard" hidden>Open dashboard ↗</a></dialog>
+<dialog id="install" aria-labelledby="installTitle">
+<button class="close icon" aria-label="Close" data-icon="close"></button>
+<div class="eyebrow">Local setup</div>
+<h2 id="installTitle">Run 247ctrl on your computer</h2>
+<label for="computerOS">Operating system</label>
+<select id="computerOS">
+<option value="windows">Windows 10 or 11 · x64</option>
+<option value="debian">Ubuntu or Debian · desktop</option>
+<option value="linux">Other Linux distributions</option>
+<option value="mac">macOS</option>
+</select>
+<div class="installSteps" aria-live="polite">
+<ol id="osSteps"></ol>
+<p id="osNote"></p>
+</div>
+<a class="button primary" id="osDownload" href="/source">Download 247ctrl</a>
+<p id="setupStatus">When Mission Control opens, select <strong>Try private demo</strong>. No stream key needed.</p>
+<div class="row"><a href="/docs#local-setup">Setup help</a><button data-open="agents">Use AI assistant</button><a class="button local" href="/dashboard" hidden>Open dashboard ↗</a></div>
+</dialog>
 
 <dialog id="server" aria-labelledby="serverTitle"><button class="close icon" aria-label="Close" data-icon="close"></button>
 <div class="eyebrow">Self-hosting · Always on</div><h2 id="serverTitle">Choose your server</h2>

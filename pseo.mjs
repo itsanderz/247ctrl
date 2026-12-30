@@ -573,7 +573,7 @@ export function buildPseoPages(){
    crumbs:[['Home','/'],['Comparisons','/compare'],['vs '+c.name,'/compare/'+c.slug]],
    faqs:c.faqs,
    extraType:'SoftwareApplication',
-   extraFields:{applicationCategory:'MultimediaApplication',operatingSystem:'macOS, Linux, Windows (Docker)',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'}},
+   extraFields:{applicationCategory:'MultimediaApplication',operatingSystem:'macOS, Linux, Windows',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'}},
    body:`<div class="eyebrow">Honest Comparison · Open Source vs Hosted</div><h1>${esc(c.headline)}</h1><p class="pLead">${esc(c.desc)}</p>
    <div class="pCalloutGrid"><div class="pBox good"><strong>When 247ctrl wins</strong><p>${esc(c.when247)}</p></div><div class="pBox"><strong>When ${esc(c.name)} makes sense</strong><p>${esc(c.whenOther)}</p></div></div>
    <section class="pSection"><h2>Side-by-side comparison</h2><div class="pTableWrap"><table class="pTable"><thead><tr><th>Capability</th><th>247ctrl (Open Source)</th><th>${esc(c.name)}</th></tr></thead><tbody>${c.rows.map(([k,a,b])=>`<tr><td><strong>${esc(k)}</strong></td><td class="pWin">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div><p class="pNote">Published competitor tiers as researched; always verify current pricing on the vendor’s site.</p></section>

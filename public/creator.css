@@ -309,3 +309,14 @@
  .platformLink{font-size:12px;gap:4px}
  .platformLink .ico{width:18px;height:18px}
 }
+
+#install{width:min(540px,94vw);max-height:90dvh;overflow:auto}
+#install h2{font-size:clamp(25px,4vw,34px);margin:12px 0 20px}
+#install select{width:100%;font:inherit;padding:11px;border:1px solid #403a52;border-radius:10px;background:#16141f}
+.installSteps ol{padding-left:23px;line-height:1.5;font-size:15px}
+.installSteps li{margin-bottom:9px;padding-left:5px}
+.installSteps li::marker{color:var(--violet);font-weight:650}
+#install #osNote,#install #setupStatus{font-size:14px;color:#bbb8ca;line-height:1.5}
+#install #osDownload{display:flex;width:100%;justify-content:center;margin:16px 0 12px}
+#install #computerOS{margin-top:6px}
+#install .row{flex-wrap:wrap;gap:14px}
