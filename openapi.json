@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "247ctrl Broadcast Engine API",
-    "version": "0.9.5",
+    "version": "0.10.0",
     "summary": "Agent- and LLM-agnostic REST, SSE, and MCP API for self-hosted 24/7 Twitch & YouTube streaming.",
     "description": "Every state-mutating POST route requires the header `X-247: 1`. Stream keys are encrypted locally with AES-256-GCM and never returned in API responses.",
     "license": { "name": "AGPL-3.0-only", "url": "https://www.gnu.org/licenses/agpl-3.0.txt" }

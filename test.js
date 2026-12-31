@@ -469,6 +469,15 @@ test('Autopilot guide, timed cues, ratings and XMLTV follow the selected occurre
  assert.deepEqual(fs.readdirSync(archive).sort(),['A.mp4','B.mp4','C.mp4'])
 })
 
+test('Desktop download links and API metadata track the packaged version',()=>{
+ const {version}=JSON.parse(fs.readFileSync('package.json','utf8'))
+ assert.equal(JSON.parse(fs.readFileSync('openapi.json','utf8')).info.version,version)
+ const readme=fs.readFileSync('README.md','utf8')
+ const download='https://github.com/itsanderz/247ctrl/releases/download/v'+version+'/'
+ for(const name of ['247-product.zip','247ctrl-linux.deb'])assert.ok(readme.includes(download+name))
+ assert.ok(fs.readFileSync('public/app.js','utf8').includes(download))
+})
+
 test('Documentation builds identically from CRLF and LF and detects stale output',t=>{
  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'247-docs-'))
  t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}))

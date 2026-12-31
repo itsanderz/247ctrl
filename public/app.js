@@ -129,15 +129,15 @@ $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$(
 // 3-Click Personalized Launch Wizard
 const goalMeta={
  twitch:{tag:'TWITCH 24/7',title:'Stream Twitch replays',guide:'/guides/twitch-vod-playlist',guideLabel:'Open Twitch 24/7 playbook',
-  step2:'In Channel mode, add a Twitch replay URL or an MP4. Select Test privately to check playback.',
+  step2:'Select Choose & play privately for your first MP4. For a Twitch replay, skip to the control room, add the replay and select Test privately.',
   step3:'Connect Twitch with your replay channel key. Select Review stream and check the destination.',
   note:'Mark the stream as a rerun and add [Rerun] to the title. To pause replays when you go live, set up Encore with your main channel.'},
  youtube:{tag:'YOUTUBE 24/7',title:'Stream on YouTube Live',guide:'/guides/youtube-24-7',guideLabel:'Open YouTube 24/7 playbook',
-  step2:'Add your MP4s and select Test privately to check playback.',
+  step2:'Select Choose & play privately for your first MP4 or Test privately for an existing playlist.',
   step3:'Paste your YouTube stream key into Connect YouTube. Review the stream before sending, then check YouTube Studio.',
   note:'YouTube tip: Direct YouTube playlist links cannot be imported—upload your own MP4 exports. Keep originals since YouTube may not archive streams longer than 12 hours.'},
  both:{tag:'TWITCH + YOUTUBE 24/7',title:'Multistream 24/7 to Twitch & YouTube',guide:'/guides/multistream-bandwidth',guideLabel:'Plan multistream bandwidth',
-  step2:'Add your MP4s or Twitch replays and select Test privately. To go live, add a stream key for each platform.',
+  step2:'Select Choose & play privately for your first MP4. Stop the test before adding a stream key for each platform.',
   step3:'Select Review stream and check both destinations. For a schedule, open Studio mode and choose Autopilot.',
   note:'Bandwidth note: Each destination uses its own outbound stream (~3.99 TB/mo for 2 outputs at 6 Mbps). If one platform drops, the other stays live.'},
  shield:{tag:'LIVE / IRL SHIELD',title:'Protect a live broadcast with Shield failover',guide:'/guides/live-stream-backup',guideLabel:'Open Shield failover guide',
@@ -341,7 +341,7 @@ function showDownload(){
  }
  const [label,file,first,second,third,note]=downloads[systemPicker.value]
  $('#osDownload').textContent='Download '+label
- $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/'+file
+ $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/'+file
  $('#osSteps').replaceChildren(...[first,second,third].map(text=>{
   const li=document.createElement('li')
   li.textContent=text

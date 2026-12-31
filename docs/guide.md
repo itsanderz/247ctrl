@@ -13,7 +13,7 @@ You can also run the local package on an existing server. Keep the admin port pr
 
 ## Local setup
 
-Choose your operating system under **Run locally for free**. Keep your computer awake while streaming. Select **Try private demo** to play a sample clip.
+On the homepage, select **Download for free** and choose the operating system of the computer you’ll use. Keep that computer awake while streaming. If you see **Open Mission Control**, 247ctrl is already running.
 
 - **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. Press Y to approve missing tools, then Enter if prompted. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
 - **Ubuntu or Debian desktop** — Open the .deb in your software installer and choose **Install**. Launch **247ctrl** from Applications. If asked, press Y and Enter for a private Node.js download. If the file opens as an archive, use **Open With** and select your software installer.
@@ -69,13 +69,15 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 ## Your first stream
 
+Select **Search workspace** or press **Ctrl+K** (**⌘K** on Mac) to find a tool in Channel or Studio mode. Type a name, use the arrow keys to select a result and press Enter. Escape closes search.
+
 With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
 
-For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in either dashboard mode to play your playlist without sending it to a platform.
+For a rehearsal with your own recording, use a short MP4 you have permission to broadcast.
 
 1. Open **Control room** in Channel mode. If you configured a live source under Shield, a private test can also pull that feed.
-2. Select **Add video** and pick a recording, or drop a file on the playlist. Wait for its title to appear. Select a title to preview the file locally.
-3. Select **Test privately**. Let playback run longer than the clip to check that it loops. During playback the control room shows the current source, next recording and output status. The file preview opens your recording independently of the broadcast.
+2. On a new channel, select **Choose & play privately** and pick a recording. The test starts once the copy is ready. For an existing playlist, add any recordings with **Add video**, then select **Test privately** in either dashboard mode.
+3. Let playback run longer than the clip to check that it loops. During playback the control room shows the current source, next recording and output status. The file preview opens your recording independently of the broadcast.
 4. Select **Stop test**. Under **Destinations**, choose **Connect** beside Twitch or YouTube, or open **Custom RTMP / SRT**. Saving a destination leaves the stream off air. Choose **Review stream** to inspect where you will send video before you confirm.
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.

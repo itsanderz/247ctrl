@@ -94,7 +94,7 @@
      ${window.Ico.landscape()}
      <video muted playsinline preload="metadata" id="cmFrame" hidden></video>
      <span id="cmScreenLabel">Channel preview</span>
-     <span id="cmPlay">${svg('play',26)}</span>
+     <span id="cmPlay">${svg('play',26)}<span id="cmFirstDemo">Try private demo</span></span>
      <span id="cmTime" hidden></span>
      <progress id="cmProgress" aria-label="Playback progress" hidden></progress>
     </button>
@@ -122,16 +122,19 @@
   </div>
   <div class="cmColumn">
    <section id="cmWelcome" class="cmCard" aria-labelledby="cmWelcomeTitle" hidden>
-    <span class="cmPrivate">${svg('lock',16)} Private playback</span>
-    <h2 id="cmWelcomeTitle">Play your first video</h2>
-    <p>Choose a short MP4. We’ll save a copy to your playlist and test it here. Nothing goes live.</p>
-    <input id="cmFirstFile" type="file" accept="video/*,.mp4" hidden>
-    <button id="cmFirstPick" class="primary">${svg('play',18)} Choose &amp; play privately</button>
-    <small>Up to 10 GB<span class="cmDragHint"> · Drop a video here</span></small>
-    <button id="cmFirstDemo">${svg('monitor',17)} Try private demo</button>
+    <div class="cmIntro">
+     <span class="cmPrivate">${svg('lock',15)} Private playback</span>
+     <h2 id="cmWelcomeTitle">Play your first video</h2>
+     <p>Save a copy to your playlist and preview it here. Nothing goes live.</p>
+    </div>
+    <div class="cmPick">
+     <input id="cmFirstFile" type="file" accept="video/*,.mp4" hidden>
+     <button id="cmFirstPick" class="primary">${svg('upload',18)} Choose &amp; play privately</button>
+     <small><span class="cmDragHint">Or drop a video here · </span>MP4 up to 10 GB</small>
+    </div>
     <p id="cmFirstStatus" role="status"></p>
-    <button class="cmQuiet" id="cmSkip">Skip to control room ${svg('right',15)}</button>
    </section>
+   <button class="cmQuiet" id="cmSkip">Skip to control room ${svg('right',15)}</button>
    <section class="cmCard cmSetup">
     <div class="cmTitle"><h2 id="cmSetupTitle">Stream setup</h2><span id="cmSetupCount"></span></div>
     <div id="cmSteps">
@@ -293,6 +296,16 @@
  </div>
  </section>
  <button id="cmMenu" aria-controls="cmNav" aria-expanded="false" aria-label="Channel navigation">${svg('bars',20)}</button>
+ <button id="cmJump" aria-label="Search workspace" aria-haspopup="dialog">${svg('search',17)}<span>Search workspace</span><kbd>Ctrl K</kbd></button>
+ <dialog id="cmPalette" aria-label="Search workspace">
+  <div class="cmSearchRow">
+   <label for="cmQuery">${svg('search',20)}<span>Search workspace</span></label>
+   <input type="search" id="cmQuery" placeholder="Find a tool or view…" autocomplete="off" autofocus>
+   <button id="cmDismiss" aria-label="Close search">Esc</button>
+  </div>
+  <div id="cmResults"></div>
+  <p id="cmNoMatch" role="status" hidden>No matching tools. Try “playlist” or “studio”.</p>
+ </dialog>
  <div id="cmBar">
   <span id="cmServer">Connecting</span>
   <button id="cmDaylightBtn" aria-pressed="false" title="Daylight mode" aria-label="Daylight mode">${svg('sun',18)}</button>
@@ -337,6 +350,7 @@
   <button class="close icon" type="button" id="cmShortClose" aria-label="Close">×</button>
   <h2 id="cmShortTitle">Keyboard shortcuts</h2>
   <div class="cmCueList" style="margin-top:10px">
+   <div class="cmClip"><div><strong>Search workspace</strong></div><kbd id="cmJumpKey">Ctrl K</kbd></div>
    <div class="cmClip"><div><strong>Toggle Channel / Studio mode</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">C</kbd></div>
    <div class="cmClip"><div><strong>Open Phone Remote QR Pairing</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">P</kbd></div>
    <div class="cmClip"><div><strong>Open Live TV Guide (/watch)</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">W</kbd></div>
@@ -463,9 +477,55 @@
  const bar=$('cmBar')
  // Shared shortcuts can open these dialogs from Studio, where the Channel
  // workspace is hidden. Keep the modal and backdrop in the same visible tree.
- document.body.append($('cmPairDialog'),$('cmShortcutsDialog'),$('cmFeedbackDialog'))
+ document.body.append($('cmPairDialog'),$('cmShortcutsDialog'),$('cmFeedbackDialog'),$('cmPalette'))
  header.prepend($('cmMenu'))
+ header.querySelector('.brand').after($('cmJump'))
  header.append(bar)
+ // Navigation only. A shortcut must never start a stream, approve a device or send media.
+ const palette=$('cmPalette'),query=$('cmQuery'),results=$('cmResults')
+ const commands=[
+  ['room','Control room','#room'],['archive','Archive','#archive'],['playlist','Playlist','#playlist'],
+  ['signal','Destinations','#destinations'],['calendar','Autopilot','#automation'],
+  ['shield','Shield','#protection'],['pulse','Activity','#events'],['sliders','Channel tools','#channelTools'],
+  ['stack','Studio overview','#canvas'],['playlist','Studio playlist','#library'],
+  ['signal','Studio destinations','#routes'],['keyboard','Keyboard shortcuts',()=>$('cmShortcutsDialog').showModal()],
+  ['sun','Switch appearance',()=>$('cmDaylightBtn').click()],['book','Documentation','/docs']
+ ]
+ function searchWorkspace(){
+  const matches=commands.filter(([,title])=>title.toLowerCase().includes(query.value.trim().toLowerCase()))
+  results.replaceChildren(...matches.map(([icon,title,path])=>{
+   const item=document.createElement('button')
+   item.append(ico(icon,18),document.createTextNode(title),ico('right',16))
+   item.onclick=()=>{
+    palette.close()
+    if(typeof path==='function')path()
+    else if(location.hash===path)route()
+    else location.href=path
+   }
+   return item
+  }))
+  results.scrollTop=0
+  $('cmNoMatch').hidden=matches.length>0
+ }
+ if(/Mac|iPhone|iPad/.test(navigator.platform))$('cmJump').querySelector('kbd').textContent='⌘ K'
+ $('cmJumpKey').textContent=$('cmJump').querySelector('kbd').textContent
+ $('cmJump').onclick=()=>{
+  closeMenu()
+  query.value=''
+  searchWorkspace()
+  palette.showModal()
+  query.focus()
+ }
+ $('cmDismiss').onclick=()=>palette.close()
+ query.oninput=searchWorkspace
+ palette.addEventListener('keydown',e=>{
+  if(e.isComposing)return
+  if(e.key==='Enter'&&e.target===query){e.preventDefault();results.firstElementChild?.click()}
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault()
+  const items=[query,...results.children],step=e.key==='ArrowDown'?1:-1
+  items[(items.indexOf(e.target)+step+items.length)%items.length].focus()
+ })
  function closeMenu(){
   document.body.classList.remove('menuOpen')
   $('cmMenu').setAttribute('aria-expanded','false')
@@ -556,7 +616,12 @@
    (!s.videos.length||firstStart||firstId===s.videos[0].id)&&(!s.importing||firstStart||firstId)
   host.classList.toggle('cmFirst',!!show)
   welcome.hidden=!show
-  $('cmFirstPick').disabled=$('cmFirstDemo').disabled=roomUpload||!!firstId||firstStart
+  $('cmFirstPick').disabled=roomUpload||!!firstId||firstStart
+  if(show){
+   $('cmScreen').disabled=$('cmFirstPick').disabled
+   $('cmScreen').setAttribute('aria-label','Try private demo')
+   $('cmScreenLabel').textContent='Sample clip · 0:03'
+  }
   const program=channelProgram(s,online)
   const preview=online&&inRoom()&&program.test&&privateRoom(s)&&s.videos.length===1&&
    previewId===s.videos[0].id&&program.progress&&!program.degraded&&!s.videos[0].quarantined
@@ -611,11 +676,11 @@
   e.target.value=''
   if(file)uploadAutoConform(file,true,firstReview)
  }
- $('cmFirstDemo').onclick=()=>{
+ $('cmScreen').onclick=()=>{
+  if(roomFile)return preview(roomFile)
   firstStatus.textContent=''
   $('cmSampleBtn').click()
  }
- $('cmScreen').onclick=()=>roomFile?preview(roomFile):$(welcome.hidden?'cmSampleBtn':'cmFirstDemo').click()
  function roomView(s){
   const {running,test,degraded,progress,source,now,file,phase,sending}=channelProgram(s,online)
   const n=s.videos.length,out=s.outputs.length
@@ -1333,6 +1398,11 @@
  $('cmShortcutsBtn').onclick=()=>$('cmShortcutsDialog').showModal()
  $('cmShortClose').onclick=()=>$('cmShortcutsDialog').close()
  document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.altKey&&!e.shiftKey&&!document.querySelector('dialog[open]')){
+   e.preventDefault()
+   $('cmJump').click()
+   return
+  }
   if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||document.querySelector('dialog[open]'))return
   const tag=document.activeElement?.tagName
   if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||document.activeElement?.isContentEditable)return

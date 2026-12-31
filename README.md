@@ -12,14 +12,14 @@ For a private first run, have a short MP4 with sound handy. You can also use the
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract All, then double-click `Start 247.cmd` |
-| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
-| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
-| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and double-click `Start 247.command` |
+| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract All, then double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and double-click `Start 247.command` |
 
-Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted. When Mission Control opens, choose **Try private demo** or add a video and select **Test privately**. In the latest source, **Choose & play privately** combines those two steps for a new playlist.
+Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted. In Mission Control, select **Choose & play privately** to save a copy of your first video and start a private loop. For a sample, choose **Try private demo**. If you already have a playlist, select **Test privately**.
 
-[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.9.5)
+[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.10.0)
 
 ### Run from source
 

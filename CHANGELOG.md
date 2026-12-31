@@ -1,6 +1,9 @@
 # Patch notes
 
-## Unreleased
+## 0.10.0 — Private playback and a redesigned control room
+
+- Channel mode brings the preview, playlist and destination status together. Studio mode groups editing, routing, scheduling and recovery tools by task.
+- Desktop release checks now exercise private playback from the packaged Windows ZIP and Linux desktop package on fresh installations.
 
 - New channels can play a short recording privately from the first screen. Choosing a file adds a copy, prepares it and starts a private test. A sample works without a recording. On Windows, one prompt covers both downloads when Node.js and FFmpeg are missing.
 

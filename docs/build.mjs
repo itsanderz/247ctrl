@@ -25,7 +25,7 @@ const actions={
  'server-setup':'<a class="button small" href="/source">Download source ↓</a> <a class="button small" href="#hetzner-setup">Guided Hetzner setup →</a>',
  'assistant-diagnostics':'<button class="small" id="copyMcp">Copy Codex setup command</button><p role="status" id="mcpStatus"></p>',
  'activity-and-feedback':'<a class="button small" href="/community">Feedback and patch notes →</a>',
- 'local-setup':'<a class="button small" href="/source">Download 247ctrl ↓</a>',
+ 'local-setup':'<a class="button small" href="https://github.com/itsanderz/247ctrl/releases/latest">Desktop downloads ↓</a>',
  'hetzner-setup':'<a class="button small" href="/deploy">Review server options ↗</a>',
  'your-first-stream':'<a class="button small" href="/dashboard" hidden id="openDash">Open dashboard ↗</a>',
 }
