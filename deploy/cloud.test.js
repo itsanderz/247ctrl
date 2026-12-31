@@ -68,6 +68,18 @@ async function proxyFixture(t,cwd,script){
  throw Error('The packaged TLS proxy did not start')
 }
 
+test('interrupted setup retries after cloud-final without blocking multi-user startup',()=>{
+ const script=vm.runInNewContext(read('payload.js')+';cloudInit')
+ const unit=script.split("install247.service <<'UNIT'\n")[1].split('\nUNIT')[0]
+ // Ubuntu orders cloud-final after multi-user.target. If multi-user also
+ // waits for our installer, systemd can drop the installer to break the cycle.
+ assert.match(unit,/^After=.*\bcloud-final\.service\b/m)
+ assert.match(unit,/^WantedBy=cloud-init\.target$/m)
+ assert.doesNotMatch(unit,/^(?:WantedBy|RequiredBy|Before)=.*\bmulti-user\.target\b/m)
+ assert.match(script,/^systemctl enable install247\.service\nsystemctl start --no-block install247\.service$/m)
+ assert.match(read('install.sh'),/^systemctl disable install247\.service$/m)
+})
+
 test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
  assert.ok(Buffer.byteLength(script)<32768)

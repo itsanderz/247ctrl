@@ -11,6 +11,8 @@ for(const file of ['stinger.mjs','twitch.js','package.json','public/dashboard.js
  files[file]=text
 }
 const blob=execFileSync('python3',['-c','import sys,lzma,base64;print(base64.b85encode(lzma.compress(sys.stdin.buffer.read(),preset=9)).decode())'],{input:JSON.stringify(files),encoding:'utf8'}).trim()
+// Ubuntu orders cloud-final after multi-user. Enable the installer through
+// cloud-init.target so interrupted installs can retry without an ordering cycle.
 const script=`#!/bin/bash
 set -eu
 umask 022
@@ -37,7 +39,7 @@ TimeoutStartSec=20min
 Restart=on-failure
 RestartSec=120s
 [Install]
-WantedBy=multi-user.target
+WantedBy=cloud-init.target
 UNIT
 systemctl daemon-reload
 systemctl enable install247.service
