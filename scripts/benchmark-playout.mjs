@@ -131,13 +131,14 @@ async function benchmark(seconds){
    const child=track(spawn('ffmpeg',['-nostdin','-v','error','-listen','1','-timeout','30','-analyzeduration','200000',
     '-threads','1','-i',output.url,'-map','0:v:0','-map','0:a:0','-filter_threads','1','-vf','crop=2:2',
     '-threads','1','-fps_mode','passthrough','-flush_packets','1','-f','framecrc','pipe:1'],{env,windowsHide:true}))
-   const sink={child,frames:0,audio:0,last:0,gap:0}
+   const sink={child,frames:0,audio:0,last:0,gap:0,first:0}
    receivers.push(sink)
    child.stderr.on('data',s=>fail(Error(output.name+': '+s.toString().trim())))
    createInterface({input:child.stdout}).on('line',line=>{
     if(line.startsWith('1,'))sink.audio++
     if(!line.startsWith('0,'))return
     const t=now()
+    if(!sink.first)sink.first=t
     sink.frames++
     if(sink.last)sink.gap=Math.max(sink.gap,t-sink.last)
     sink.last=t
@@ -153,7 +154,10 @@ async function benchmark(seconds){
   const state=await api('state'),ids=outputs.map(o=>o.id)
   assert.deepEqual(state.outputs.map(o=>o.id),ids)
   const recipe={version:1,channel:'',order:'playlist',limit:0,start:'00:00',minutes:1440,target:'broadcast',continuous:true}
-  await api('workflow',{action:'arm',recipe,confirm:true,outputs:ids,review:state.review})
+  const armStart=now()
+  const armed=await api('workflow',{action:'arm',recipe,confirm:true,outputs:ids,review:state.review})
+  const armMs=rounded(now()-armStart)
+  assert.equal(armed.status,'Running · broadcast')
   while(!receivers.every(s=>s.frames>=90&&s.audio>0)){
    check()
    assert(now()<deadline,'Timed out waiting for five decoding receivers')
@@ -223,7 +227,8 @@ async function benchmark(seconds){
   const growth=(peak-startStats.rss)/mib
   const queue=(await readFile(join(dir,'queue.txt'),'utf8')).trim().split('\n').length
   assert.equal(queue,videos.length)
-  console.log(JSON.stringify({seconds:rounded(elapsed),library:videos.length,queue,positions:positions.size,
+  const startup={armMs,allFirstFramesMs:rounded(Math.max(...receivers.map(s=>s.first))-armStart)}
+  console.log(JSON.stringify({seconds:rounded(elapsed),library:videos.length,queue,positions:positions.size,startup,
    dashboard:{delayMs:500,accepted:gaps.length,maxGapMs:Math.round(maxGap),bytes,deltas,reactions,ratings,seen},
    server:{cpuPct:rounded((endStats.cpu-startStats.cpu)*100000/(endStats.time-startStats.time)),
     startMiB:rounded(startStats.rss/mib),endMiB:rounded(endStats.rss/mib),peakMiB:rounded(peak/mib),growthMiB:rounded(growth)},

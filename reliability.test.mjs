@@ -6,7 +6,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
-import {audit,journal} from './reliability.mjs'
+import {audit,journal,prepareQueue} from './reliability.mjs'
 import {parser} from './relay.js'
 import {createPlayoutClock} from './playlists.mjs'
 import {linkFixture} from './test-support/link.mjs'
@@ -16,6 +16,52 @@ function temp(t){
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
  return dir
 }
+
+test('Large playback checks overlap within a fixed bound and preserve all 10,000 occurrences',async t=>{
+ const list=Array.from({length:10000},(_,i)=>({id:'c'+(i%501),size:10}))
+ let active=0,peak=0,calls=0,release
+ const first=new Promise(resolve=>{release=resolve})
+ const signal=new AbortController().signal
+ t.mock.method(fs.promises,'lstat',async path=>{
+  assert.equal(path,'dir/'+list[calls++].id+'.mp4')
+  peak=Math.max(peak,++active)
+  if(calls===1)await first
+  else await Promise.resolve()
+  active--
+  return {isFile:()=>true,size:10}
+ })
+ const pending=prepareQueue('dir',list,signal)
+ assert.ok(peak>1&&peak<=16)
+ release()
+ assert.equal(await pending,list.map(v=>"file '"+v.id+".mp4'\n").join(''))
+ assert.equal(calls,list.length)
+ assert.ok(peak<=16)
+})
+
+test('Queue preparation rejects unsafe, changed and missing recordings even at the tail',async t=>{
+ const dir=temp(t),a={id:'A',size:1},b={id:'B'}
+ fs.writeFileSync(dir+'/A.mp4','a')
+ fs.mkdirSync(dir+'/B.mp4')
+ const signal=new AbortController().signal
+ for(const last of [{id:'../A'},{id:'missing'},b,{...a,size:2},{...a,quarantined:true}]){
+  const list=[...Array(64).fill(a),last]
+  await assert.rejects(prepareQueue(dir,list,signal),last.quarantined?/failed verification/:/missing or has changed/)
+ }
+})
+
+test('Stop cancels a pending queue without scheduling further file checks',async t=>{
+ const controller=new AbortController()
+ let calls=0
+ t.mock.method(fs.promises,'lstat',async()=>{
+  calls++
+  await new Promise(resolve=>setImmediate(resolve))
+  return {isFile:()=>true}
+ })
+ const queue=prepareQueue('dir',Array(10000).fill({id:'A'}),controller.signal)
+ controller.abort()
+ await assert.rejects(queue,{name:'AbortError'})
+ assert.ok(calls>0&&calls<=16)
+})
 
 test('Direct playout follows committed occurrences, frame cuts and loops',()=>{
  const a={id:'A',duration:2,frames:50,profile:'640/360/25/1/1/12800/48000/2'}

@@ -109,6 +109,7 @@
   "supervisor.js",
   "test.js",
   "test-support/link.mjs",
+  "test-support/hold-start.mjs",
   "test-support/media.mjs",
   "twitch.js",
   "workflow.mjs",

@@ -6,6 +6,8 @@ Run `node scripts/benchmark-playout.mjs --seconds 120` with Node 22+, FFmpeg and
 
 The JSON report lists CPU as a percentage of one logical core, resident memory in MiB, refresh gaps, and decoded frame and audio rates per receiver. Worker totals use operating system counters on Windows and Linux when available. The checks require healthy publishers, advancing playback, gaps under two seconds, at least 27 fps and 38 audio packets per second per receiver, and less than 128 MiB of peak server memory growth during the sample. Use a longer run to investigate long-term growth. Results describe this local workload only.
 
+The `startup` section measures the time from requesting playback to the completed arm response (`armMs`, five-second request deadline) and to the first decoded video frame on all five receivers (`allFirstFramesMs`). Both timings exclude creation of the temporary library. Repeat the command to test fresh starts.
+
 ## Recovery suite
 
 Run with Node.js 22+, FFmpeg with libx264, ffprobe and MediaMTX 1.23.0. Use a machine with free local test ports. From the repository root run:

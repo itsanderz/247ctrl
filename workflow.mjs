@@ -94,7 +94,7 @@ export function discoverer(id,secret,request=fetch){
 
 export function autopilot({state,save,note,inspect,play,stop,cancel,discover,watch,ingest,clearPosition,clock=Date.now}){
  let ownedUntil=0,checking=false,revision=0,nextCheck=0,status='Paused',poll='Idle'
- let gate=null
+ let gate=null,starting=null
  function resetGate(){gate={due:0,offline:0,busy:false,reason:'Checking Twitch'}}
  resetGate()
  async function checkCreator(w,g){
@@ -128,6 +128,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   revision++
  }
  function pause(){
+  starting=null
   const wasEnabled=enabled()
   if(wasEnabled){state.pilot.enabled=false;delete state.pilot.session;delete state.pilot.rotation;revision++}
   resetGate()
@@ -161,7 +162,10 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   resetGate()
   note(arm?'Autopilot armed for '+w.target+'.':'Workflow saved.')
   status=arm?'Waiting for schedule':'Paused'
-  if(arm)tick()
+  if(arm){
+   const start=tick()
+   if(start)return start.then(view)
+  }
   return view()
  }
  // Workflows armed before the larger cap keep their original disk allowance until rearmed.
@@ -209,7 +213,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
  function tick(){
   if(!enabled())return
   const now=clock(),w=validate(config()),slot=windowAt(w,now)
-  if(ownedUntil&&(!slot.active||now>=ownedUntil)){ownedUntil=0;stop();note('Autopilot window ended.')}
+  if(ownedUntil&&(!slot.active||now>=ownedUntil)){starting=null;ownedUntil=0;stop();note('Autopilot window ended.')}
   if(w.channel&&!checking&&now>=nextCheck){
    nextCheck=now+900000
    void scan(w)
@@ -220,11 +224,12 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
    }
    if(!gate.busy&&now>=gate.due)void checkCreator(w,gate)
    if(gate.offline<2||now>gate.due+45000){
-    if(ownedUntil){ownedUntil=0;stop()}
+    if(ownedUntil){starting=null;ownedUntil=0;stop()}
     status=gate.offline<2?gate.reason:'Waiting for fresh Twitch status'
     return
    }
   }else if(w.creator)resetGate()
+  if(starting)return
   if(ownedUntil){status='Running · '+w.target;return}
   if(!slot.active){status='Waiting for schedule';return}
   const runtime=inspect()
@@ -248,8 +253,30 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
    }
   }
   ownedUntil=slot.end
-  try{play(w.target==='rehearsal',playlist);status='Running · '+w.target}
-  catch{pause();note('Autopilot could not start. Check media and destinations.','error')}
+  // A stop, expired window or changed Encore gate invalidates an in-flight
+  // check. Its eventual completion must never affect a later run.
+  const attempt={}
+  const current=()=>starting===attempt&&clock()<slot.end&&(!w.creator||gate.offline>=2&&clock()<=gate.due+45000)
+  starting=attempt
+  status='Checking recordings'
+  function started(){
+   if(starting===attempt){starting=null;status='Running · '+w.target}
+  }
+  function failed(){
+   if(starting!==attempt||inspect().closing)return
+   if(!current()){
+    starting=null;ownedUntil=0;stop()
+    status='Waiting for schedule'
+    return
+   }
+   try{pause()}catch{note('Could not save pause. Check storage.','error')}
+   note('Autopilot could not start. Check media and destinations.','error')
+  }
+  try{
+   const result=play(w.target==='rehearsal',playlist,current)
+   if(result?.then)return result.then(started,failed)
+   started()
+  }catch{failed()}
  }
  return {configure,view,tick,pause,enabled,get encoreLive(){return status.includes('Creator live')}}
 }

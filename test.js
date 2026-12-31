@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn,execFileSync} from 'node:child_process'
+import {fork,spawn,execFileSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as pause} from 'node:timers/promises'
@@ -322,6 +322,37 @@ test('Dashboard polling only reuses matching library fields, even after a restar
  assert.deepEqual(await read(),full)
  assert.deepEqual(await read(),{videos:[]})
  assert.deepEqual(calls,['initial','A','A','A','B','initial','A'])
+})
+
+test('Stop interrupts a large Autopilot start before it can replace the queue or publish',{timeout:15000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-start-'))
+ const videos=Array.from({length:10000},(_,i)=>({id:'clip'+(i%2),size:1,duration:4,profile:'640/360/25/1/1/12800/48000/2'}))
+ for(const id of ['clip0','clip1'])fs.writeFileSync(path.join(dir,id+'.mp4'),'x')
+ fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({videos,outputs:[]}))
+ fs.writeFileSync(path.join(dir,'queue.txt'),'previous')
+ const server=fork('test-support/hold-start.mjs',[],{silent:true,env:{PATH:process.env.PATH,
+  SystemRoot:process.env.SystemRoot,TEMP:dir,TMP:dir,DATA_DIR:dir,BIND:'127.0.0.1',PORT:'33289'}})
+ t.after(async()=>{
+  if(server.kill())await once(server,'exit')
+  fs.rmSync(dir,{recursive:true,force:true})
+ })
+ await once(server.stdout,'data')
+ const api=async(route,body)=>{
+  const res=await fetch('http://127.0.0.1:33289/api/'+route,body&&{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)})
+  const result=await res.json()
+  assert.ok(res.ok,JSON.stringify(result))
+  return result
+ }
+ const checking=once(server,'message')
+ const recipe={...(await import('./workflow.mjs')).defaults,continuous:true}
+ const arm=api('workflow',{action:'arm',recipe})
+ await Promise.race([checking,arm.then(()=>assert.fail('Arm returned before checking the queue'))])
+ assert.equal((await api('workflow')).status,'Checking recordings')
+ await api('stop',{})
+ server.send('release')
+ assert.equal((await arm).enabled,false)
+ assert.equal(fs.readFileSync(path.join(dir,'queue.txt'),'utf8'),'previous')
+ assert.equal((await api('state')).jobs.length,0)
 })
 
 test('Autopilot guide, timed cues, ratings and XMLTV follow the selected occurrences while drafts change',{timeout:30000},async t=>{

@@ -27,12 +27,45 @@ export function journal(dir){
  }
 }
 
-export function identity(dir,v){
+function recordingPath(dir,v){
  if(!/^[\w-]+$/.test(v.id))throw Error('Invalid recording ID.')
- const path=dir+'/'+v.id+'.mp4'
- const s=fs.lstatSync(path,{bigint:true})
+ return dir+'/'+v.id+'.mp4'
+}
+function checkRecording(v,s){
  if(!s.isFile()||(v.size!==undefined&&Number(s.size)!==v.size))throw Error('Recording missing or changed.')
+}
+export function identity(dir,v){
+ const path=recordingPath(dir,v)
+ const s=fs.lstatSync(path,{bigint:true})
+ checkRecording(v,s)
  return {path,key:[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/'),bytes:Number(s.size)}
+}
+
+// Overlap metadata reads without opening the entire library at once. Preserve
+// playlist order and recheck every occurrence, including repeats and hard links.
+export async function prepareQueue(dir,list,signal){
+ const lines=new Array(list.length)
+ let next=0,failed=false
+ async function worker(){
+  while(!failed&&next<list.length){
+   signal.throwIfAborted()
+   const i=next++,v=list[i]
+   if(v.quarantined){
+    failed=true
+    throw Error('A recording failed verification. Remove or restore it and check the library.')
+   }
+   try{
+    checkRecording(v,await fs.promises.lstat(recordingPath(dir,v)))
+   }catch{
+    failed=true
+    throw Error('A recording is missing or has changed. Check the library.')
+   }
+   lines[i]="file '"+v.id+".mp4'\n"
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(16,list.length)},worker))
+ signal.throwIfAborted()
+ return lines.join('')
 }
 
 export async function verifyMedia(dir,v,seen=new Map()){

@@ -46,6 +46,41 @@ test('overnight window, end exclusive, daily repeat, emergency pause',()=>{
  at(now+2*86400000)
  assert.equal(calls.length,4)
 })
+test('Autopilot waits for validation and ignores a cancelled start after rearming',async()=>{
+ const pending=[]
+ const {pilot,calls}=setup({play:(test,list,current)=>new Promise((resolve,reject)=>pending.push({resolve,reject,current}))})
+ const arm={action:'arm',recipe}
+ const first=pilot.configure(arm)
+ pilot.tick()
+ assert.equal(pending.length,1)
+ assert.equal(pilot.view().status,'Checking recordings')
+ pilot.pause()
+ assert.deepEqual(calls,['stop'])
+ const next=pilot.configure(arm)
+ assert.equal(pending[0].current(),false)
+ pending[0].reject(Error('late cancellation'))
+ await first
+ assert.equal(pending[1].current(),true)
+ pending[1].resolve()
+ assert.equal((await next).status,'Running · rehearsal')
+})
+
+test('A pending playlist cannot start after its window or survive a validation failure',async()=>{
+ let reject,current
+ const {pilot,at}=setup({play:(test,list,canStart)=>new Promise((ok,fail)=>{reject=fail;current=canStart})})
+ const first=pilot.configure({action:'arm',recipe})
+ at(now+1800000)
+ assert.equal(current(),false)
+ reject(Error('expired'))
+ assert.equal((await first).status,'Waiting for schedule')
+ at(now+86400000)
+ assert.equal(current(),true)
+ reject(Error('missing'))
+ await flush()
+ assert.equal(pilot.enabled(),false)
+ assert.equal(pilot.view().status,'Paused')
+})
+
 test('public output requires explicit consent and pinned destination IDs',()=>{
  const {pilot,state,calls,at}=setup()
  const arm={action:'arm',recipe:{...recipe,target:'broadcast'},outputs:['dest']}

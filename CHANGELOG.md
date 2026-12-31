@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Large playlists now check recordings concurrently before starting. Stop can cancel those checks, and Autopilot waits for them to finish before reporting playback.
 - The homepage offers guided server setup directly. The setup wizard distinguishes an installed dashboard from a desktop download and lets phone users pick the target computer.
 - Hetzner setup checks for an existing server before quoting a new one, keeps failed checks retryable and verifies HTTPS before offering dashboard access. The standalone installer works from a subfolder.
 - The private demo now leads directly to adding a recording. Mobile setup stays visible after upload, connection failures offer a retry and saving a first destination returns to the control room.

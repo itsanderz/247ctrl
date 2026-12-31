@@ -1,5 +1,5 @@
 import {trimPlan,cut,incidents,outbox} from './studio.mjs'
-import {audit,identity,journal,verifyMedia} from './reliability.mjs'
+import {audit,identity,journal,prepareQueue,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
 import {configureOBS} from './obs.mjs'
 import {assistant} from './assistant.mjs'
@@ -261,6 +261,7 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ pendingStart?.abort(Error('Playback start cancelled.'))
  trackPlayout(true)
  positionStore=null;lastPlay=''
  forgetPlan()
@@ -606,8 +607,9 @@ function promote(d){
  publish(false,expected,state.outputs.slice(active))
  note('Standby promoted. Check receiver playback.')
 }
-let runFps
-function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=null){
+let runFps,pendingStart
+async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=null,canStart=()=>true){
+    check(!pendingStart&&!closing,'Playback start unavailable.')
     let active=0
     if(subset!==null){
      check(!resume&&!test&&!scheduled&&!warm&&Array.isArray(subset)&&subset.length>0&&subset.length<state.outputs.length&&subset.every((id,i)=>id===state.outputs[i].id),'Choose the first configured outputs in order and disable automatic resume.')
@@ -626,14 +628,29 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     }else forgetPlan()
     playlist=playlist.slice()
     const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
-    const expected=runFps=Number(num)/Number(den)
+    const expected=Number(num)/Number(den)
     const recipe=state.pilot?.recipe
     const remember=scheduled&&recipe?.resumePosition&&state.pilot.session
     check(!remember||process.env.SHARED_READER!=='0'&&expected>0,'Resume requires the shared reader and a known frame rate.')
-    positionStore=remember?bookmark(dir,state.pilot,playlist,expected,note):null
-    const saved=positionStore?.restore()
+    const position=remember?bookmark(dir,state.pilot,playlist,expected,note):null
+    const saved=position?.restore()
     const first=saved?(saved.index+(saved.frame?1:0))%playlist.length:0
-    fs.writeFileSync(dir+'/queue.txt',queueFile(first?playlist.slice(first).concat(playlist.slice(0,first)):playlist))
+    const ordered=first?playlist.slice(first).concat(playlist.slice(0,first)):playlist
+    let queue
+    if(ordered.length>=512&&!busy){
+     // Keep edits locked while yielding to disk I/O. Stop and shutdown can
+     // still interrupt the scan. Never commit a stale or expired start.
+     const reviewed=review()
+     pendingStart=new AbortController()
+     busy=true
+     try{
+      queue=await prepareQueue(dir,ordered,pendingStart.signal)
+      check(!closing&&!jobs.length&&canStart()&&reviewed===review(),'Playback changed during preparation. Review it again.')
+     }finally{pendingStart=null;busy=false}
+    }else queue=queueFile(ordered)
+    fs.writeFileSync(dir+'/queue.txt',queue)
+    positionStore=position
+    runFps=expected
     if(saved)note('Resuming recording '+(saved.index+1)+' near '+Math.floor(saved.frame/expected)+'s.')
     currentQueue=ids(playlist);runId=randomUUID();pollCache={}
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
@@ -670,9 +687,9 @@ if(!hosted){
  delete process.env.TWITCH_CLIENT_SECRET
  if(id&&secret)twitchCreds={id,secret}
  const twitchAPI=id&&secret?discoverer(id,secret):null
- pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list)=>broadcast(test,list,true),
+ pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list,canStart)=>broadcast(test,list,true,false,null,canStart),
   clearPosition:()=>{try{fs.rmSync(dir+'/playhead.json',{force:true})}catch{note('Could not remove the inactive position file.','warning')}},
-  inspect:()=>({busy:busy||!!state.switchPlan,running:!!jobs.length,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
+  inspect:()=>({closing,busy:busy||!!state.switchPlan,running:!!jobs.length||!!pendingStart,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
   watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:importTwitch})
 }
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
@@ -1056,7 +1073,7 @@ const server=http.createServer(async(req,res)=>{
   if(url==='/api/workflow'){
    if(d.action==='preview')return json({...pilot.configure(d),names:state.outputs.map(o=>o.name),review:review()})
    if(d.action==='arm'&&d.recipe?.target==='broadcast'&&(req.headers.origin||'review' in d))check(d.review===review(),'Channel changed. Preview the workflow again.')
-   check(!busy||d.action!=='arm','Wait for media preparation.');return json(pilot.configure(d))}
+   check(!busy||d.action!=='arm','Wait for media preparation.');return json(await pilot.configure(d))}
   if(url==='/api/public/vote'){
     const voter=(req.socket.remoteAddress||'local')+':'+(req.headers['user-agent']||'').slice(0,32)
     return json(audience.vote(d.choice,voter))
@@ -1512,13 +1529,13 @@ const server=http.createServer(async(req,res)=>{
   else if(url==='/api/start'){
     if('review' in d||(d.test!==true&&req.headers.origin))check(d.review===review(),'Your channel changed. Review the current sources and destinations again.')
     if('initialOutputs' in d)check(d.confirm===true&&d.initialOutputs!==null,'Confirm the initial output selection.')
-    broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)
+    await broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)
   }else return json({},404)
   save();return json({ok:true})
  }catch(e){if(!res.headersSent)json({error:e.code?'Could not read media or save data. Check the file and disk space.':e.message},400)}
 })
 server.requestTimeout=6*3600*1000
-server.listen(port,bind,()=>{
+server.listen(port,bind,async()=>{
  if(!hosted)reclaimPlaylists(dir,note)
  if(pilot){
   const tick=()=>{try{
@@ -1540,7 +1557,7 @@ server.listen(port,bind,()=>{
   tick()
  }
  if(!hosted&&resume&&state.broadcast===true&&!pilot.enabled()){
-  try{broadcast(false);note('Resumed after restart')}catch{note('Could not resume. Check media and destinations.','error')}
+  try{await broadcast(false);note('Resumed after restart')}catch{note('Could not resume. Check media and destinations.','error')}
  }
  const url=origin?origin+'/dashboard':'http://127.0.0.1:'+port+'/dashboard'
  console.log(hosted?'247 listening on port '+port:'247 dashboard • '+url)
