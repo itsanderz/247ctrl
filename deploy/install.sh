@@ -32,20 +32,20 @@ tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader 
 manifest=$(cat <<'WORKFLOW'
 2f950c2a15fdb9c1c42b304eb0e158547948baf91d4b0d37335e86f1fbc5fe92  studio.mjs
 aa5721c5c243c086a5714a9fa6a99b39ee3159c3905adfa8475fe6ae51a48bb3  reliability.mjs
-236c25c1708ba3edf64169fd8b25ec5ba88259de88f34bfe077e02b276841143  intake.mjs
+696d01ab7c9cd4c42ee3fe45cfa556f7efaace39db7edb2ba161114bf63befa7  intake.mjs
 53eb42af6d258a07493f0ea9f7476bf495bccd3840513005ba987f0e87433fdd  obs.mjs
 075d8a1d4e4cc8bc989fc3dd9d2650c78af3db6277c4aa48a2462d009c6e042e  vault.mjs
 3ac99d6d2212a039e4ae4f6dc403af5296432184d3f16c4c7d8b722358842c8b  conform.mjs
 6eba402787047ce765ef3b203e5d271acfc46da57702511a6a0a22a167b8e991  bus.mjs
 72b0e96d2aba5782a2f7d0bbf56cb77117cf373b1f1c64470df6d4a6a6150195  diagnostic-tools.mjs
-211390330f6b98bf90c828e7063d0150e8dceb781e3bc3ee85119deddfb1f648  audience.mjs
+c6b00ed4d23a1df8cf074e1272a2cb14d32f9a851a8d7cf6e4eef5f8e481fe61  audience.mjs
 01dc1b1c1775c8871c632e445c550e15202b3a3ee7dbf51ddc182bdb929e8b23  platforms.mjs
 c2a34b0c2651b6210a18aec326f46d636d38c4d28713cad468efe060f6f26968  library.mjs
 af7d78956c5b1fded51b360367c781300a345e2a24da912e43d61ca2a1ca4021  analyze.mjs
 dedcaa9af9302b94a89c0e0f18f23036cba40230bc75f13640e828c59debe948  manifest.mjs
 8dd2afdb9805dda7c5715081c6389a3e72b03beb0c406dae3da52bbe25936647  qr.mjs
-83864b2ecc991dc4630083ca71799d08723740d253bf49301ce04aef68bab92d  epg.mjs
-f2e9073ee2a162ff9abfe3a921b06c6381cbc753e4b5eb947aaf8cd84bc8df05  cues.mjs
+ed5981f79e0eaeabf8b437016059bbab9f6a4dcfe7dbdadcde019925f154cb81  epg.mjs
+52f0cc76c3cb2183fb9df7989a94f7585dd530852ba15ef26e57244e1fd3c879  cues.mjs
 65496946e0a87b8f99def2dbcde58b983d56df31978cef73bb0bd16b72ea8ab1  hotspots.mjs
 a2e8ee3a5e0c2f0c963f3a9d366e0fbd8e2ecbd5c5dc69a30ecebf17742e2f48  pairing.mjs
 b2873492693a342e7d9ce989ef8fa6cc277862a6bba6d009a30df3d2e35aa211  public/style.css
@@ -61,11 +61,11 @@ c884844b033bc50f5ae464334bea091362daf411a32a05fdd36b7a7cf5f15f01  public/channel
 841903f4cc67d7e2a4ea3cf582d0226e515f38612e9c5218d811f7fc75cfca81  workflow.mjs
 5ba910693b27ee62e03d25e53a53ea37792c81cf65ea69d271b5eb3f1691ac4b  public/workflow.js
 f1696bfb9546b0361577024e7b3974135b00fd7df948a9bb9c34cdee86d16f51  public/workflow.css
-41c0b436f0583dd625c4b79067d13ecb91d60137c847e75259609515d9f360cf  continuity.mjs
+3fea3237c788c888747a0a94938c276b12af2b25a335041b82900486ff81ffca  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-7e5a2b6908e846e4e8ca809e07d415ca5a2403fc8c91511e819b489db8b77956  server.js
-3b79720f05d3ee799c6b62c2078668f91bc912f97df0fee74fd37286b203295d  playlists.mjs
+8a773d5230a07c0f3819c55df6a68f71b09d032c1262fcd2425d0c7c53726db6  server.js
+516ef3d37244b611196f7b474c55525a4da7d814904333aea5c5c85428e55191  playlists.mjs
 1a86821a028f097e3a85c0dfe7ee692b2e1283a9facd8b533d6de5ecb213b83f  assistant.mjs
 44419c796ab2b035b3816ac270d2cf48c23886ae5da07edbf82c280d80988b7a  public/remote.html
 150c7d6e5f206f659de34dbf5a2e2ddd4bff65467d2131a8d10c879a9639de1e  supervisor.js
@@ -79,7 +79,7 @@ d87ae3b6a05f4aabc95114a8107f9ed69577b37c6992135ed472717de69371f0  captions.mjs
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/8c2fef10cbb11a43b398bbda09f3cb1ce7ca61b3/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/bd48068a485766a15d5731b16015f4db683e5a31/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247

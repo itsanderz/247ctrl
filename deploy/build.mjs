@@ -47,14 +47,30 @@ const bytes=Buffer.byteLength(script.replace('__DIGEST__','0'.repeat(64)))
 if(bytes>32768)throw Error('Hetzner user data too large: '+bytes)
 console.log('Cloud-init bytes',bytes)
 // A valid local checksum alone cannot establish that the pinned download exists.
-const installer=files['deploy/install.sh']
-const pin=installer.match(/itsanderz\/247ctrl\/([a-f0-9]{40})\//)?.[1]
-const assets=[...installer.matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
-const ready=Boolean(pin&&assets.length)&&assets.every(([,digest,file])=>{
- try{
-  const content=execFileSync('git',['show',pin+':'+file],{stdio:['ignore','pipe','ignore']})
-  return createHash('sha256').update(content).digest('hex')===digest
- }catch{return false}
-})
+function verifyAssets(installer){
+ const pin=installer.match(/itsanderz\/247ctrl\/([a-f0-9]{40})\//)?.[1]
+ const manifest=installer.match(/^manifest=\$\(cat <<'WORKFLOW'\n([\s\S]*?)\nWORKFLOW$/m)?.[1]
+ if(!pin||!manifest)return false
+ const assets=manifest.split('\n').map(line=>line.match(/^([a-f0-9]{64})  ((?:public\/)?[\w.-]+)$/))
+ if(assets.some(asset=>!asset))return false
+ // One Git process, with raw blobs framed by their declared byte lengths.
+ const input=assets.map(([, ,file])=>pin+':'+file+'\n').join('')
+ let batch
+ try{batch=execFileSync('git',['cat-file','--batch'],{input,maxBuffer:8*1024*1024,stdio:['pipe','pipe','ignore']})}
+ catch{return false}
+ let offset=0
+ for(const [,digest] of assets){
+  const lf=batch.indexOf(10,offset)
+  if(lf===-1)return false
+  const header=batch.toString('latin1',offset,lf).match(/^[a-f0-9]{40} blob (0|[1-9]\d*)$/)
+  if(!header)return false
+  const end=lf+1+Number(header[1])
+  if(!Number.isSafeInteger(end)||batch[end]!==10)return false
+  if(createHash('sha256').update(batch.subarray(lf+1,end)).digest('hex')!==digest)return false
+  offset=end+1
+ }
+ return offset===batch.length
+}
+const ready=verifyAssets(files['deploy/install.sh'])
 if(!ready)console.warn('Guided deployment disabled. Verify the Git pin and all installer assets before release.')
 fs.writeFileSync('deploy/payload.js','const installerReady='+ready+'\nconst cloudInit='+JSON.stringify(script)+'\n')
