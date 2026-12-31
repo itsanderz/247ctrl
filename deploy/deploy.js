@@ -17,6 +17,17 @@ async function request(path,key,body){
  const res=await fetch(api+path,options).catch(()=>{throw Error('Couldn’t reach Hetzner. Check your connection.')})
  if(!res.ok){
   const messages={401:'Hetzner rejected the token.',403:'Check project permissions and token access.',409:'A request is already running. Check the Console.',422:'Check project limits, server availability and the server name.',429:'Too many requests. Wait before trying again.'}
+  const rejection={
+   resource_unavailable:'That server is unavailable. Try another location or size.',
+   resource_limit_exceeded:'Check your project limits in Hetzner Console.',
+   invalid_server_type:'Choose a different server size.',
+   forbidden:'Check that your project token has Read & Write access.',
+   invalid_input:'Hetzner rejected the server settings. Review your location and size.'
+  }
+  const code=(await res.json().catch(()=>null))?.error?.code
+  if(body&&[400,403,412,422].includes(res.status)&&Object.hasOwn(rejection,code)){
+   throw Object.assign(Error(rejection[code]),{rejected:true})
+  }
   throw Error(messages[res.status]||'Hetzner returned HTTP '+res.status+'. Check your project.')
  }
  return res.json().catch(()=>{throw Error('Hetzner returned an unreadable response. Check your project.')})
@@ -26,6 +37,7 @@ const available=typeof installerReady!=='undefined'&&installerReady
 const secure=available&&window.isSecureContext&&crypto.subtle&&location.protocol!=='file:'
 const check=$('check'),project=$('project'),review=$('deploy')
 let checking=null,busy=false,rates,projectKey='',quoted='',lookupOnly=false,poll,attempts=0
+let plans=[]
 function step(n){
  $('requestTitle').hidden=true
  project.hidden=n!==1
@@ -47,6 +59,7 @@ function mask(){
 function clearSecrets(){
  token.value=pw.value=projectKey=quoted=''
  rates=null
+ plans=[]
  confirmCost.checked=false
  mask()
 }
@@ -82,20 +95,66 @@ function resetProject(message=''){
  step(1)
 }
 function selection(){return $('plan').value+'@'+$('region').value}
-function quote(){
- quoted='';confirmCost.checked=false;updateButton()
- const get=(items,k,v)=>items.find(item=>item[k]===v)?.prices?.find(p=>p.location===$('region').value)
- const server=get(rates.server_types,'name',$('plan').value)
- const ip=get(rates.primary_ips,'type','ipv4')
- if(!server||!ip){price.textContent='No price for that location. Choose another region or plan.';return}
+function offered(type,region){
+ const place=type?.locations?.find(l=>l.name===region)
+ return place?.available===true&&!(Date.parse(place.deprecation?.unavailable_after)<=Date.now())
+}
+async function catalog(key){
+ const types=[]
+ let page=1
+ do{
+  const data=await request('/server_types?per_page=50&page='+page,key)
+  if(!Array.isArray(data.server_types))throw Error('Could not verify server availability.')
+  types.push(...data.server_types)
+  page=data.meta?.pagination?.next_page
+ }while(Number.isInteger(page)&&page>1&&page<=10)
+ return types
+}
+function cost(pricing,plan,region){
+ const get=(items,k,v)=>items?.find(item=>item[k]===v)?.prices?.find(p=>p.location===region)
+ const server=get(pricing?.server_types,'name',plan)
+ const ip=get(pricing?.primary_ips,'type','ipv4')
+ if(!server||!ip||!pricing.currency)return null
  const total=unit=>{
   const values=[server,ip].map(p=>Number(p[unit]?.gross))
   if(!values.every(v=>Number.isFinite(v)&&v>0))throw Error('Hetzner returned incomplete prices. Check the project again.')
   return values[0]+values[1]
  }
- const monthly=total('price_monthly'),hourly=total('price_hourly')
- price.textContent=rates.currency+' '+monthly.toFixed(2)+' / month maximum · '+hourly.toFixed(5)+' / hour including IPv4. Traffic overage extra.'
+ return {currency:pricing.currency,monthly:total('price_monthly'),hourly:total('price_hourly'),
+  included:server.included_traffic,overage:server.price_per_tb_traffic?.gross}
+}
+function quote(){
+ quoted='';confirmCost.checked=false;updateButton()
+ const plan=$('plan'),region=$('region').value
+ for(const option of plan.options){
+  if(!option.value)continue
+  option.disabled=!offered(plans.find(t=>t.name===option.value),region)
+  option.textContent=option.value.toUpperCase()+(option.disabled?' · unavailable':'')
+ }
+ if(!offered(plans.find(t=>t.name===plan.value),region))plan.value=''
+ const type=plans.find(t=>t.name===plan.value)
+ $('capacity').textContent=type?type.cores+' vCPU · '+type.memory+' GB RAM · '+type.disk+' GB disk before system files.':''
+ if(!type){
+  price.textContent=Array.from(plan.options).some(o=>o.value&&!o.disabled)?
+   'Choose an available size to see its price. Unavailable sizes are marked in the list.':
+   'No sizes are available here. Try another location or check again later.'
+  return
+ }
+ const current=cost(rates,$('plan').value,$('region').value)
+ if(!current){price.textContent='No price for that location. Choose another region or plan.';return}
+ const {currency,monthly,hourly,included,overage}=current
+ const traffic=included>0&&Number(overage)>0?
+  (included/2**40).toFixed(2)+' TiB included. Extra traffic costs '+currency+' '+Number(overage).toFixed(2)+' / TB.':'Traffic overage extra.'
+ price.textContent=currency+' '+monthly.toFixed(2)+' / month maximum · '+hourly.toFixed(5)+' / hour including IPv4. '+traffic
  quoted=selection();updateButton()
+}
+async function verifyOffer(key,plan,region,accepted){
+ const {server_types}=await request('/server_types?name='+encodeURIComponent(plan),key)
+ if(!offered(server_types?.find(t=>t.name===plan),region))
+  throw Error('That size is unavailable in this location. Choose another location or size.')
+ const fresh=cost((await request('/pricing',key)).pricing,plan,region)
+ if(!fresh||JSON.stringify(fresh)!==JSON.stringify(accepted))
+  throw Error('The price or traffic allowance changed. Review the latest quote.')
 }
 async function findServer(key){
  const {servers}=await request('/servers?name='+name,key)
@@ -129,7 +188,11 @@ project.onsubmit=async event=>{
   rates=data?.pricing
   if(!rates?.currency||!Array.isArray(rates.server_types)||!rates.server_types.length||!Array.isArray(rates.primary_ips)||!rates.primary_ips.length)
    throw Error('Hetzner returned incomplete prices. Check the project again.')
+  const types=await catalog(key)
+  if(checking!==lookup)return
+  plans=types
   projectKey=key
+  $('plan').value='cx23'
   quote()
   pw.value=randomPassword()
   $('save').textContent='Save this password now. You’ll need it to sign in and can’t recover it here.'
@@ -189,7 +252,11 @@ function watch(server,existing){
   }else statusText('Still waiting for HTTPS. Check stream-247 in Hetzner Console. Billing continues even if setup failed.')
  }
  retry.onclick=probe
- probe()
+ if(existing&&server.status==='off'){
+  $('resultTitle').textContent='Your server is powered off'
+  statusText('Power on stream-247 in Hetzner Console, then check HTTPS. Billing continues while it is off.')
+  retry.hidden=false
+ }else probe()
 }
 review.onsubmit=async event=>{
  event.preventDefault()
@@ -197,6 +264,7 @@ review.onsubmit=async event=>{
  lock(true)
  const digestInput=new TextEncoder().encode('247:'+pw.value)
  const key=projectKey,location=$('region').value,server_type=$('plan').value
+ const accepted=cost(rates,server_type,location)
  clearSecrets()
  review.hidden=true
  $('requestTitle').hidden=false
@@ -207,6 +275,8 @@ review.onsubmit=async event=>{
   statusText('Checking for a previous deployment…')
   const prior=await findServer(key)
   if(prior){watch(prior,true);return}
+  statusText('Confirming availability and the price you approved…')
+  await verifyOffer(key,server_type,location,accepted)
   const hash=await crypto.subtle.digest('SHA-256',digestInput)
   digestInput.fill(0)
   const digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
@@ -217,7 +287,7 @@ review.onsubmit=async event=>{
   const {server}=await request('/servers',key,{name,location,server_type,image:'ubuntu-24.04',labels:{app:'stream247'},public_net:{enable_ipv4:true,enable_ipv6:true},user_data})
   watch(server,false)
  }catch(e){
-  if(!sent){resetProject(e.message+' Check the project again and save the new password.');return}
+  if(!sent||e.rejected){resetProject(e.message+' Check the project again and save the new password.');return}
   lookupOnly=true
   $('requestTitle').textContent='Check your server status'
   $('recovery').hidden=false

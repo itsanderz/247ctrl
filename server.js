@@ -42,6 +42,7 @@ process.umask(0o077)
 const port=Number(process.env.PORT||3247), bind=process.env.BIND||'127.0.0.1', hosted=process.env.SITE_ONLY==='1'
 const origin=process.env.PUBLIC_ORIGIN||''
 const verifier=process.env.ADMIN_DIGEST||''
+delete process.env.ADMIN_DIGEST
 const webhook=hosted?'':process.env.ALERT_WEBHOOK_URL
 delete process.env.ALERT_WEBHOOK_URL
 const alerts=[]
@@ -953,6 +954,9 @@ const server=http.createServer(async(req,res)=>{
     check(['original','1080','720','conform'].includes(preset),'Unknown preparation mode.')
     check(preset==='original'||preset==='conform'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion.')
     const size=Number(req.headers['content-length']);check(size>0&&size<=10e9,'Choose an MP4 up to 10 GB.')
+    const available=diskFree()
+    check(available!==null,'Could not check free space on the server. Try again before uploading.')
+    check(available>=size+1e9,'Keep at least 1 GB free on the server after the upload. Choose a smaller file or free up space.')
     const id=randomUUID(),path=dir+'/'+id+'.mp4'
     busy=true
     try{

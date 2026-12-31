@@ -6,15 +6,69 @@ import {createHash,randomBytes} from 'node:crypto'
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {request as httpsRequest} from 'node:https'
 
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
 const kernels=['bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
 const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
+
+// Ubuntu CI exercises the installer’s actual virtual host on unprivileged
+// loopback ports. Trust only this fixture certificate, including its IP SAN.
+async function proxyFixture(t,cwd,script){
+ const cert=join(cwd,'fixture.crt'),key=join(cwd,'fixture.key')
+ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+  '-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'})
+ const ca=readFileSync(cert)
+ const host=script.split("stream247.conf <<'NGINX'\n")[1].split('\nNGINX')[0]
+  .replace('listen 443 ssl;', 'listen 127.0.0.1:33274 ssl;')
+  .replace('/etc/letsencrypt/live/stream247/fullchain.pem',cert)
+  .replace('/etc/letsencrypt/live/stream247/privkey.pem',key)
+  .replaceAll('127.0.0.1:3247','127.0.0.1:33273')
+ assert.match(host,/listen 127\.0\.0\.1:33274 ssl;/)
+ writeFileSync(join(cwd,'nginx.conf'),`daemon off; pid nginx.pid; error_log stderr;
+ events {}
+ http {
+  access_log off;
+  client_body_temp_path body;
+  proxy_temp_path proxy;
+  fastcgi_temp_path fastcgi;
+  uwsgi_temp_path uwsgi;
+  scgi_temp_path scgi;
+  ${host}
+ }`)
+ const nginx=spawn(process.env.TEST_NGINX,['-p',cwd+'/','-c','nginx.conf','-e','stderr'],{cwd,stdio:'inherit'})
+ await once(nginx,'spawn')
+ t.after(async()=>{if(nginx.exitCode===null&&nginx.kill())await once(nginx,'exit')})
+ const send=(path,{method='GET',headers={},body}={})=>new Promise((resolve,reject)=>{
+  const req=httpsRequest({host:'127.0.0.1',port:33274,path,method,ca,agent:false,headers},res=>{
+   const chunks=[]
+   res.on('data',chunk=>chunks.push(chunk))
+   res.on('error',reject)
+   res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})))
+  })
+  req.on('error',reject)
+  req.setTimeout(15000,()=>req.destroy(Error('Local TLS proxy timeout')))
+  req.end(body)
+ })
+ for(let i=0;i<50;i++){
+  try{
+   const ready=await send('/_ready')
+   assert.equal(ready.headers.get('access-control-allow-origin'),'*')
+   assert.equal((await ready.json()).ready,true)
+   return send
+  }catch(e){
+   if(e.code!=='ECONNREFUSED'||nginx.exitCode!==null)throw e
+   await new Promise(resolve=>setTimeout(resolve,100))
+  }
+ }
+ throw Error('The packaged TLS proxy did not start')
+}
+
 test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
- assert.ok(Buffer.byteLength(script)<=32768)
+ assert.ok(Buffer.byteLength(script)<32768)
  // Windows' system bash.exe is a WSL launcher, which may have no running VM.
  const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
  const bash=gitBash&&existsSync(gitBash)?gitBash:'bash'
@@ -33,7 +87,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  for(const path of kernels)assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  for(const [,digest,path] of manifest){
   assert.match(path,/^(?:(?:public|bin)\/)?[\w.-]+$/)
-  files[path]=path.endsWith('.wasm')?readFileSync(new URL('../'+path,here)):read('../'+path)
+  files[path]=/\.(wasm|woff2)$/.test(path)?readFileSync(new URL('../'+path,here)):read('../'+path)
   assert.equal(createHash('sha256').update(files[path]).digest('hex'),digest,path)
  }
  const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
@@ -51,15 +105,47 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
   const blocks=[{startHour:0,endHour:24,rule:'top-rated'}]
   assert.equal(buildEpg({videos,blocks,ratings:{4999:{avg:5},4998:{avg:4}}}).slots[1].videoId,4998)
  `],{cwd})
- const base='http://127.0.0.1:33273',issuer=base.replace('http:','https:')
+ const base='http://127.0.0.1:33273',issuer=process.env.TEST_NGINX?'https://127.0.0.1':base.replace('http:','https:')
+ const login='247:'+randomBytes(24).toString('hex')
+ const headers={Authorization:'Basic '+Buffer.from(login).toString('base64'),'X-247':'1',Origin:issuer}
  const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:'33273',BIND:'127.0.0.1',SITE_ONLY:'0',
-  DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:'a'.repeat(64)}})
+  DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:createHash('sha256').update(login).digest('hex')}})
  t.after(async()=>{if(app.exitCode===null){app.kill();await once(app,'exit')}rmSync(cwd,{recursive:true,force:true})})
  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Packaged app exited before startup')})])
- assert.equal((await fetch(base+'/dashboard')).status,401)
- assert.equal((await fetch(base+'/mcp')).status,401)
- assert.equal((await (await fetch(base+'/.well-known/oauth-protected-resource/mcp')).json()).resource,issuer+'/mcp')
- assert.equal((await (await fetch(base+'/_ready')).json()).ready,true)
+ const send=process.env.TEST_NGINX?await proxyFixture(t,cwd,files['deploy/install.sh']):(path,opts)=>fetch(base+path,opts)
+ assert.equal((await send('/dashboard')).status,401)
+ assert.equal((await send('/dashboard',{headers})).status,200)
+ assert.equal((await send('/mcp')).status,401)
+ assert.equal((await (await send('/.well-known/oauth-protected-resource/mcp')).json()).resource,issuer+'/mcp')
+ assert.equal((await (await send('/_ready')).json()).ready,true)
+ const shell=files['public/sw.js'].match(/const SHELL=\[([\s\S]*?)\]/)[1]
+ for(const [,asset] of shell.matchAll(/'(\/[^']+)'/g)){
+  const response=await send(asset,{headers})
+  assert.equal(response.status,200,asset)
+  if(asset.endsWith('.woff2'))assert.equal(response.headers.get('content-type'),'font/woff2')
+  assert.ok((await response.arrayBuffer()).byteLength>0,asset)
+ }
+ const post=(path,body='{}',extra={})=>send('/api/'+path,{method:'POST',headers:{...headers,...extra},body})
+ const state=async()=> (await send('/api/state',{headers})).json()
+ assert.deepEqual((await state()).videos,[])
+ const demo=await post('rehearse')
+ assert.equal(demo.status,200)
+ const mp4=Buffer.from((await demo.json()).clip,'base64')
+ assert.equal((await post('upload',mp4,{'X-Name':'First.mp4','X-Prepare':'conform'})).status,200)
+ assert.equal((await state()).videos.length,1)
+ assert.equal((await post('start',JSON.stringify({test:true}))).status,200)
+ let playing
+ for(let i=0;i<40;i++){
+  playing=await state()
+  if(playing.jobs[0]?.frame>0)break
+  await new Promise(resolve=>setTimeout(resolve,250))
+ }
+ assert.equal(playing.outputs.length,0)
+ assert.ok(playing.jobs[0]?.frame>0,'private playout must advance')
+ assert.equal((await post('stop')).status,200)
+ // Stop acknowledges the signal before the FFmpeg child exits.
+ for(let i=0;i<40&&(await state()).jobs.length;i++)await new Promise(resolve=>setTimeout(resolve,125))
+ assert.equal((await state()).jobs.length,0)
  assert.ok(!Object.keys(files).some(p=>/data\/|\.env|token/.test(p)))
 })
 
@@ -113,12 +199,15 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
 const found={name:'stream-247',labels:{app:'stream247'},public_net:{ipv4:{ip:'192.0.2.1'}}}
 const prices=[{location:'fsn1',price_monthly:{gross:'2.50'},price_hourly:{gross:'0.004'}}]
 const pricing={currency:'EUR',server_types:[{name:'cx23',prices}],primary_ips:[{type:'ipv4',prices}]}
+const available={server_types:[{name:'cx23',locations:[{name:'fsn1',available:true}]}]}
+const checks=[{servers:[]},{pricing},{servers:[]},available,{pricing}]
 
-async function installer(responses,installerReady=true){
+async function installer(responses,installerReady=true,catalog=available){
  const elements={},events={},calls=[]
  const document={body:{dataset:{}},getElementById:id=>elements[id]??={
   hidden:['deploy','ready','retry','result','recovery'].includes(id),
   value:({region:'fsn1',plan:'cx23'})[id]||'',
+  options:id==='plan'?['','cx23','cx33','cx43','cpx22'].map(value=>({value})):[],
   focus(){document.activeElement=this},setAttribute(){},removeAttribute(){}
  }}
  const {webcrypto}=await import('node:crypto')
@@ -127,9 +216,11 @@ async function installer(responses,installerReady=true){
  const context=vm.createContext({window,crypto:webcrypto,document,location,clearTimeout,
   btoa,TextEncoder,AbortSignal,setTimeout:()=>0,installerReady,cloudInit:'test __DIGEST__',
   fetch:async(path,opts)=>{
+   if(path.includes('/server_types?per_page='))return {ok:true,json:async()=>catalog}
    calls.push({path,opts,cleared:!elements.password.value&&!elements.token.value})
    const next=await responses.shift()
    if(next instanceof Error)throw next
+   if(next?.error)return {ok:false,status:next.status,json:async()=>next}
    return {ok:typeof next!=='number',status:next,json:async()=>next}
   }})
  vm.runInContext(read('deploy.js'),context)
@@ -142,7 +233,7 @@ async function installer(responses,installerReady=true){
 test('guided setup clears credentials and submits only a password digest after explicit price review',async()=>{
  const installerCard=read('index.html').split('id="installer"')[1].split('</section>')[0]
  assert.match(installerCard,/id="requestTitle"[\s\S]*id="feedback"/)
- const {elements:e,calls,check,order}=await installer([{servers:[]},{pricing},{servers:[]},422])
+ const {elements:e,calls,check,order}=await installer([...checks,422])
  await check()
  assert.match(e.price.textContent,/EUR 5.00/)
  assert.equal(e.launch.disabled,true)
@@ -157,10 +248,60 @@ test('guided setup clears credentials and submits only a password digest after e
  e.plan.value='cx23'
  e.plan.onchange()
  await Promise.all([order(),order()])
- assert.deepEqual(calls.map(c=>c.opts.method),['GET','GET','GET','POST'])
+ assert.deepEqual(calls.map(c=>c.opts.method),['GET','GET','GET','GET','GET','POST'])
+ assert.ok(calls[3].path.endsWith('/server_types?name=cx23'))
+ assert.ok(calls[4].path.endsWith('/pricing'))
  assert.ok(calls.every(c=>c.cleared&&c.opts.credentials==='omit'&&c.opts.redirect==='error'))
  assert.equal(JSON.parse(calls.at(-1).opts.body).user_data,'test '+expected)
  assert.equal(e.recovery.hidden,false)
+})
+
+test('sold-out defaults require explicit selection of a priced alternative',async()=>{
+ const type={name:'cpx22',cores:2,memory:4,disk:80,locations:[{name:'hel1',available:true}]}
+ const hel=[{...prices[0],location:'hel1',included_traffic:20*2**40,price_per_tb_traffic:{gross:'1.10'}}]
+ const {check,elements:e}=await installer([{servers:[]},{pricing:{currency:'USD',
+  server_types:[{name:type.name,prices:hel}],primary_ips:[{type:'ipv4',prices:hel}]}}],true,{server_types:[type]})
+ await check()
+ assert.match(e.price.textContent,/No sizes/)
+ e.region.value='hel1';e.region.onchange()
+ assert.equal(e.plan.value,'')
+ assert.equal(e.launch.disabled,true)
+ e.plan.value='cpx22';e.plan.onchange()
+ assert.match(e.capacity.textContent,/80 GB disk/)
+ assert.match(e.price.textContent,/20.00 TiB included.*USD 1.10/)
+})
+
+test('unavailable capacity and changed prices stop before a paid request',async()=>{
+ for(const [offer,reason] of [
+  [[{server_types:[]}],/unavailable/],
+  [[{server_types:[{name:'cx23',locations:[{name:'fsn1',available:false}]}]}],/unavailable/],
+  [[available,{pricing:{...pricing,currency:'USD'}}],/price or traffic allowance changed/]
+ ]){
+  const {check,order,elements:e,calls}=await installer([...checks.slice(0,3),...offer])
+  await check()
+  await order()
+  assert.match(e.feedback.textContent,reason)
+  assert.equal(e.confirm.checked,false)
+  assert.equal(e.token.disabled,false)
+  assert.ok(calls.every(c=>c.opts.method==='GET'))
+ }
+})
+
+test('a definite capacity rejection allows a new review and a powered-off server is identified',async()=>{
+ const {elements:e,check,order,calls}=await installer([...checks,
+  {status:412,error:{code:'resource_unavailable',message:'untrusted details'}},
+  {servers:[{...found,status:'off'}]},{ready:true}])
+ await check()
+ await order()
+ assert.match(e.feedback.textContent,/another location/)
+ assert.doesNotMatch(e.feedback.textContent,/untrusted/)
+ assert.equal(e.token.disabled,false)
+ await check()
+ assert.match(e.feedback.textContent,/Power on/)
+ assert.equal(calls.filter(c=>c.opts.method==='POST').length,1)
+ assert.ok(!calls.some(c=>c.path.endsWith('/_ready')))
+ await e.retry.onclick()
+ assert.equal(e.ready.hidden,false)
 })
 
 test('project and pricing errors remain retryable without submitting an order',async()=>{
@@ -199,7 +340,7 @@ test('leaving guided setup discards pending lookups and generated credentials',a
 test('existing, new and concurrently created servers require HTTPS readiness before dashboard access',async()=>{
  for(const mode of ['existing','new','concurrent']){
   const responses=mode==='existing'?[{servers:[found]}]:[{servers:[]},{pricing},
-   ...mode==='new'?[{servers:[]},{server:found}]:[{servers:[found]}]]
+   ...mode==='new'?[{servers:[]},available,{pricing},{server:found}]:[{servers:[found]}]]
   const {calls,elements:e,check,order}=await installer([...responses,{ready:false},{ready:true}])
   await check()
   if(mode!=='existing')await order()
@@ -217,7 +358,7 @@ test('existing, new and concurrently created servers require HTTPS readiness bef
 })
 
 test('after an uncertain order recovery can only look up a server',async()=>{
- const {elements:e,calls,check,order}=await installer([{servers:[]},{pricing},{servers:[]},new Error('lost reply'),{servers:[]},{servers:[found]},{ready:true}])
+ const {elements:e,calls,check,order}=await installer([...checks,new Error('lost reply'),{servers:[]},{servers:[found]},{ready:true}])
  await check()
  await order()
  e.find.onclick()

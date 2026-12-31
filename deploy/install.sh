@@ -31,6 +31,8 @@ tools/bin/pip install --no-cache-dir yt-dlp || echo 'Optional Twitch downloader 
 # Fetch only pinned public runtime files. Verify before running the service.
 mkdir -p bin
 manifest=$(cat <<'WORKFLOW'
+a61e6c81744ffbabae3b0fffca3e2369e6512c91ec9dcb762e4c24bd7ee53999  public/geist-mono.woff2
+3e202996e48d06daec2a1e70414902897107df770d6330c4c599190fa3fa9831  public/geist.woff2
 efc382ffca1c5cf8e351fd00714d377bdfe36432678aa60e5be8e7936fe01bf9  bin/build-wasm.mjs
 96905278c29cdebf6179633c4516ee0235dfa8d62297db63b5c60f1f6426a53f  bin/build-qr.mjs
 d466728ad9baa2cf87f5fe5f31aa3d2dedae85b03b825f9c2999cb3eee761432  bin/build-rank.mjs
@@ -73,7 +75,7 @@ fa1c574e29a10f5644bfcf539057846e7995db286a512a4306f99401c5e81766  public/workflo
 7df6d12327a14315cf85d39772bd9b0c64717af634cdfac51d99f4907b92ebb3  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-c7d950bf5015c718307e27fe2a244cb38670863c9ce1800b2d99516af650f328  server.js
+2b0ea42c8b854e6fa1bce1182a9abc5eb7e3d7be010b75bbec3bcfd7d438ec24  server.js
 e2f0d925ebcb435a37a96725942accf839eabeb2221f56a795c28c0711e74d99  playlists.mjs
 a8d4706d7c926d835dee80d43a0c42aa64432c5a9570bd2736ae5e2fa5c9a67b  relay.js
 30709e4473d822fa1cdc6ede92f3c77ecba13384606cc08bd408420f94303dd9  playout.mjs
@@ -122,7 +124,7 @@ WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now stream247
-curl -fsS --retry-connrefused --retry 5 -H "Host: $ip" http://127.0.0.1:3247/_ready
+curl -fsS --retry-connrefused --retry 5 --max-time 15 -H "Host: $ip" http://127.0.0.1:3247/_ready
 tools/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --cert-name stream247 --ip-address "$ip" --keep-until-expiring
 cat >/etc/nginx/conf.d/stream247.conf <<'NGINX'
 limit_req_zone $binary_remote_addr zone=login247:1m rate=20r/s;
@@ -142,6 +144,8 @@ server {
  }
  location / {
   limit_req zone=login247 burst=60 nodelay;
+  # Large resumable uploads are verified on disk before the final response.
+  proxy_read_timeout 30m;
   proxy_pass http://127.0.0.1:3247;
  }
 }
@@ -165,5 +169,5 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now renew247.timer
-curl -fsS --retry 4 "https://$ip/_ready"
+curl -fsS --retry-connrefused --retry 5 --max-time 15 "https://$ip/_ready"
 systemctl disable install247.service

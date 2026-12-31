@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Guided setup checks regional capacity and rechecks pricing before ordering. It identifies powered-off servers and handles confirmed capacity rejections separately from lost order responses.
+- Fresh server installations include both dashboard fonts. Uploads keep a 1 GB disk reserve, and the proxy allows more time for large recording verification.
+
 - Large playlists now check recordings concurrently before starting. Stop can cancel those checks, and Autopilot waits for them to finish before reporting playback.
 - The homepage offers guided server setup directly. The setup wizard distinguishes an installed dashboard from a desktop download and lets phone users pick the target computer.
 - Hetzner setup checks for an existing server before quoting a new one, keeps failed checks retryable and verifies HTTPS before offering dashboard access. The standalone installer works from a subfolder.

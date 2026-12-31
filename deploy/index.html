@@ -59,9 +59,10 @@
 </form>
 <form id="deploy" hidden autocomplete="off">
 <h2 tabindex="-1" id="reviewTitle">Review your server</h2>
-<p>Choose a location near your streaming destination. Start with CX23 for a simple playlist. Larger plans offer more capacity.</p>
+<p>Choose a location near your streaming destination. Check disk space for your videos and compare the hourly cost before you order.</p>
 <div class="grid"><div><label for="region">Location</label><select id="region"><option value="fsn1">Falkenstein, DE</option><option value="nbg1">Nuremberg, DE</option><option value="hel1">Helsinki, FI</option></select></div>
-<div><label for="plan">Server size</label><select id="plan"><option value="cx23">CX23</option><option value="cx33">CX33</option><option value="cx43">CX43</option></select></div></div>
+<div><label for="plan">Server size</label><select id="plan" required><option value="">Select a size</option><option value="cx23">CX23</option><option value="cx33">CX33</option><option value="cx43">CX43</option><option value="cpx22">CPX22</option></select></div></div>
+<p id="capacity" class="hint"></p>
 <div class="price" aria-live="polite" id="price"></div>
 <label for="password">Dashboard password · username 247</label>
 <div class="secret"><input id="password" type="password" readonly autocomplete="off"><button type="button" id="reveal">Show</button><button type="button" id="copy">Copy</button></div>

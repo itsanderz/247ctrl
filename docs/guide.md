@@ -47,8 +47,8 @@ Choose this option for an independent server. You need a Hetzner account and a r
 
 1. Select **Guided server setup** on the homepage, or choose **Server setup → Set up Hetzner**. In Hetzner Console, choose a dedicated project and create a temporary **Read & Write** token under **Security → API tokens**.
 2. Paste the token and select **Check project**. Your browser sends it only to Hetzner. Keep it out of chat and issue reports. This step looks for an existing server before loading prices and creates nothing.
-3. Choose a location and server size. Review the server and IPv4 price. Traffic overages cost extra. Save the generated password under username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
-4. Wait for the server address. Save it and revoke the temporary token. Installation continues even if you close the browser.
+3. Choose a location and an available server size. When CX23 is unavailable, compare the other plans before selecting one. Review the disk space, server and IPv4 price, and traffic charges. Save the generated password under username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
+4. Wait for the server address. The installer checks availability and pricing again before ordering. If the quote changes or capacity runs out, review the new offer and save the replacement password. Once the address appears, save it and revoke the temporary token. Installation continues even if you close the browser.
 5. Once the HTTPS check passes, select **Open dashboard** and sign in. If you see a certificate warning, wait and retry. Never bypass it.
 
 **A fresh server starts empty.** Upload or import your recordings on that server. After a restart, a broadcast you explicitly started resumes from the beginning of the playlist. **Stop stream** clears that setting.
@@ -56,6 +56,8 @@ Choose this option for an independent server. You need a Hetzner account and a r
 If creation times out, check the Hetzner Console for `stream-247` before retrying. Select **Find existing server** to check again without placing another order. If you closed the tab, start with **Check project** in the original project. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
 
 **To stop billing**, save the files you need and delete the server in Hetzner Console. Check for remaining IPs and volumes. Turning off the server or stopping playback does not end billing. An incomplete install can still incur charges.
+
+**If HTTPS never becomes ready**, check that the server is powered on. In the Hetzner web console, inspect `systemctl status install247 stream247 nginx` and `journalctl -u install247.service -n 80`. The root login for the web console is separate from the 247 dashboard password. Keep logs private. Resolve the reported problem before retrying installation on the same server.
 
 ## Your first stream
 

@@ -44,7 +44,7 @@ systemctl enable install247.service
 systemctl start --no-block install247.service
 `
 const bytes=Buffer.byteLength(script.replace('__DIGEST__','0'.repeat(64)))
-if(bytes>32768)throw Error('Hetzner user data too large: '+bytes)
+if(bytes>=32768)throw Error('Hetzner user data too large: '+bytes)
 console.log('Cloud-init bytes',bytes)
 // A valid local checksum alone cannot establish that the pinned download exists.
 function verifyAssets(installer){

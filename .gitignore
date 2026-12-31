@@ -6,6 +6,7 @@ data/
 247-product.zip.sha256
 .env
 .env.*
+local.env
 .DS_Store
 
 desktop/app/node_modules/
