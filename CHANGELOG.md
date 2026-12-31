@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- If a newly assigned IP has reached its certificate limit, guided setup waits for the retry time reported by the certificate authority and resumes automatically.
+
 - Guided setup checks for unfinished Ubuntu package transactions after a reboot, repairs missing dependencies without allowing removals, and verifies package health before starting the stream service.
 
 - Guided setup reuses verified downloads after a reboot and writes replacement files before switching them into place. An interrupted package installation can resume without manual repair.

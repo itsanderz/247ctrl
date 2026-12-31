@@ -143,6 +143,43 @@ echo ready >>calls
  assert.ok(run('checkFails',100).includes('check'))
 })
 
+test('certificate retry honors the issuer deadline through a reboot without opening HTTPS early',t=>{
+ const cwd=mkdtempSync(join(tmpdir(),'247-order-'))
+ t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5}))
+ const section=read('install.sh').match(/^# Begin certificate setup\n([\s\S]*?)^# End certificate setup$/m)
+ assert.ok(section)
+ const script=`set -euo pipefail
+ip=192.0.2.1
+date(){
+ if [[ $1 == +%s ]]; then echo "$now"; else command date "$@"; fi
+}
+systemd-run(){
+ [[ $* == *"systemctl start --no-block install247.service"* ]]
+ echo "$1" >>calls
+}
+certbot(){
+ echo order >>calls
+ case "$mode" in
+  limited) echo 'too many certificates, retry after 2030-01-01 00:00:00 UTC: see documentation' >&2; return 1 ;;
+  error) echo 'challenge failed' >&2; return 1 ;;
+ esac
+}
+${section[1].replace('tools/bin/certbot','certbot')}
+echo ready >>calls`
+ const due=Date.UTC(2030,0,1)/1000
+ function run(mode,now,status=0){
+  writeFileSync(join(cwd,'calls'),'')
+  const r=spawnSync(bash,[],{cwd,input:script,encoding:'utf8',env:{...process.env,now:String(now),mode}})
+  assert.equal(r.status,status,r.stderr)
+  return readFileSync(join(cwd,'calls'),'utf8').trim().split(/\s+/)
+ }
+ assert.deepEqual(run('limited',due-7200),['order','--on-active=7200s'])
+ assert.deepEqual(run('limited',due-300),['--on-active=300s'])
+ assert.deepEqual(run('success',due),['order','ready'])
+ assert.equal(existsSync(join(cwd,'.cert-retry')),false)
+ assert.deepEqual(run('error',due+60,1),['order'])
+})
+
 test('installer reuses verified assets and preserves the previous file until a valid retry',t=>{
  const cwd=mkdtempSync(join(tmpdir(),'247-assets-'))
  t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5}))

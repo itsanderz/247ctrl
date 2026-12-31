@@ -157,7 +157,34 @@ mv -f /etc/systemd/system/stream247.service.tmp /etc/systemd/system/stream247.se
 systemctl daemon-reload
 systemctl enable --now stream247
 curl -fsS --retry-connrefused --retry 5 --max-time 15 -H "Host: $ip" http://127.0.0.1:3247/_ready
-tools/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --cert-name stream247 --ip-address "$ip" --keep-until-expiring
+# Begin certificate setup
+# A recycled IP can already be at its issuance limit. Keep the deadline on
+# disk so a reboot cannot make an early order. Leave the installer enabled.
+retry=.cert-retry
+defer_order(){
+ local delay=$(( $1 - $(date +%s) ))
+ if ((delay>0)); then
+  echo "Certificate issuance delayed. Retrying in $delay seconds." >&2
+  systemd-run --on-active="${delay}s" /bin/bash -c 'systemctl is-enabled --quiet install247.service && systemctl start --no-block install247.service'
+  exit 0
+ fi
+}
+if [[ -s $retry ]]; then
+ read -r deadline < "$retry"
+ if [[ $deadline =~ ^[0-9]{1,11}$ ]]; then defer_order "$deadline"; fi
+fi
+if ! message=$(tools/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --cert-name stream247 --ip-address "$ip" --keep-until-expiring 2>&1); then
+ printf '%s\n' "$message" >&2
+ if [[ $message =~ retry\ after\ ([0-9-]{10}\ [0-9:]{8}\ UTC) ]]; then
+  deadline=$(date -d "${BASH_REMATCH[1]}" +%s)
+  printf '%s\n' "$deadline" > "$retry.tmp"
+  mv -f "$retry.tmp" "$retry"
+  defer_order "$deadline"
+ fi
+ exit 1
+fi
+rm -f "$retry"
+# End certificate setup
 cat >/etc/nginx/conf.d/stream247.conf.tmp <<'NGINX'
 limit_req_zone $binary_remote_addr zone=login247:1m rate=20r/s;
 server {
