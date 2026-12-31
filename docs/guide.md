@@ -63,12 +63,16 @@ With an empty playlist, select **Try private demo**. The server creates a short 
 
 For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in Channel mode or **Local test** in Studio mode to play your playlist without sending it to a platform.
 
-1. Open **Mission Control** in **Channel mode**. If you previously configured a live source in Studio, a private test can also pull that feed.
-2. Select **Choose video** and pick the recording. Wait until it appears in the playlist.
-3. Select **Test privately**. Let playback run longer than the clip to check that it loops. Switch to **Studio mode** for frame counts and signal details.
-4. Select **Stop stream** before adding your Twitch or YouTube stream key. Choose **Review stream** to inspect the destinations before you publish.
+1. Open **Control room** in Channel mode. If you configured a live source under Shield, a private test can also pull that feed.
+2. Select **Add video** and pick a recording, or drop a file on the playlist. Wait for its title to appear. Select a title to preview the file locally.
+3. Select **Test privately**. Let playback run longer than the clip to check that it loops. During playback the control room shows the current source, next recording and output status. The file preview opens your recording independently of the broadcast.
+4. Select **Stop test**. Under **Destinations**, choose **Connect** beside Twitch or YouTube, or open **Custom RTMP / SRT**. Saving a destination leaves the stream off air. Choose **Review stream** to inspect where you will send video before you confirm.
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
+
+Use the navigation menu to open **Autopilot**, **Shield**, **Activity** or **Channel tools**. On a phone, open the menu beside the logo. **Studio mode** opens the routing diagram and advanced controls. Choose **Channel mode** to return.
+
+Open the options beside a playlist title to move it up or down while stopped, edit the episode, scan for breaks or remove it. Search appears with five or more videos. During a session, **Sending** indicates recent local progress. Receiver checks and platform previews give separate evidence of delivery. If a destination reports another publisher, check for an existing stream before retrying.
 
 ## Autopilot and visual workflows
 
@@ -109,7 +113,7 @@ If you use OBS, select **Download OBS badge** in Encore and add the PNG to the r
 
 The viewer guide, chapter cues, current rating target and XMLTV schedule follow the committed queue, including repeats, filtered selections and shuffle order. Draft edits take effect after a successful handoff. Independent readers estimate position from an advancing sender. A live feed or unavailable position suppresses playlist timing. The idle guide previews the library. Future slots are projections.
 
-The watch page labels replays and counts down to the next scheduled recording. Set a public main channel link in Channel mode and use **Edit episode** to set or clear an original air date. Twitch archives can supply this date automatically. XMLTV includes the original date and marks a recording as previously shown when a valid date is available. The main channel link appears on the watch page. Apply platform labels and OBS graphics separately.
+The watch page labels replays and counts down to the next scheduled recording. Set a public main channel link in **Channel tools** and use **Edit episode** to set or clear an original air date. Twitch archives can supply this date automatically. XMLTV includes the original date and marks a recording as previously shown when a valid date is available. The main channel link appears on the watch page. Apply platform labels and OBS graphics separately.
 
 1. Add or reorder clips. The saved order applies on the next start unless a persistent timed switch is waiting.
 2. Under **Playlist**, review the new first clip. Choose **After this clip** to let the current video finish, **Now** to interrupt it or **At a time…** to start switching at a local time within seven days. Confirm your choice. Publishers stay connected during a successful handoff. If Shield is carrying live video, the change affects the backup.

@@ -64,6 +64,13 @@ export async function fetchTwitchAirDate(id,clientId,clientSecret,request=fetch)
  return v?.id===id&&v.type==='archive'&&v.viewable==='public'?twitchAirDate(v):''
 }
 
+// Both callers request type=archive. Older responses can omit type, but an
+// explicit highlight or upload must never be treated as a channel archive.
+export function publicArchive(v,userId){
+ return v?.user_id===userId&&v.viewable==='public'&&(v.type===undefined||v.type==='archive')&&
+  typeof v.id==='string'&&/^[1-9]\d{0,19}$/.test(v.id)
+}
+
 // Visual VOD Picker: browse a broadcaster's recent public Twitch VODs with metadata.
 export async function fetchTwitchVods(login,clientId,clientSecret,request=fetch){
  const clean=String(login||'').trim().toLowerCase().replace(/^@/,'')
@@ -80,7 +87,7 @@ export async function fetchTwitchVods(login,clientId,clientSecret,request=fetch)
  const videos=(await vRes.json()).data||[]
  return {
   user:{id:user.id,login:user.login,displayName:user.display_name},
-  videos:videos.filter(v=>v.viewable==='public'&&v.user_id===user.id&&/^[1-9]\d{0,19}$/.test(v.id)).slice(0,20).map(v=>({
+  videos:videos.filter(v=>publicArchive(v,user.id)).slice(0,20).map(v=>({
    id:v.id,title:v.title,duration:v.duration,createdAt:v.created_at,airDate:twitchAirDate(v),url:'https://www.twitch.tv/videos/'+v.id,viewCount:v.view_count
   }))
  }

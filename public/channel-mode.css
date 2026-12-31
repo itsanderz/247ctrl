@@ -5,13 +5,7 @@ body.channelMode #canvas,body.channelMode #samples,body.channelMode #pilot,body.
 body:not(.channelMode) #channelMode{display:none}
 
 #channelMode{display:grid;gap:18px;margin-bottom:26px}
-.cmGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
-.cmCard{padding:22px;border-radius:18px;background:linear-gradient(155deg,#181722,#111117 65%);border:1px solid #2f2d3e;display:grid;gap:14px}
-.cmCard h3{margin:0;font-size:18px;letter-spacing:-.03em;display:flex;align-items:center;justify-content:space-between;gap:10px}
-.cmCard h3 small{font:11px Mono,monospace;color:var(--violet);text-transform:uppercase}
 .cmSub{margin:0;font-size:13.5px;color:#b4b1c5;line-height:1.5}
-.cmDrop{border:1.5px dashed #4a3f6b;border-radius:14px;padding:20px;text-align:center;background:#13111c;display:grid;gap:10px;justify-items:center;transition:border-color .16s,background .16s}
-.cmDrop.drag{border-color:#b398ff;background:#1e1833}
 .cmRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cmRow input{margin:0;flex:1;min-width:160px}
 .cmClips{display:grid;gap:8px}
@@ -53,7 +47,7 @@ body.daylight .cmOutput [data-tone=warn],body.daylight .cmOutput .cmCause{color:
 .cmLinks a,.cmLinks button{height:36px;padding:0 13px;font-size:13px;border-radius:9px}
 .cmStatus{font-size:13px;color:#c9b6ff;min-height:18px;margin:0}
 .cmEpgRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.cmEpgBlock{padding:12px;border-radius:12px;background:#13121b;border:1px solid #2b293a;border-top:3px solid var(--accent,#b398ff);display:grid;gap:4px}
+.cmEpgBlock{padding:12px;border-radius:12px;background:#13121b;border:1px solid #2b293a;display:grid;gap:4px}
 .cmEpgBlock strong{font-size:13.5px;color:#fff}
 .cmEpgBlock small{font:11px Mono,monospace;color:#a8a4bc}
 .cmQrBox{background:#fff;padding:12px;border-radius:14px;display:inline-grid;place-items:center;margin:12px auto}
@@ -70,7 +64,7 @@ body.studio :focus-visible{outline:2px solid #d6c7ff;outline-offset:3px}
 body.daylight .tipDot{background:#e7e2f8;border-color:#4b2ab3;color:#2e147d}
 body.daylight .tipDot:hover::after,.body.daylight .tipDot:focus-visible::after{background:#12101c;color:#fff}
 body.daylight{background:#f3f3f7;color:#0a0a10}
-body.daylight header{background:#ffffff;border-bottom:2px solid #201f30}
+body.daylight header{background:#ffffff;border-bottom:1px solid #201f30}
 body.daylight header a,body.daylight .studioTop h2,body.daylight .studioTop nav a{color:#0a0a10}
 body.daylight .brand path[fill="#FAF9FF"]{fill:#0a0a10}
 body.daylight .modeSwitch{background:#e7e6f0;border-color:#2d2c3f}
@@ -87,29 +81,290 @@ body.daylight dialog{background:#ffffff;color:#0a0a10;border:2px solid #201f30}
 body.daylight dialog label,body.daylight dialog .cmSub{color:#1d1c2b!important}
 body.daylight .cmStatus{color:#4121a3}
 .cmCard select,dialog select{appearance:auto;white-space:nowrap}
-@media(prefers-reduced-motion:reduce){.cmDrop{transition:none!important}}
+
+
 @media(max-width:960px){.cmGrid,.cmPlatGrid,.cmEpgRow{grid-template-columns:1fr}}
 
 body.channelMode #launch>section, body.channelMode .studioTop nav a[href^="#"],#channelMode [hidden],#channelMode :is(.cmStatus,.cmClips,.cmPills):empty{display:none}
-.cmControl{background:linear-gradient(110deg,#281f42,#151320 68%);border-color:#45365e;padding:26px}
-.cmControl h3{font-size:clamp(21px,2vw,28px);margin-bottom:6px}
-.cmGrid{align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
-.cmGrid>.cmCard{align-content:start}
 .cmGrid *,.cmPanel,.cmTools{min-width:0;overflow-wrap:anywhere}
-.cmTools{border:1px solid #30303c;background:#111117;border-radius:16px}
 .cmTool+.cmTool{border-top:1px solid #292833}
-.cmTool summary{cursor:pointer;font-weight:550;font-size:15px;padding:18px 22px;list-style:none}
-.cmTool summary::after{content:'+';float:right;color:var(--violet)}
+.cmTool summary{cursor:pointer;font-weight:550;font-size:15px;list-style:none}
+.cmTool summary::after{content:'+';float:right;color:var(--accent)}
 .cmTool[open] summary::after{content:'−'}
-.cmTool summary:hover,.cmTool[open] summary{color:var(--violet)}
 .cmPanel{display:grid;gap:14px;padding:0 22px 22px}
-.cmUtilities{justify-content:center;margin:6px 0}
-.cmUtilities :is(button,a.button){font-size:13px}
-@media(max-width:940px){.cmGrid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){
- #channelMode{grid-template-columns:minmax(0,1fr);gap:12px}
- .cmCard{padding:16px}.cmTool summary,.cmPanel{padding:15px}
- .cmRow input,.cmRow button,.cmLinks>*{max-width:100%}
- .cmControl .cmRow,.cmControl button,.cmUtilities>*{flex:1 1 100%}
- .cmPlatGrid{grid-template-columns:1fr}
+.cmRow input,.cmRow button,.cmLinks>*{max-width:100%}
+/* Channel workspace */
+#cmMenu,#cmBar,.channelMode .studioTop,.channelMode #jobs,.channelMode #qualitySummary,
+.channelMode header .wrap>a:not(.brand),.channelMode header .wrap>.tag{display:none}
+body.channelMode{--rail:220px;--top:68px;--paper:#101015;--surface:#19191f;--soft:#23232d;--edge:#303039;--ink:#f8f7fc;--muted:#abaab9;--accent:#bea8ff;--selected:#302744;--good:#72ddba;--warn:#ffb693;background:var(--paper);color:var(--ink)}
+body.channelMode.daylight{color-scheme:light;--paper:#efeff4;--surface:white;--soft:#efeff7;--edge:#cecedc;--ink:#11121b;--muted:#4c4b5a;--accent:#513199;--selected:#ece6fb;--good:#096046;--warn:#8f331a}
+body.daylight .brand g[fill="#FAF9FF"]{fill:#14141b}
+body.channelMode>header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--edge)}
+body.channelMode>header .wrap{width:auto;padding:0 30px;gap:16px;height:var(--top);margin:0}
+body.channelMode .brand svg{width:127px}
+.channelMode #cmBar{display:flex;gap:5px;align-items:center}
+.channelMode #cmBar button,.channelMode #cmMenu{padding:0;width:38px;height:38px;background:none;border:0;color:var(--muted)}
+.channelMode #cmBar button:hover,.channelMode #cmMenu:hover{color:var(--ink);background:var(--soft)}
+#cmServer,#cmAir{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:500}
+#cmServer{margin-right:10px;padding-right:21px;border-right:1px solid var(--edge);line-height:24px}
+#cmServer:before,#cmAir:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+#cmServer[data-online=true]:before,#cmAir[data-tone=active]{color:var(--good)}
+#cmServer[data-online=false],#cmAir[data-tone=warn]{color:var(--warn)}
+#cmAir[data-tone=test]{color:var(--accent)}
+#cmAir{background:var(--soft);padding:5px 10px;border-radius:20px;letter-spacing:0;font-size:12px}
+body.channelMode .dash{width:auto;margin:0 0 0 var(--rail);padding:32px clamp(24px,3.2vw,62px) 60px}
+#channelMode{grid-template-columns:minmax(0,1fr);max-width:1380px;margin:0 auto;gap:24px;min-width:0}
+#channelMode [hidden],#channelMode .cmStatus:empty,#channelMode #cmOutputs:empty{display:none!important}
+#channelMode :is(h1,h2,p,dl,dd){margin:0;max-width:none}
+#channelMode h1{color:var(--ink);font-size:30px;font-weight:620;letter-spacing:-.05em;line-height:1.25}
+#channelMode h2{font-size:18px;font-weight:590;letter-spacing:-.035em;line-height:1.35;overflow-wrap:anywhere}
+#channelMode p{line-height:1.5;color:var(--muted)}
+#channelMode :is(a,button,input,select):focus-visible,.channelMode.daylight :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#channelMode :is(section,.cmHeading){scroll-margin-top:calc(var(--top) + 22px)}
+#cmNav{display:flex;flex-direction:column;align-items:stretch;position:fixed;left:0;top:var(--top);bottom:0;width:var(--rail);z-index:15;overflow:auto;background:var(--paper);padding:32px 15px 20px;border-right:1px solid var(--edge);gap:4px;margin:0}
+#cmNav .cmNavLabel{font:600 11px Geist,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:26px 14px 9px}
+#cmNav .cmNavLabel:first-child{margin-top:2px}
+#cmNav :is(a,button){display:flex;align-items:center;gap:12px;justify-content:flex-start;background:transparent;color:var(--muted);font:500 14px Geist,sans-serif;letter-spacing:-.015em;padding:0 14px;min-height:42px;height:42px;flex:none;border:none;border-radius:8px;box-shadow:none}
+#cmNav :is(a,button):hover{color:var(--ink);background:var(--soft)}
+#cmNav a[aria-current]{color:var(--accent);background:var(--selected);font-weight:600}
+#cmNav :is(.sIco:nth-child(2),#cmNavCount){margin-left:auto}
+#cmNavCount:not(:empty){font-size:12px;font-variant-numeric:tabular-nums}
+#cmNav .cmNavFoot{margin-top:auto;padding-top:28px;display:grid;gap:6px}
+#cmNav #cmStudio{border:1px solid var(--edge);color:var(--ink);background:var(--surface)}
+.cmHeading,.cmHeading>div,.cmTitle,.cmTransport,.cmSources{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cmHeading,.cmTitle{justify-content:space-between}
+#channelMode .cmTransport button,#channelMode .cmQuiet,#cmBumper{height:41px;font-size:14px;border-radius:9px;padding:0 15px;gap:7px;box-shadow:none}
+#channelMode .cmTransport button:not(.primary){color:var(--ink);background:var(--surface);border:1px solid var(--edge)}
+#channelMode .cmTransport button:hover:not(:disabled){filter:brightness(1.2)}
+#channelMode .cmTransport #cmStopBtn{background:#ffc1b8;color:#451808}
+#channelMode .cmGrid{display:grid;grid-template-columns:minmax(0,1.78fr) minmax(314px,1fr);align-items:start;gap:22px}
+.cmColumn{display:grid;gap:22px;grid-template-columns:minmax(0,1fr);align-content:start}
+#channelMode .cmCard,#channelMode .cmTools{padding:0;border:1px solid var(--edge);background:var(--surface);color:var(--ink);border-radius:16px;gap:0;box-shadow:none;grid-template-columns:minmax(0,1fr)}
+#channelMode .cmTitle{padding:20px 22px 16px}
+.cmTitle h2{display:flex;gap:9px;align-items:center}
+#cmCount{background:var(--soft);border-radius:6px;color:var(--muted);font-size:12px;padding:2px 7px;letter-spacing:0;min-width:22px;text-align:center}
+#cmSetupCount,#cmOutCount{font-size:13px;color:var(--muted)}
+#channelMode .cmQuiet,#channelMode #cmBumper{background:none;color:var(--accent);border:none;padding:0;height:auto;font-size:13px;justify-content:flex-start}
+#channelMode #cmBumper{margin:10px 22px 18px}
+#channelMode .cmQuiet:hover,#channelMode #cmBumper:hover{text-decoration:underline}
+#channelMode #cmScreen{display:flex;justify-content:center;align-items:center;position:relative;overflow:hidden;isolation:isolate;width:100%;aspect-ratio:2.04;height:auto;background:#0c0c13;color:white;border:none;box-shadow:none;border-radius:15px 15px 0 0;padding:0;opacity:1}
+#cmScreen .cmArt,#cmFrame{display:block;position:absolute;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover;max-height:none;margin:0;pointer-events:none}
+#cmScreenLabel,#cmTime{position:absolute;top:16px;left:18px;display:flex;align-items:center;gap:7px;padding:6px 10px;font-size:12px;border-radius:6px;background:#101020ca;white-space:normal}
+#cmTime{inset:auto 16px 15px auto;font:12px Mono,monospace}
+#cmPlay{display:grid;place-items:center;padding-left:3px;height:60px;width:60px;background:#131124b8;color:white;border-radius:50%;border:1px solid #ffffff6e;transition:transform .2s}
+#cmScreen:hover #cmPlay{transform:scale(1.08);background:#18132eef}
+#cmProgress{position:absolute;bottom:0;height:4px;width:100%;accent-color:#b79afa}
+#cmProgress::-webkit-progress-bar{background:#292830}
+#cmProgress::-webkit-progress-value{background:#b79afa}
+.cmCaption{padding:18px 22px 19px;min-width:0}
+#channelMode .cmCaption h2{margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#channelMode .cmSub{font-size:13.5px;line-height:1.55;color:var(--muted)}
+#channelMode #cmSteps,#cmConnectors{display:grid;padding:0 12px 12px;grid-template-columns:minmax(0,1fr)}
+#channelMode :is(#cmSteps button,#cmConnectors button,#cmMonitorSetup){display:flex;height:auto;min-height:58px;color:var(--ink);background:none;justify-content:flex-start;align-items:center;gap:13px;border:none;border-radius:8px;font-size:14px;padding:10px;text-align:left;white-space:normal;font-weight:520;line-height:1.4}
+#channelMode :is(#cmSteps button,#cmConnectors button,#cmMonitorSetup):hover:not(:disabled){background:var(--soft)}
+#channelMode #cmSteps button{padding-block:14px}
+#cmSteps b{display:grid;place-items:center;height:32px;width:32px;flex:none;background:var(--soft);color:var(--muted);font-size:13px;font-weight:600;border-radius:50%}
+#cmSteps button:first-child:not(.done) b,#cmSteps .done+button:not(.done) b{background:var(--selected);color:var(--accent)}
+#cmSteps button.done b{background:var(--soft);color:var(--good)}
+#cmSteps small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:4px}
+#cmSteps button>.sIco,#cmMonitorSetup .sIco:last-child,#cmConnectors span{margin-left:auto;color:var(--muted)}
+#cmConnectors button>svg{width:21px;height:21px}
+#cmConnectors span{color:var(--accent);display:flex;gap:4px;font-size:13px;align-items:center}
+#channelMode #cmSteps button:disabled{opacity:1;color:var(--muted)}
+#cmSession,#channelMode #cmOutHint,#cmOutputHealth,#cmOutputs:not(:empty){margin:0 20px 17px}
+#cmSession dl div,#cmSession a{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:14px;padding:12px 0}
+#cmSession :is(dt,a){flex:none;color:var(--muted)}
+#cmSession dd{text-align:right}
+#channelMode #cmSession a{color:var(--accent)}
+#cmSession dl div{box-shadow:0 -1px var(--edge)}
+#channelMode #cmOutputs .cmPill{background:var(--soft);color:var(--ink);border:0;display:flex;border-radius:8px;margin:5px 0;padding:8px 12px;font-size:14px}
+#channelMode #cmOutputs .cmPill button{margin-left:auto;flex:none;height:30px;width:30px;border:0;background:none;color:var(--ink);font-size:20px}
+#channelMode #cmOutputs .cmPill button:hover{background:var(--surface)}
+#channelMode #cmOutMsg:not(:empty),#channelMode #cmMediaMsg:not(:empty),#channelMode #cmDraft{padding:12px 22px 18px}
+#channelMode .cmStatus:not(:empty){color:var(--accent);font-size:14px}
+#channelMode .cmDrop{padding:26px 12px;text-align:center;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:center;white-space:normal;background:var(--paper);color:var(--ink);border:1px dashed #6a657e;border-radius:10px;height:auto}
+#cmDrop{margin:0 22px 22px}
+.cmUploadIcon{color:var(--accent);margin-bottom:2px}
+#cmDrop span{font-size:13px;color:var(--muted)}
+#channelMode #cmDrop button{display:inline-flex;margin:0;height:auto;background:none;border:0;padding:0;color:var(--accent);font-size:13px}
+#channelMode #cmDrop button:hover{text-decoration:underline}
+#channelMode #cmDrop strong{margin:0;font-weight:540;font-size:15px}
+#channelMode #cmDrop .cmUploadIcon{color:var(--accent)}
+#channelMode .drag,#channelMode #cmFilePick:hover{background:var(--selected)}
+#cmStats{margin:-4px 22px 16px;font-size:13px;color:var(--muted);gap:7px}
+#cmRotation:before{content:'·';margin-right:7px}
+#cmFilterWrap{margin:0 22px 12px;display:flex;align-items:center;gap:8px;border:1px solid var(--edge);padding:0 12px;border-radius:7px;color:var(--muted)}
+#cmFilterWrap input{height:38px;border:0;padding:0;margin:0;color:var(--ink);background:none}
+#channelMode #cmClips{gap:0}
+#channelMode #cmClips .cmClip{display:flex;gap:12px;border:0;background:none;border-radius:0;padding:8px 20px;border-top:1px solid var(--edge);flex-wrap:nowrap}
+#channelMode #cmClips .playing{background:var(--selected)}
+.cmIndex{font:12px Mono,monospace;color:var(--muted)}
+#cmClips button.cmTrack,#cmClips button.cmEllipsis{display:flex;flex:1;align-items:center;justify-content:flex-start;gap:12px;height:auto;min-height:44px;background:none;border:0;padding:4px;color:var(--ink);text-align:left}
+#cmClips button.cmEllipsis{flex:none;width:38px;justify-content:center;color:var(--muted)}
+#cmClips button.cmEllipsis:hover,#cmClips button.cmTrack:hover{background:var(--soft)}
+#cmClips .cmTrack .sIco{color:var(--accent)}
+#cmClips .cmTrack strong,#cmClips .cmTrack small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--ink);font-weight:500}
+#cmClips .cmTrack small{font:12px Geist,sans-serif;color:var(--muted);margin-top:4px}
+#channelMode #cmNoResults{margin:12px 22px}
+#channelMode #channelTools>h2{margin-bottom:15px}
+#channelMode .cmTool+.cmTool{border-color:var(--edge)}
+#channelMode .cmTool summary{padding:18px 22px;color:var(--ink)}
+#channelMode .cmTool summary:hover{color:var(--accent)}
+#channelMode #channelTools input:not([type=checkbox]){min-width:0;width:100%;flex-basis:230px}
+#channelMode #channelTools .cmRow>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#channelMode :is(#cmConnectDialog,#cmAddDialog,#cmActions){width:min(480px,92vw);background:var(--surface);color:var(--ink);padding:28px;border:1px solid var(--edge);border-radius:18px;box-shadow:0 16px 52px #0007}
+#channelMode :is(#cmConnectDialog,#cmAddDialog,#cmActions) h2{margin:0 30px 20px 0;font-size:22px}
+#channelMode :is(#cmConnectDialog,#cmAddDialog,#cmActions) p:not(:empty){margin-top:14px}
+#channelMode :is(#cmAddDialog,#cmActions,#cmConnectDialog) .close{top:14px;right:14px;background:var(--soft);color:var(--ink);height:34px;width:34px}
+#cmFilePick{width:100%;min-height:148px}
+#cmPlatforms{grid-template-columns:minmax(0,1fr)}
+#cmPlatforms .cmPlat{padding:0;border:0;background:none}
+.cmSources{gap:6px;margin-bottom:18px}
+#channelMode .cmSources button{height:38px;font-size:13px;background:var(--soft);border:0;padding:0 12px;color:var(--ink)}
+#channelMode .cmSources button[aria-pressed=true]{color:var(--accent);background:var(--selected)}
+#cmTwitchForm,#cmBrowseForm{margin:12px 0}
+#cmActionList .cmClipActions{display:grid;margin-top:14px}
+#cmActionList .cmClipActions button{height:42px;justify-content:flex-start;font-size:14px}
+#cmActionList .cmClipActions button:last-child{color:var(--warn)}
+@media(max-width:1180px){
+ body.channelMode{--rail:191px}
+ #channelMode .cmGrid{grid-template-columns:minmax(0,1.56fr) minmax(290px,1fr)}
+ .cmGrid,.cmColumn{gap:16px}
+ #channelMode .cmTitle{padding:16px}
+ #cmNav{padding-inline:10px}
+}
+@media(max-width:990px){
+ body.channelMode{--rail:0px;--top:60px}
+ .channelMode #cmMenu{display:flex}
+ body.channelMode>header .wrap{padding:0 16px;gap:9px}
+ #cmNav{display:none;width:225px;box-shadow:12px 0 40px #0005;padding-top:16px}
+ .menuOpen #cmNav{display:flex}
+}
+@media(max-width:780px){
+ body.channelMode .dash{padding:22px 16px 48px}
+ #channelMode{gap:18px}
+ #channelMode .cmGrid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .cmColumn{display:contents}
+ #playlist{order:1}
+ #destinations{order:2}
+ #channelMode .cmSetup{order:3}
+ #channelMode .cmSessionActive .cmSetup{order:0}
+ #channelMode h1{font-size:25px}
+ #channelMode h2{font-size:17px}
+ .cmCaption{padding:15px 16px}
+ #cmDrop{margin:0 16px 16px}
+ #channelMode #cmClips .cmClip{padding:6px 12px;gap:7px}
+ .cmUndoToast{width:min(350px,92vw)}
+ #channelMode #cmDrop button,#channelMode .cmTransport button,#channelMode .cmQuiet,#channelMode #cmBumper,#cmNav a,#cmNav button,.channelMode #cmBar button,.channelMode #cmMenu{min-height:44px}
+ #cmPlay{width:50px;height:50px}
+ #cmScreenLabel{top:10px;left:10px;font-size:11px}
+ #cmTime{right:10px;bottom:10px;font-size:11px}
+ .cmSources{gap:4px}
+ #channelMode .cmSources button{padding:0 9px}
+ #channelMode :is(#cmConnectDialog,#cmAddDialog,#cmActions){padding:20px}
+ #channelMode dialog :is(input:not([type=checkbox]),button:not(.close),select){min-height:44px}
+ #channelMode dialog input:not([type=checkbox]){width:100%;min-width:0}
+ #channelMode dialog .cmRow{align-items:stretch}
+}
+@media(max-width:620px){
+ #cmServer,.channelMode #cmShortcutsBtn{display:none}
+ .channelMode .brand svg{width:110px}
+ .cmHeading{gap:16px}
+ .cmTransport{width:100%;gap:8px}
+ #channelMode .cmTransport button{flex:1;padding:0 9px;font-size:13px;gap:6px}
+ #channelMode .cmTransport button>.sIco{width:15px}
+ #cmStats{margin-inline:16px}
+ #channelMode .cmDrop{padding:16px 8px 10px;gap:4px}
+ #channelMode #cmDrop>span{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:5px}
+}
+/* Keep operational views in the same navigation and reuse Studio controls. */
+.channelMode #channelTools,.channelMode #channelTools>h2,
+.channelMode:not([data-view=""]) #channelMode :is(.cmGrid,.cmTransport button:not(#cmStopBtn)){display:none}
+.channelMode[data-view=channelTools] #channelTools,.channelMode[data-view=automation] #pilot,
+.channelMode[data-view=events] :is(#history,#samples),.channelMode:is([data-view=protection],[data-view=custom]) .plans{display:block}
+.channelMode[data-view=events] #history,.channelMode[data-view=events] #samples,
+.channelMode[data-view=automation] #pilot,.channelMode:is([data-view=protection],[data-view=custom]) .plans{margin:22px auto 0;max-width:1380px}
+.channelMode[data-view=protection] .plans article>:not(#shield),.channelMode[data-view=custom] #shield,
+.channelMode:is([data-view=protection],[data-view=custom]) .plans #library{display:none}
+.channelMode .plans article{max-width:820px}
+.channelMode .plans article,.channelMode #history,.channelMode #samples,.channelMode #pilot{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:15px}
+.channelMode .plans article p,.channelMode .plans article label{color:var(--muted)}
+.channelMode .plans article>h3,.channelMode #shield>h3:first-child{margin-top:0}
+.channelMode :is(#pilot,#history,#samples,.plans,.cmPanel){min-width:0;overflow-wrap:anywhere}
+.channelMode :is(#pilot,#history,#samples,.plans,.cmPanel) :is(a,button,select,input){max-width:100%}
+#channelMode #cmTransfer{padding:8px 22px;overflow-wrap:anywhere;color:var(--muted)}
+#channelMode #cmTransfer button{display:inline-flex;font-size:13px;color:var(--accent);margin-left:5px;padding:0;background:none;border:0}
+#channelMode #cmSteps button.done strong{font-weight:550}
+#channelMode #cmDrop>span:last-child{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:5px}
+#cmConnectors>*+*{box-shadow:none}
+#cmConnectors{gap:4px}
+#channelMode #cmConnectors>*{position:relative}
+#cmConnectors>*+*:before{content:'';position:absolute;left:10px;right:10px;top:-2px;height:1px;background:var(--edge)}
+#channelMode #cmProgress{appearance:none;border:none;border-radius:0}
+#channelMode .cmOutput summary{padding:7px 0}
+#channelMode .cmOutput p:empty{display:none}
+#channelMode #cmMonitorSetup{color:var(--ink)}
+#channelMode .cmTrack span{min-width:0}
+#channelMode .cmTransport #cmStopBtn{filter:none}
+#channelMode .cmTransport #cmStopBtn:hover{background:#ffd5d0;filter:none}
+#channelMode #cmActions .cmClipActions button:disabled{opacity:.68}
+#channelMode #cmActions .cmClipActions button:last-child{color:var(--warn)}
+#channelMode #cmActions .cmClipActions button{height:44px}
+#cmNav .cmNavFoot a{white-space:nowrap}
+body.channelMode.daylight #channelMode :is(input,textarea,select):not([type=checkbox]),body.channelMode.daylight .plans :is(input,textarea,select):not([type=checkbox]){background:white!important;border-color:#7c7989!important;color:#15141e!important}
+body.channelMode.daylight #channelMode .cmPanel :is(label,small,span){color:#383549!important}
+.daylight #channelMode .cmPanel button.primary{color:white}
+.daylight #channelMode .cmCard #cmScreen{color:white;background:#151322}
+.daylight #channelMode .cmOutput [data-tone=ok]{color:var(--good)}
+.daylight #channelMode .cmOutput [data-tone=warn]{color:var(--warn)}
+.daylight #channelMode .cmOutput .cmCause{color:#833011}
+body.daylight #cmNav #cmStudio{color:var(--ink)}
+body.daylight #channelMode #cmNav :is(button,a){color:var(--muted)}
+body.daylight #channelMode #cmNav [aria-current=page]{color:var(--accent)}
+@media(max-width:780px){
+ #channelMode .cmSessionActive #destinations{order:0}
+ #channelMode .cmSessionActive .cmSetup{order:1}
+ #channelMode .cmSessionActive #playlist{order:2}
+ #channelMode .cmRow.cmStats span{white-space:normal}
+ #channelMode #channelTools .cmPanel{padding:0 16px 16px}
+ #channelMode #channelTools .cmTool summary{padding:16px}
+ .channelMode .plans article,.channelMode #history{padding:16px}
+ .channelMode :is(#history,#samples,.plans,.cmPanel) :is(button,a){white-space:normal;min-height:44px;height:auto}
+}#channelMode .cmTool{margin:0;padding:0;border:0}
+#channelMode .cmTool+.cmTool{border-top:1px solid var(--edge)}
+#channelMode .cmTool summary{display:flex;align-items:center;gap:12px}
+#channelMode .cmTool summary .sIco{color:var(--accent)}
+#channelMode .cmTool summary:after{margin-left:auto}
+#channelMode .cmPanel label.cmField{display:flex;align-items:stretch;flex-direction:column;flex:1 1 230px;font-size:13px;margin:0;gap:6px;color:var(--muted)}
+#channelMode #cmSettingsForm .cmField input{flex-basis:auto!important;margin:0;max-width:none!important}
+#channelMode #cmSettingsForm .cmRow{align-items:end;gap:18px}
+#channelMode #cmSettingsForm button{justify-self:start}
+#channelMode .cmTool[open] summary{margin-bottom:6px}
+#channelMode .cmTool .cmPanel{padding-bottom:24px}
+#channelMode :is(#cmConnectDialog,#cmAddDialog) .cmField{display:grid;gap:5px;color:var(--muted);font-size:13px;margin-top:0;flex:1}
+#channelMode #cmTwitchForm{align-items:flex-end}
+#channelMode #cmTwitchForm input{width:100%;min-width:165px}
+#channelMode #cmTwitchForm .cmField{flex:1 1 160px;min-width:0}
+#channelMode .cmEpgBlock{--accent:var(--violet)}
+#channelMode .cmEpgBlock strong:before{content:'';display:inline-block;border-radius:50%;background:var(--accent);width:8px;height:8px;margin-right:8px}
+#channelMode #cmTime{line-height:1.4}
+#channelMode .cmMonitor #cmScreen.hasFile{aspect-ratio:16/9}
+#channelMode #cmFrame{object-fit:contain}
+#channelMode .cmMonitor #cmScreen:not(.hasFile):disabled .cmArt[hidden]+video[hidden]~#cmScreenLabel{position:static}
+#channelMode #cmSetupCount{font-variant-numeric:tabular-nums}
+#channelMode #cmActions .cmClipActions button{min-width:0;white-space:normal}
+.channelMode .dash #history{margin-bottom:24px}
+.channelMode #samples{padding:6px 18px}
+.channelMode #channelMode .cmHeading h1:focus{outline:0}
+.channelMode.daylight :is(#pilot,#samples,#history,#shield) :is(p,small,label,summary,a,#wfBadge,#drillStatus,#wfTrace,#wfNotice){color:#463759}
+.channelMode.daylight #pilot #wfPanel{background:#fff;color:var(--ink)}
+.channelMode.daylight #pilot input,.channelMode.daylight #pilot select{background:#fff;color:var(--ink)}
+.channelMode.daylight #cmNav a[aria-current=page]{color:var(--accent)}
+#channelMode .cmTitle>h2{min-width:0}
+#channelMode .cmCaption #cmLiveHeadline{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#channelMode .cmTransport button.primary:not(:disabled){font-weight:620}
+@media(max-width:480px){#channelMode #cmTwitchForm button{width:100%}}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ #channelMode *{transition:none!important}
 }

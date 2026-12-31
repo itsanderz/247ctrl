@@ -22,6 +22,26 @@ test('a short bumper and a partial first second retain their real time in the pr
  }
 })
 
+test('fractional durations keep XMLTV cuts on the correct second across midnight',()=>{
+ const now=Date.UTC(2025,11,31,23,59,29)
+ const epg=buildEpg({now,committed:true,blocks,videos:[{...videos[0],duration:10.3334}]})
+ for(const [index,slot] of epg.slots.entries()){
+  assert.equal(slot.startMs,now+Math.round(index*10333.4))
+  if(index)assert.equal(slot.startMs,epg.slots[index-1].endMs)
+ }
+ const entries=[...renderXmltv(epg).matchAll(/<programme start="([^"]+)" stop="([^"]+)"/g)]
+ assert.equal(entries[2][2],'20260101000000 +0000')
+ assert.equal(entries[3][1],entries[2][2])
+})
+
+test('XMLTV supplies nonblank required labels without substituting recording identifiers',()=>{
+ const epg=buildEpg({channelName:'  ',blocks,videos:[{id:'private-id',name:' \t',duration:120}]})
+ const xml=renderXmltv(epg)
+ assert.match(xml,/<display-name>247ctrl Channel<\/display-name>/)
+ assert.match(xml,/<title lang="en">Untitled recording<\/title>/)
+ assert.doesNotMatch(xml,/private-id/)
+})
+
 test('XMLTV exports only verified original dates, orders programme elements and preserves repeated occurrences',()=>{
  const a={...videos[0],airDate:'2024-02-29'}
  const b={...videos[1],airDate:'2023-02-29'}

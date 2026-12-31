@@ -1,5 +1,5 @@
 // Recipes are data, never executable instructions. No credentials or destinations in exports.
-import {twitchAirDate} from './platforms.mjs'
+import {publicArchive,twitchAirDate} from './platforms.mjs'
 import {vodLimit} from './twitch.js'
 import {randomUUID} from 'node:crypto'
 import {rotation} from './playout.mjs'
@@ -86,7 +86,7 @@ export function discoverer(id,secret,request=fetch){
    if(statusOnly)return streams.length>0
    if(streams.length)return details?{live:true}:null
    const [video]=await get('videos?user_id='+user.id+'&type=archive&sort=time&first=1')
-   if(video?.user_id!==user.id||video.viewable!=='public'||!/^[1-9]\d{0,19}$/.test(video.id))return null
+   if(!publicArchive(video,user.id))return null
    return details?{id:video.id,airDate:twitchAirDate(video)}:video.id
   }catch(e){expires=0;throw e}
  }

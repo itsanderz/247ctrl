@@ -14,6 +14,19 @@ function remember(job,message){
  if(job.history.length>12)job.history.pop()
 }
 
+// FFmpeg includes destination URLs, tokens and server-supplied text in errors.
+// Only fixed messages can leave this classifier. A generic I/O error is ambiguous.
+function publisherHint(text){
+ if(/already (?:publishing|being published)|another publisher is active/i.test(text))return 'Destination reports another publisher. Check for an active stream.'
+ if(/NetStream\.Publish\.BadName/i.test(text))return 'Publish rejected. Check the stream key and whether another publisher is active.'
+ if(/authentication failed|invalid stream key|NetStream\.Publish\.Denied|401 Unauthorized|403 Forbidden/i.test(text))return 'Destination rejected publishing. Check authentication and stream permissions.'
+ if(/failed to resolve hostname|name or service not known|temporary failure in name resolution/i.test(text))return 'Cannot resolve the destination host. Check the address and DNS.'
+ if(/connection refused/i.test(text))return 'Destination connection refused. Check the address and port.'
+ if(/connection timed out|operation timed out/i.test(text))return 'Destination connection timed out. Check network and platform status.'
+ if(/connection reset by peer|broken pipe/i.test(text))return 'Destination connection lost. Check network and platform status.'
+ return ''
+}
+
 // Sender cadence is a warning only. Never tear down a healthy socket on load alone.
 export function cadence(expected){
  let base,slow=0,good=0,degraded=false
@@ -77,8 +90,16 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   const input=relay?['-analyzeduration','500000','-f','flv','-i','pipe:0']:playlist(dir)
   const target=!output.url?['-f','null','-']:output.url.startsWith('srt://')?
    ['-f','mpegts',output.url]:['-f','flv',output.url]
-  proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe','ignore']})
+  proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe',output.url?'pipe':'ignore']})
   const child=proc
+  let hint='',tail=''
+  child.stderr?.on('data',chunk=>{
+   if(stopped||child!==proc||hint)return
+   // Bound retained text even if a peer never terminates its error line.
+   const text=tail+chunk.toString('utf8',0,8192)
+   hint=publisherHint(text)
+   tail=hint?'':text.slice(-96)
+  })
   // Measure how long the local pipe has been backed up, not network latency.
   // Brief bursts (including large keyframes) do not trigger a warning.
   let pressureSince
@@ -115,6 +136,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    if(key==='frame'&&n>job.frame)job.frame=n
    else if(key==='out_time_us'&&!job.frame&&n>job.outputUs)job.outputUs=n
    else return
+   hint=tail=''
    progress=performance.now()
    if(!job.updated){
     scheduleCheck(job,job.retries?3000:10000)
@@ -148,7 +170,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    clearInterval(watch);detach?.();proc=null;resetProbe()
    job.queueBytes=job.queueMs=0;job.congested=false
    if(stopped){remove(job);return}
-   job.lastError=reason||'Publisher exited ('+(code??'signal')+')'
+   job.lastError=reason||hint||'Publisher exited ('+(code??'signal')+')'
    remember(job,job.lastError)
    if(!job.outageAt)downSince=performance.now()
    job.outageAt??=Date.now()
@@ -188,23 +210,25 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
 export function verify(job,report=()=>{}){
  if(job.status!=='running'||!job.monitor||job.probe)throw Error('Start sending to a monitored output first.')
  const child=spawn('ffmpeg',['-nostdin','-nostats','-hide_banner','-rw_timeout','5000000',
-  '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3)],
+  '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3,{receiver:true})],
   {stdio:['ignore','pipe','pipe']})
  job.probe=child;job.delivery='checking';job.nextCheck=0
  const m=meter()
  observe(child,m)
- const timeout=setTimeout(()=>child.kill('SIGKILL'),15000)
+ let expired=false
+ const timeout=setTimeout(()=>{expired=true;child.kill('SIGKILL')},15000)
  child.on('error',()=>{})
  child.once('close',code=>{
   clearTimeout(timeout)
   if(job.probe!==child)return
   job.probe=null;job.checked=Date.now()
   const incomplete=m.incompleteTrack()
-  job.delivery=code===0&&!incomplete&&m.advanced(3)?'confirmed':'unconfirmed'
+  job.delivery=!expired&&code===0&&!incomplete&&m.advanced(3)?'confirmed':'unconfirmed'
   job.issues=[...m.seen]
   job.peakDriftMs=m.advanced(1)?m.peakMs:null
   recordCheck(job,job.delivery==='confirmed')
   const result=job.delivery==='confirmed'?'Receiver audio and video sampled':
+   expired?'Receiver unconfirmed · sample timed out':
    incomplete?'Receiver unconfirmed · incomplete '+incomplete+' sample':'Receiver unconfirmed'
   const message=result+(job.issues.length?' · '+job.issues.join(', '):'')
   if(job.history[0]?.message!==message)remember(job,message)

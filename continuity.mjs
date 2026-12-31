@@ -3,9 +3,14 @@ import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
 export const symptoms=['freeze','silence','drift']
-export const decodeArgs=seconds=>[
+const sampleVideo='isnan(prev_selected_t)+gte(t-prev_selected_t,0.19)'
+// Check the previous decoded frame before sampling can drop a backwards jump
+// and framecrc can rewrite it. Only the reset frame goes through showinfo.
+const receiverVideo="select=n=2:e='if(gte(prev_t-t,2.5),2,"+sampleVideo+")'[sample][reset];"+
+ "[reset]showinfo@rewind=checksum=0,nullsink;[sample]"
+export const decodeArgs=(seconds,{receiver=false}={})=>[
  '-map','0:v:0','-map','0:a:0','-filter_threads','1',
- '-vf',"select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.19)',scale=96:54:flags=fast_bilinear,format=gray,freezedetect=n=-55dB:d="+seconds,
+ '-vf',(receiver?receiverVideo:"select='"+sampleVideo+"',")+'scale=96:54:flags=fast_bilinear,format=gray,freezedetect=n=-55dB:d='+seconds,
  '-af','silencedetect=n=-50dB:d='+seconds,'-fps_mode','passthrough',
  '-threads','1','-f','framecrc','pipe:1'
 ]
@@ -19,6 +24,7 @@ export function meter(){
   if(value){active.add(key);seen.add(key)}else active.delete(key)
  }
  function log(line){
+  if(/^\[showinfo@rewind[^\]]*\]\s+n:\s*\d+\s+pts:/.test(line))tracks[0].gap=true
   const event=line.match(/^\[(?:Parsed_)?(?:freezedetect|silencedetect)[^\]]*\]\s+(?:lavfi\.freezedetect\.)?(freeze|silence)_(start|end):/)
   if(event)set(event[1],event[2]==='start')
  }
@@ -28,7 +34,14 @@ export function meter(){
   if(!/^[01],/.test(line))return
   const fields=line.split(',',4),id=+fields[0],pts=+fields[2],duration=+fields[3],t=tracks[id]
   if(!(t.unit>0)||!Number.isFinite(pts)||!(duration>0))return
-  if(t.end!=null&&(pts-t.end)*t.unit>=2.5)t.gap=true
+  // A backwards timestamp reset can hide behind matching first and last frames.
+  if(t.end!=null&&((pts-t.end)*t.unit>=2.5||(t.last-pts)*t.unit>=2.5))t.gap=true
+  // framecrc can clamp a run of backwards audio timestamps to a single PTS.
+  // Count the decoded PCM duration on that timestamp, ignoring brief repeats.
+  if(id===1&&pts===t.last){
+   t.repeated=(t.repeated||0)+duration
+   if(t.repeated*t.unit>=2.5)t.gap=true
+  }else if(t.repeated)t.repeated=0
   t.first??=pts;t.last=pts;t.end=pts+duration;t.updated=now
   if(id!==1)return
   t.samples??=0

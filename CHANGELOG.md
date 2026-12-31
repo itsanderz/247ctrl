@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Large Studio, Channel mode and phone playlists now load rows as you scroll. Unchanged polls reuse settings and playlist totals while live status continues to refresh.
+- Channel mode opens in a control room with file previews, playback progress, a searchable playlist and destination setup. Use the navigation menu for scheduling, Shield, activity and channel tools.
+- Receiver checks reject late timeout results and large clock resets. Publisher failures can now explain duplicate senders, key rejection or network trouble without exposing the destination URL.
+- Shield checks video entry points before switching and recovers from sudden clock jumps. Twitch imports skip known live or processing recordings and avoid incompatible renditions.
+- XMLTV preserves fractional clip timing across programme boundaries and supplies fallback titles for blank labels.
 - Shield keeps audio in sync when the first keyframe and audio arrive out of order. A live clock reset now waits for fresh tracks before switching back.
 - Receiver checks flag long gaps in either audio or video. Late updates from failed senders and cancelled checks no longer overwrite a new attempt.
 - Media preparation checks the actual container and pads short audio tracks. Failed Twitch imports wait for both workers to close before releasing their files.

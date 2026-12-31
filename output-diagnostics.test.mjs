@@ -29,6 +29,24 @@ function publishers(t){
  return children
 }
 
+// AVC sequence header from a local FFmpeg 160x90 synthetic color source.
+const sequence=Buffer.from('17000000000142c00affe100186742c00ada0a37e4c044000003000400000300c03c489a8001000468ce0fc8','hex')
+function source({stdout}){
+  function send(time,...data){
+   const b=Buffer.alloc(15+data.length)
+   b[0]=data[0]===0xaf?8:9
+   b.writeUIntBE(data.length,1,3)
+   b.writeUIntBE(time&0xffffff,4,3);b[7]=time>>>24
+   b.set(data,11);b.writeUInt32BE(b.length-4,b.length-4)
+   stdout.write(b)
+  }
+  stdout.write(Buffer.alloc(13))
+  send(0,...sequence)
+  send(0,0xaf,0,0x11,0x90)
+  return {send,audio:(ms,id=1)=>send(ms,0xaf,1,id),
+   video:(ms,key=true)=>send(ms,key?0x17:0x27,1,0,0,0,0,0,0,2,key?0x65:0x41,0x88)}
+}
+
 // Exercise the FLV boundary after demux, with a persistent receiver across cuts.
 function feeds(t){
  const readers=publishers(t)
@@ -40,21 +58,6 @@ function feeds(t){
  const stdin=new PassThrough()
  stdin.on('data',b=>{if(b.length>13)packets.push(b)})
  relay.subscribe({stdin})
- function source({stdout}){
-  function send(time,...data){
-   const b=Buffer.alloc(15+data.length)
-   b[0]=data[0]===0xaf?8:9
-   b.writeUIntBE(data.length,1,3)
-   b.writeUIntBE(time&0xffffff,4,3);b[7]=time>>>24
-   b.set(data,11);b.writeUInt32BE(b.length-4,b.length-4)
-   stdout.write(b)
-  }
-  stdout.write(Buffer.alloc(13))
-  send(0,0x17,0,0,0,0,1,66,0,30,255,225,0,1,0x67,1,0,1,0x68)
-  send(0,0xaf,0,0x11,0x90)
-  return {send,audio:(ms,id=1)=>send(ms,0xaf,1,id),
-   video:(ms,key=true)=>send(ms,key?0x17:0x27,1,0,0,0,0,0,0,1,key?0x65:0x41)}
- }
  return {vod:source(readers[0]),live:source(readers[1]),packets,state:relay.state}
 }
 
@@ -101,6 +104,76 @@ test('a normal FLV clock rollover leaves both tracks in the same live session',t
  assert.equal(state.live,'healthy')
  assert.equal(packets.at(-1).readUIntBE(4,3),40)
  assert.equal(state.switches,0)
+})
+
+test('a malformed replacement configuration does not evict the established AVC stream',t=>{
+ const {live,packets,state}=feeds(t)
+ live.audio(0);live.video(0)
+ live.send(1,...sequence.subarray(0,-1))
+ live.send(2,...sequence.subarray(0,-6),0,0)
+ const wrongType=Buffer.from(sequence)
+ wrongType[13]=0x68
+ live.send(3,...wrongType)
+ live.video(40,false)
+ assert.equal(state.live,'healthy')
+ assert.equal(state.source,'live')
+ assert.equal(packets.at(-1).readUIntBE(4,3),40)
+})
+
+test('truncated, metadata-only and false keyframes cannot take over a healthy backup',t=>{
+ const {vod,live,packets,state}=feeds(t)
+ vod.audio(0);vod.video(0)
+ live.audio(100)
+ for(const bad of [[0,0,0,7,0x65,1],[0,0,0,0],[0,0,0,2,6,0x80],[0,0,0,2,0x41,1],[0,0,0,2,0x65,1,0]])
+  live.send(100,0x17,1,0,0,0,...bad)
+ assert.equal(state.source,'playlist')
+ assert.equal(packets.length,4)
+ live.send(120,0x17,1,0,0,0,0,0,0,2,9,0xf0,0,0,0,2,0x65,0x88)
+ assert.equal(state.source,'live')
+ assert.equal(packets.length,5)
+})
+
+test('an immediate x264 open-GOP recovery point plus a picture remains a usable join',t=>{
+ const {live,state}=feeds(t)
+ live.audio(0)
+ // Recovery-point SEI (zero frames until recovery) from a local open-GOP encode.
+ const recovery=[0,0,0,5,6,6,1,0xc4,0x80]
+ live.send(0,0x17,1,0,0,0,...recovery)
+ assert.equal(state.source,'waiting')
+ live.send(0,0x17,1,0,0,0,...recovery,0,0,0,4,0x41,0x88,0xee,0x42)
+ assert.equal(state.source,'live')
+})
+
+test('one stray audio timestamp cannot contaminate a healthy clock or pin the next live join',t=>{
+ const {live,vod,state,packets}=feeds(t)
+ live.audio(0);live.video(21)
+ live.audio(65000)
+ vod.audio(0);vod.video(0)
+ assert.equal(state.source,'playlist')
+ live.video(61,false)
+ live.audio(64)
+ live.video(101)
+ live.audio(106)
+ assert.equal(state.source,'live')
+ assert.ok(packets.every(b=>b.readUIntBE(4,3)<500))
+})
+
+for(const first of ['audio','video'])test('a forward jump on '+first+' re-anchors both tracks without a publisher time jump',t=>{
+ const {vod,live,packets,state}=feeds(t)
+ live.audio(0);live.video(0);live.video(40,false)
+ const before=packets.length
+ live[first](65000)
+ assert.equal(packets.length,before)
+ assert.equal(state.live,'checking')
+ vod.audio(50);vod.video(50)
+ assert.equal(state.source,'playlist')
+ live[first==='audio'?'video':'audio'](65000)
+ assert.equal(state.source,'live')
+ live.video(65040,false)
+ const times=packets.slice(2).map(b=>b.readUIntBE(4,3))
+ assert.ok(times.at(-1)>40&&times.at(-1)<500)
+ assert.deepEqual(times,times.slice().sort((a,b)=>a-b))
+ assert.equal(packets.filter(b=>b[12]===0).length,2)
 })
 
 test('early audio ahead of the keyframe waits for its time without delaying video',t=>{
@@ -160,19 +233,13 @@ test('relay records overflow and rejoins on a keyframe without interrupting the 
   rmSync(dir,{recursive:true,force:true,maxRetries:5})
  })
  const [reader,first,second]=children
- function tag(type,kind,key=false){
-  const packet=Buffer.alloc(21)
-  packet[0]=type;packet.writeUIntBE(6,1,3)
-  packet[11]=key?0x17:0x27;packet[12]=kind
-  reader.stdout.write(packet)
- }
- reader.stdout.write(Buffer.alloc(13))
- tag(9,0);tag(8,0);tag(8,1);tag(9,1,true)
+ const feed=source(reader)
+ feed.audio(0);feed.video(0)
  first.stdout.write('frame=1\n');second.stdout.write('frame=1\n')
  const before=second.stdin.count
  assert.ok(before>0)
  first.stdin.writableLength=4*1024*1024+1
- tag(9,1)
+ feed.video(40,false)
  assert.equal(slow.status,'retrying')
  assert.match(slow.lastError,/queue exceeded 4 MiB/)
  assert.equal(slow.peakQueueBytes,4*1024*1024+1)
@@ -180,9 +247,9 @@ test('relay records overflow and rejoins on a keyframe without interrupting the 
  assert.equal(slow.queueBytes,0)
  assert.equal(slow.history[0].message,slow.lastError)
  slow.retry()
- tag(9,1)
+ feed.video(80,false)
  assert.equal(children[3].stdin.count,0)
- tag(9,1,true)
+ feed.video(120)
  assert.ok(children[3].stdin.count>0)
  children[3].stdout.write('frame=1\n')
  assert.match(slow.history[0].message,/Sender resumed/)

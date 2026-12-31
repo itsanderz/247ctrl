@@ -90,7 +90,7 @@ async function refreshState(){
  const r=data.relay
  renderRules(r?.quality,busy)
  const {seconds}=playlistTotals(videos)
- const healthy=jobs.filter(j=>j.status==='running'&&data.serverTime-j.updated<5000).length
+ const healthy=jobs.filter(j=>j.status==='running'&&j.updated>0&&data.serverTime>=j.updated&&data.serverTime-j.updated<5000).length
  $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
  $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
  $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
@@ -208,7 +208,7 @@ $('#promote').onclick=()=>{
 $('#test').onclick=()=>action('start',{test:true})
 $('#start').onclick=()=>reviewStart(data)
 $('#stop').onclick=()=>action('stop')
-$('.close').onclick=()=>$('#clipPlayer').close()
+$('#clipPlayer .close').onclick=()=>$('#clipPlayer').close()
 $('#clipPlayer').onclose=()=>{$('#clipPlayer video').removeAttribute('src');closeTrim()}
 let poll
 async function pollState(){
@@ -230,7 +230,8 @@ if(window.EventSource){
   if(!queued)queued=setTimeout(()=>{queued=null;pollState()},350)
  })
 }
-pollState()
+// Let deferred Channel and Autopilot listeners attach before the first snapshot.
+document.addEventListener('DOMContentLoaded',pollState,{once:true})
 
 $('#live').onsubmit=async e=>{e.preventDefault();if(await action('live',{url:$('#live input').value}))$('#live').reset()}
 $('#clear').onclick=()=>action('live',{url:''})

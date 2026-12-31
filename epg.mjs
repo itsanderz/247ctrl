@@ -69,7 +69,7 @@ export function buildEpg({
  // Ratings and cues are stable for this projection, but can change between polls.
  const orders=new Map()
  const endHorizon=now+horizonHours*3600000
- let cursor=now
+ let cursor=now,elapsedMs=0
  let step=0
 
  while(cursor<endHorizon&&slots.length<80){
@@ -87,8 +87,11 @@ export function buildEpg({
   // Short station IDs and the tail of a clip take exactly the same time
   // in the draft and on air. Only a missing duration needs a placeholder.
   const duration=Number(video.duration)
-  const durMs=Math.max(1,step===0&&Number.isFinite(remainingMs)&&remainingMs>=0
-   ?remainingMs:Math.round((duration>0&&Number.isFinite(duration)?duration:60)*1000))
+  elapsedMs+=Math.max(1,step===0&&Number.isFinite(remainingMs)&&remainingMs>=0
+   ?remainingMs:(duration>0&&Number.isFinite(duration)?duration:60)*1000)
+  // Round the cumulative boundary. Per-clip rounding can move an XMLTV
+  // programme into the preceding second, including the previous UTC day.
+  const endMs=now+Math.round(elapsedMs)
   const r=ratings[video.id]
   const cues=cuesByVideo[video.id]||[]
   let productCount=0,chapterCount=0
@@ -106,13 +109,13 @@ export function buildEpg({
    blockName:block.name,
    accent:block.accent,
    startMs:cursor,
-   endMs:cursor+durMs,
-   durationSec:Math.round(durMs/1000),
+   endMs,
+   durationSec:Math.round((endMs-cursor)/1000),
    rating:r?{avg:r.avg,count:r.count}:null,
    productCount,
    chapterCount
   })
-  cursor+=durMs
+  cursor=endMs
   step++
  }
  return {channelName,generatedAt:now,blocks:activeBlocks,slots}
@@ -133,7 +136,7 @@ export function renderXmltv(epg){
  const lines=[
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<tv generator-info-name="247ctrl">',
-  `  <channel id="${id}"><display-name>${xmlEsc(epg.channelName)}</display-name></channel>`
+  `  <channel id="${id}"><display-name>${xmlEsc(epg.channelName).trim()||'247ctrl Channel'}</display-name></channel>`
  ]
  for(const s of epg.slots){
   const start=xmltvDate(s.startMs),stop=xmltvDate(s.endMs)
@@ -144,7 +147,7 @@ export function renderXmltv(epg){
   if(s.productCount)descParts.push(`${s.productCount} featured shopping drop(s)`)
   lines.push(
    `  <programme start="${start}" stop="${stop}" channel="${id}">`,
-   `    <title lang="en">${xmlEsc(s.title)}</title>`,
+   `    <title lang="en">${xmlEsc(s.title).trim()||'Untitled recording'}</title>`,
    `    <desc lang="en">${xmlEsc(descParts.join(' · '))}</desc>`,
    ...(original?[`    <date>${original}</date>`]:[]),
    `    <category lang="en">${xmlEsc(s.blockName)}</category>`,

@@ -11,6 +11,8 @@ import {conform,probeAny,needsConform} from './conform.mjs'
 import {inspect} from './prepare.mjs'
 import {detectDeadAir} from './analyze.mjs'
 import {download} from './twitch.js'
+import {fetchTwitchVods} from './platforms.mjs'
+import {discoverer} from './workflow.mjs'
 
 function folder(t){
  const dir=mkdtempSync(join(tmpdir(),'247-media-'))
@@ -95,6 +97,60 @@ test('missing audio receives bounded silent AAC matching the requested channel p
  assert.ok(Math.abs(result.a.duration-2)<0.1)
  const scan=await detectDeadAir(output,{minDuration:1,totalDuration:result.duration})
  assert.ok(Math.abs(scan.totalSilenceSeconds-2)<0.1)
+})
+
+test('Twitch imports request a completed recording and avoid known incompatible renditions',async t=>{
+ const dir=folder(t)
+ let args
+ const mock=t.mock.method(childProcess,'spawn',(name,argv)=>{
+  const p=Object.assign(new EventEmitter(),{exitCode:null,stdout:new PassThrough(),stdin:new PassThrough()})
+  const close=code=>{p.exitCode=code;p.emit('close',code)}
+  p.kill=()=>close(1)
+  if(name==='yt-dlp'){
+   args=argv
+   // An item skipped by --match-filters exits successfully with no bytes.
+   queueMicrotask(()=>{p.stdout.end();close(0)})
+  }else p.stdin.once('finish',()=>close(1))
+  return p
+ })
+ syncBuiltinESMExports()
+ try{
+  await assert.rejects(download('123',join(dir,'empty.mp4'),{bytes:0},new AbortController().signal),/completed.*recording/i)
+  const filters=args[args.indexOf('--match-filters')+1]
+  for(const status of ['is_live','is_upcoming','post_live'])assert.ok(filters.includes(status))
+  const format=args[args.indexOf('-f')+1]
+  assert.ok(format.includes('[height<=1080]'))
+  // yt-dlp uses Python's inline case flag. Translate it when exercising
+  // the actual command's regular expressions in JavaScript.
+  function accepts(codec,value){
+   const pattern=format.match(new RegExp(codec+"~=[?]'([^']+)'"))[1]
+   return (pattern.startsWith('(?i)')?new RegExp(pattern.slice(4),'i'):new RegExp(pattern)).test(value)
+  }
+  for(const a of ['mp4a.40.5','mp4a.40.29','mp4a.40.34','aac_he','opus'])assert.equal(accepts('acodec',a),false,a)
+  for(const a of ['mp4a.40.2','mp4a.40.02','mp4a','aac','AAC_LC'])assert.equal(accepts('acodec',a),true,a)
+  for(const v of ['h264','H264','avc1.64001f'])assert.equal(accepts('vcodec',v),true)
+  for(const v of ['hvc1.1.6','av01.0.08M.08','vp9'])assert.equal(accepts('vcodec',v),false)
+ }finally{
+  mock.mock.restore()
+  syncBuiltinESMExports()
+ }
+})
+
+test('Twitch discovery and the archive picker ignore explicit non-archive responses',async()=>{
+ const user={id:'10',login:'fixture'}
+ const video={id:'123',user_id:user.id,viewable:'public',type:'highlight',created_at:'2020-07-01T00:00:00Z'}
+ const request=async url=>({ok:true,json:async()=>{
+  if(url.includes('/token'))return {access_token:'test',expires_in:3600}
+  if(url.includes('/users?'))return {data:[user]}
+  if(url.includes('/streams?'))return {data:[]}
+  return {data:[video]}
+ }})
+ const discover=discoverer('local','mock',request)
+ assert.equal(await discover(user.login,false,true),null)
+ assert.deepEqual((await fetchTwitchVods(user.login,'local','mock',request)).videos,[])
+ video.type='archive'
+ assert.deepEqual(await discover(user.login,false,true),{id:'123',airDate:'2020-07-01'})
+ assert.equal((await fetchTwitchVods(user.login,'local','mock',request)).videos[0].id,'123')
 })
 
 test('a broken Twitch pipe cannot release the import slot until both children close',async t=>{

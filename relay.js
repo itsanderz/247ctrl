@@ -54,19 +54,44 @@ const config=t=>t.subarray(13,-4)
 // optional high-profile extension following the parameter sets.
 function avc(tag){
  const b=config(tag).subarray(3)
- if(b.length<7||b[0]!==1)return null
+ if(b.length<7||b[0]!==1||(b[4]&3)===2)return null
  let pos=6
  for(const kind of ['sps','pps']){
   const count=kind==='sps'?b[5]&31:b[pos++]
   if(!count)return null
   for(let i=0;i<count;i++){
    if(pos+2>b.length)return null
-   pos+=2+b.readUInt16BE(pos)
-   if(pos>b.length)return null
+   const size=b.readUInt16BE(pos)
+   pos+=2
+   if(size<(kind==='sps'?5:2)||pos+size>b.length||(b[pos]&0x9f)!==(kind==='sps'?7:8))return null
+   pos+=size
   }
  }
  return b.subarray(0,pos)
 }
+// An FLV keyframe flag alone is not a safe decoder entry point. Walk the
+// length-prefixed NAL units of flagged packets only. Distinguish a malformed
+// packet from a complete non-IDR picture that an existing decoder can use.
+function entryPoint(tag,sequence){
+ const width=(sequence[20]&3)+1,end=tag.length-4
+ let idr=false,picture=false,recovery=false
+ for(let pos=16;pos<end;){
+  if(pos+width>end)return null
+  const size=tag.readUIntBE(pos,width)
+  pos+=width
+  if(!size||pos+size>end||(tag[pos]&128))return null
+  const type=tag[pos]&31
+  if(type===5&&size>1)idr=true
+  if(type===1&&size>1)picture=true
+  // x264 open GOPs can signal a non-IDR join with an immediate recovery
+  // point. SEI type 6, one byte of payload, recovery_frame_cnt equal to 0.
+  if(type===6&&size>=4&&tag[pos+1]===6&&tag[pos+2]===1&&(tag[pos+3]&128))recovery=true
+  pos+=size
+ }
+ if(!idr&&!picture)return null
+ return idr||recovery
+}
+const freshnessMs=1800
 export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
@@ -203,7 +228,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  }
 
  function ready(s,now){
-  return s.video&&s.audio&&s.v&&s.a&&now-s.v<1800&&now-s.a<1800
+  return s.video&&s.audio&&s.v&&s.a&&now-s.v<freshnessMs&&now-s.a<freshnessMs
  }
  function compatible(){
   const a=avc(vod.video),b=avc(live.video)
@@ -226,30 +251,35 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   if(s.held){s.held.push(t);return}
   const video=t[0]===9,now=performance.now()
   // FLV packet type and composition fields alone contain no codec data.
-  if(t.length<=(video?20:17))return
+  if(t.length<=(video?20:17)||(video?(t[11]&15)!==7:t[11]>>4!==10))return
   if(t[12]===0){
    const field=video?'video':'audio'
-   if(!video&&t.length<19)return
+   if(video?!avc(t):t.length<19)return
    if(s===live&&s[field]&&!config(s[field]).equals(config(t)))recheck()
    s[field]=Buffer.from(t)
    if(!video)s.audioMs=1024000/((((t[13]&7)<<1)|(t[14]>>7))===4?44100:48000)
    return
   }
-  if(t[12]!==1)return
+  if(t[12]!==1||!s[video?'video':'audio'])return
+  const key=video&&(t[11]>>4)===1&&entryPoint(t,s.video)
+  if(key===null)return
   const raw=millis(t)
   const track=video?'videoDts':'audioDts'
-  // A publisher can restart its media clock without closing the connection.
-  // Compare like tracks after unwrapping the normal ~49.7 day rollover.
-  if(s===live&&s[track]!=null&&unwrap(raw,s.clock)<s[track]-1000)recheck()
-  const key=video&&(t[11]>>4)===1
+  // Reacquire both tracks before a discontinuity reaches the publisher.
+  // Unwrap first so a normal ~49.7 day rollover stays uninterrupted. A
+  // dropped pre-key AAC prefix may leave the first audio DTS unset.
+  if(s===live&&(s.audioDts!=null||s.videoDts!=null)){
+   const delta=unwrap(raw,s.clock)-(s[track]??s.clock)
+   if(delta< -1000||delta>freshnessMs)recheck()
+  }
   if(s.prefix){
    // Either track can arrive first. Never hold an unbounded GOP or reuse
    // a stale keyframe after a stall. Copy views so tiny tags release their chunk.
-   const stale=s.prefix.length&&(now-s.first>1800||Math.abs((raw-millis(s.prefix[0]))|0)>1800)
+   const stale=s.prefix.length&&(now-s.first>freshnessMs||Math.abs((raw-millis(s.prefix[0]))|0)>freshnessMs)
    if(stale||s.prefix.length>=512||s.bytes+t.length>4*1024*1024)prime(s)
    if(!s.prefix.length)s.first=now
    if(video&&!key&&!s.v)return
-   if(!s[video?'video':'audio']||t.length>4*1024*1024)return
+    if(t.length>4*1024*1024)return
    s[video?'v':'a']=now
    if(!s.v||!s.a){
     s.bytes+=t.length;s.prefix.push(Buffer.from(t))

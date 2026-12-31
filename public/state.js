@@ -1,5 +1,23 @@
 let stateRequest=0,library
 
+// Never substitute the draft playlist for an unknown on-air position.
+// Sender progress and a receiver confirmation are independent observations.
+function channelProgram(s,online){
+ const running=s.jobs.length>0,test=s.mode==='test'
+ const degraded=s.jobs.some(j=>['retrying','failed'].includes(j.status)||j.degraded||j.congested||
+  j.delivery==='unconfirmed'||j.issues?.length)||s.relay?.live==='incompatible'||s.relay?.quality?.holding
+ const fresh=j=>j.status==='running'&&j.updated>0&&s.serverTime>=j.updated&&s.serverTime-j.updated<5000
+ const sending=online?s.jobs.filter(fresh).length:0
+ const progress=sending>0
+ const source=progress&&s.audience?.liveSource
+ const now=progress&&!source?s.audience?.nowPlaying:null
+ const file=running?now:s.videos[0]
+ const phase=!online?'Disconnected':!running?s.armed?'Scheduled':'Off air':
+  degraded?'Needs attention':!progress?'Waiting for signal':test?'Private test':
+  sending<s.jobs.length?'Starting outputs':'Sending'
+ return {running,test,degraded,progress,source,now,file,phase,sending}
+}
+
 // Share one follow-up read among callers arriving during a refresh. A caller
 // that just changed the queue must never receive the pre-change review token.
 function coalesceRefresh(run){

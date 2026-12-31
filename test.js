@@ -12,6 +12,33 @@ import {libraryChanges} from './library.mjs'
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
 
+test('channel preview follows the committed programme and clears on stale progress, live input or lost contact',()=>{
+ const program=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;channelProgram')
+ const s={videos:[{id:'draft'}],jobs:[],mode:'idle',serverTime:10000,audience:{nowPlaying:{id:'committed'}}}
+ assert.equal(program(s,true).file.id,'draft')
+ s.mode='test'
+ const job={status:'running',updated:9500}
+ s.jobs.push(job)
+ assert.equal(program(s,true).phase,'Private test')
+ assert.equal(program(s,true).file.id,'committed')
+ assert.equal(program(s,false).phase,'Disconnected')
+ assert.equal(program(s,false).file,null)
+ for(const updated of [5000,10001,0]){
+  job.updated=updated
+  assert.equal(program(s,true).file,null)
+ }
+ job.updated=9990
+ s.audience.liveSource=true
+ assert.equal(program(s,true).file,null)
+ s.mode='broadcast'
+ assert.equal(program(s,true).phase,'Sending')
+ s.jobs.push({status:'starting'})
+ assert.equal(program(s,true).phase,'Starting outputs')
+ job.delivery='unconfirmed'
+ assert.equal(program(s,true).phase,'Needs attention')
+ assert.equal(program(s,true).sending,1)
+})
+
 test('Slow dashboard and phone reads make progress during a burst and queue only one fresh follow-up',async()=>{
  const coalesce=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;coalesceRefresh')
  const pending=[]
