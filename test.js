@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as pause} from 'node:timers/promises'
 import fs from 'node:fs'
@@ -27,6 +28,31 @@ test('Documentation builds identically from CRLF and LF and detects stale output
  }
  fs.appendFileSync(output,'stale')
  assert.throws(()=>run('--check'),/Run npm run build:docs/)
+})
+
+test('Only the private server reclaims abandoned reader copies on startup',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-readers-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ // Older Windows releases created reader copies without an owner PID.
+ const stale=['reader-','next-reader-'].map(prefix=>prefix+randomUUID()+'.txt')
+ const keep=['queue.txt','reader-notes.txt','next-reader-other.txt','reader-'+randomUUID()+'.txt','next-'+randomUUID()+'.txt',
+  'reader-'+process.pid+'-'+randomUUID()+'.txt','next-'+process.pid+'-'+randomUUID()+'.txt']
+ const directory='reader-'+randomUUID()+'.txt'
+ fs.mkdirSync(path.join(dir,directory))
+ for(const name of stale)fs.writeFileSync(path.join(dir,name),"file '"+randomUUID()+".mp4'\n")
+ for(const name of keep)fs.writeFileSync(path.join(dir,name),'untouched')
+ for(const hosted of [true,false]){
+  const env={...process.env,PORT:'0',BIND:'127.0.0.1',SITE_ONLY:hosted?'1':'0',DATA_DIR:dir}
+  const svr=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
+  try{
+   await once(svr.stdout,'data',{signal:AbortSignal.timeout(5000)})
+   const exists=name=>fs.existsSync(path.join(dir,name))
+   if(!hosted)for(let i=0;i<50&&stale.some(exists);i++)await pause(20)
+   for(const name of stale)assert.equal(exists(name),hosted,name)
+  }finally{if(svr.kill())await once(svr,'exit')}
+ }
+ for(const name of keep)assert.equal(fs.readFileSync(path.join(dir,name),'utf8'),'untouched')
+ assert.ok(fs.statSync(path.join(dir,directory)).isDirectory())
 })
 
 for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:45000},async t=>{
@@ -625,7 +651,7 @@ test('Webhook backoff survives restart and preserves incident order',async t=>{
  assert.equal(create(url).count,0)
 })
 
-test('Always on restores the old queue until the scheduled time', {timeout:30000},async t=>{
+test('Always on cleans up after a forced exit and restores the old queue until the scheduled time', {timeout:30000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'planned-'))
  const env={...process.env,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
  let child
@@ -653,7 +679,13 @@ test('Always on restores the old queue until the scheduled time', {timeout:30000
  const at=Date.now()+6000
  await api('queue',{review:(await api()).review,when:'time',at})
  await assert.rejects(api('repeat',{id}),/Cancel/)
- await close();await start()
+ const leftovers=fs.readdirSync(dir).filter(name=>/^(?:next-|reader-).*\.txt$/.test(name))
+ assert.ok(leftovers.some(name=>name.startsWith('next-')))
+ if(process.platform==='win32')assert.ok(leftovers.some(name=>name.startsWith('reader-')))
+ child.kill('SIGKILL')
+ await once(child,'exit')
+ assert.ok(leftovers.every(name=>fs.existsSync(path.join(dir,name))))
+ await start()
  const restored=await api()
  assert.equal(restored.relay.pending.at,at)
  assert.equal(restored.relay.pending.persistent,true)
@@ -662,6 +694,8 @@ test('Always on restores the old queue until the scheduled time', {timeout:30000
  await waitFor(s=>s.relay?.update==='applied')
  assert.ok(Date.now()>=at)
  assert.equal(length(),2)
+ await waitFor(()=>leftovers.every(name=>!fs.existsSync(path.join(dir,name))))
+ if(process.platform==='win32')assert.ok(fs.readdirSync(dir).some(name=>name.startsWith('next-reader-')))
  await api('repeat',{id})
  fs.writeFileSync(dir+'/delay','')
  const ready=await waitFor(s=>s.relay?.clip?.remainingMs>1000)

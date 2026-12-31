@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
-import {constants,copyFileSync,unlink} from 'node:fs'
+import {constants,copyFileSync} from 'node:fs'
+import {temporaryPlaylist,removePlaylist} from './playlists.mjs'
 import {guard} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {quiet,playlist,copy,retryDelay} from './supervisor.js'
@@ -322,7 +323,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   // atomically while both readers are playing. Never copy the video files.
   let snapshot
   if(process.platform==='win32'&&s!==live){
-   snapshot=dir+(path?'/next-reader-':'/reader-')+randomUUID()+'.txt'
+   snapshot=temporaryPlaylist(dir,path?'next-reader':'reader')
    try{copyFileSync(input.at(-1),snapshot,constants.COPYFILE_EXCL)}
    catch{return failed(s,failures)}
    input[input.length-1]=snapshot
@@ -354,9 +355,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    try{parse(chunk);if(s.buffer&&!s.wake)drain(s)}finally{for(const p of clients.keys())p.stdin.uncork()}
   })
   p.once('close',()=>{
-   if(snapshot)unlink(snapshot,error=>{
-    if(error&&error.code!=='ENOENT')note('Could not remove a temporary playlist.','warning')
-   })
+   if(snapshot)removePlaylist(snapshot,note)
    clearInterval(watch);children.delete(p);clearTimeout(s.wake);s.wake=null;s.buffer=null
    if(stopped||s.retired)return
    if(paced&&!s.video&&diagnostic.includes('readrate_catchup')){

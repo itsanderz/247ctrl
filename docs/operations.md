@@ -34,6 +34,8 @@ For guide changes run `npm run build:docs`. For release builds with Python 3 and
 
 Start with the [desktop setup guide](guide.md#local-setup). New Windows and Linux installations use the current user's application data directory. Preserve that folder, including the vault key, across upgrades. Use the same launcher on every start.
 
+After a forced shutdown, restart the private server normally. It checks for abandoned temporary playlists before resuming playback and rebuilds scheduled switches from saved state. Cleanup checks process IDs on the local machine, so use a separate data directory for each host. Older pending files named `next-<UUID>.txt` have no recorded owner and are left alone.
+
 - On a machine with a Docker library, keep the same project directory name. Start Docker before launching 247ctrl. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Do not delete the media volume.
 - Use SETUP_MODE=native or SETUP_MODE=docker to select a runtime explicitly. These runtimes have separate storage. Linux packages install the application under /usr/lib/247ctrl. Docker users should continue starting Compose from their original project directory.
 - For AI assistance, attach the extracted package and paste SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.

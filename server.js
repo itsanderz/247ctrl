@@ -9,6 +9,7 @@ import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify,dueReceiver} from './supervisor.js'
 import {createRelay} from './relay.js'
+import {temporaryPlaylist,removePlaylist,reclaimPlaylists} from './playlists.mjs'
 import {createVault} from './vault.mjs'
 import {conform,probeAny,needsConform} from './conform.mjs'
 import {createBus} from './bus.mjs'
@@ -370,7 +371,7 @@ function updateQueue(d,restore=false){
  check(['now','end','time'].includes(when),'Choose when to apply the queue.')
  if(when==='time'&&pilot.enabled()&&state.pilot?.recipe?.creator)throw Error('Encore may stop when you go live. Choose Now or After this clip.')
  if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
- const list=state.videos.slice(),key=ids(list),path=dir+'/next-'+randomUUID()+'.txt'
+ const list=state.videos.slice(),key=ids(list),path=temporaryPlaylist(dir,'next')
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
  try{
   const persistent=when==='time'&&(pilot.enabled()||resume&&!testing)
@@ -384,9 +385,9 @@ function updateQueue(d,restore=false){
    fs.renameSync(path,dir+'/queue.txt')
   },(ok,cancelled)=>{
    forgetPlan()
+   if(!ok)removePlaylist(path,note)
    if(closing)return
    if(!ok){
-    try{fs.rmSync(path,{force:true})}catch{}
     if(cancelled)return note('Planned queue change cancelled.')
     note('Queue switch cancelled. Check matching encoders and keyframe spacing.','warning')
     return
@@ -396,7 +397,7 @@ function updateQueue(d,restore=false){
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
   },{when,at:d.at,clips:list,persistent,restore})
- }catch(e){if(!restore)forgetPlan();fs.rmSync(path,{force:true});throw e}
+ }catch(e){if(!restore)forgetPlan();removePlaylist(path,note);throw e}
 }
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
 function diagnostics(){
@@ -611,7 +612,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -1300,6 +1301,7 @@ const server=http.createServer(async(req,res)=>{
 })
 server.requestTimeout=6*3600*1000
 server.listen(port,bind,()=>{
+ if(!hosted)reclaimPlaylists(dir,note)
  if(pilot){
   const tick=()=>{try{
    pilot.tick()

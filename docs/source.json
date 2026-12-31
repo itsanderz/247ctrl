@@ -76,6 +76,7 @@
   "public/workflow.css",
   "public/workflow.js",
   "relay.js",
+  "playlists.mjs",
   "continuity.mjs",
   "continuity.test.mjs",
   "links.mjs",

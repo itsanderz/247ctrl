@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After a forced shutdown, the private server clears abandoned temporary playlists on restart and restores scheduled changes from saved state.
 - On Windows, scheduled and manual playlist changes can finish while FFmpeg is still reading the current queue.
 - Windows bumpers use an installed system font when FFmpeg lacks a default font configuration.
 - Documentation and deployment builds handle Windows line endings. Media tests can run without administrator privileges or Developer Mode.
