@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createAudience} from './audience.mjs'
+import {buildEpg,renderXmltv} from './epg.mjs'
+import {advancing,bookmark,playoutGate} from './playout.mjs'
+
+const blocks=[{id:'all',name:'News & film',startHour:0,endHour:24,rule:'playlist'}]
+const videos=[{id:'a',name:'A',duration:60},{id:'b',name:'B',duration:8},{id:'c',name:'C',duration:60}]
+
+test('a short bumper and a partial first second retain their real time in the preview and committed schedule',()=>{
+ for(const committed of [false,true]){
+  const {slots}=buildEpg({videos,blocks,now:0,committed,remainingMs:500})
+  assert.deepEqual(slots.slice(0,4).map(s=>[s.videoId,s.startMs,s.endMs]),[
+   ['a',0,500],['b',500,8500],['c',8500,68500],['a',68500,128500]
+  ])
+  const xml=renderXmltv({slots:slots.slice(0,3)})
+  assert.equal(xml.match(/<programme /g).length,2)
+  assert.match(xml,/start="19700101000000 \+0000" stop="19700101000008 \+0000"/)
+ }
+})
+
+test('XMLTV exports only verified original dates, orders programme elements and preserves repeated occurrences',()=>{
+ const a={...videos[0],airDate:'2024-02-29'}
+ const b={...videos[1],airDate:'2023-02-29'}
+ const list=[a,b,a,videos[2]]
+ const audience=createAudience({getState:()=>({videos,playout:list,clipPosition:3,remainingMs:5000,epgBlocks:blocks})})
+ assert.equal(audience.guide().nowPlaying.airDate,a.airDate)
+ const epg=audience.epg()
+ assert.deepEqual(epg.slots.slice(0,4).map(s=>s.videoId),['a','c','a','b'])
+ const xml=renderXmltv(epg)
+ const entries=[...xml.matchAll(/<programme [^>]+>([\s\S]*?)<\/programme>/g)].map(m=>m[1])
+ assert.equal(entries.length,epg.slots.length)
+ for(const [i,entry] of entries.entries()){
+  const tags=[...entry.matchAll(/<([a-z-]+)/g)].map(m=>m[1])
+  assert.deepEqual(tags,i%2===0?['title','desc','date','category','previously-shown']:['title','desc','category'])
+  if(i%2===0)assert.match(entry,/<date>20240229<\/date>/)
+ }
+})
+
+test('XMLTV removes invalid XML characters without damaging valid supplementary text or markup escapes',()=>{
+ const item={id:'a',name:'<A> & "B"\u0001\uD800\uFFFE\u{20000}',duration:60}
+ const xml=renderXmltv(buildEpg({videos:[item],channelName:'Channel\u0000',blocks}))
+ assert.doesNotMatch(xml,/[\u0000\u0001\uD800\uFFFE]/u)
+ assert.match(xml,/&lt;A&gt; &amp; &quot;B&quot;/)
+ assert.ok(xml.includes('\u{20000}'))
+ assert.ok(xml.includes('News &amp; film'))
+})
+
+test('a clock correction cannot make future publisher progress valid for the shared guide or resume position',()=>{
+ const job={status:'running',updated:10000}
+ assert.equal(advancing(job,9000),false)
+ assert.equal(advancing(job,10000),true)
+ assert.equal(advancing(job,15000),false)
+})
+
+test('the playout gate resumes saves after rollback without accepting a previous clip or source',()=>{
+ const state={changed:60000,clip:{began:67000}}
+ const job={status:'running',updated:68000}
+ const check=(lastWrite=68000,now=20000)=>playoutGate(state,[job],lastWrite,now)
+ assert.deepEqual(check(),{ready:false,due:false})
+ job.updated=19900
+ assert.deepEqual(check(),{ready:true,due:true})
+ assert.deepEqual(check(19000),{ready:true,due:false})
+ assert.deepEqual(check(10000),{ready:true,due:true})
+ state.clip.began=19950
+ assert.equal(check().ready,false)
+ state.clip.began=67000
+ state.changed=19950
+ assert.equal(check().ready,false)
+ job.updated=19950
+ assert.equal(check().ready,true)
+ assert.equal(check(68000,24950).ready,false)
+})
+
+test('a looping single-keyframe clip keeps a fresh bookmark across long runs, metadata edits and clock corrections',t=>{
+ const dir=fs.mkdtempSync(join(tmpdir(),'247-loop-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ fs.writeFileSync(join(dir,'a.mp4'),'a')
+ const list=[{id:'a',frames:24,name:'Bumper'}]
+ const store=()=>bookmark(dir,{session:'one',recipe:{resumePosition:true},outputs:[]},list,24,()=>{})
+ const recorder=store(),clip={position:1,keyframe:0}
+ const day=86400000
+ recorder.write(clip,day)
+ recorder.write(clip,day+10000)
+ const savedAt=()=>JSON.parse(fs.readFileSync(join(dir,'playhead.json'),'utf8')).at
+ assert.equal(savedAt(),day)
+ list[0].name='Station ID'
+ for(let i=2;i<=10;i++)recorder.write(clip,i*day)
+ assert.deepEqual(store().restore(10*day),{index:0,frame:0})
+ recorder.write(clip,5*day)
+ assert.deepEqual(store().restore(5*day),{index:0,frame:0})
+ assert.equal(store().restore(14*day),undefined)
+})

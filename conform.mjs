@@ -28,15 +28,24 @@ export async function probeAny(file){
  const {streams,format}=JSON.parse(stdout)
  const v=streams.find(x=>x.codec_type==='video'&&!x.disposition?.attached_pic)
  const a=streams.find(x=>x.codec_type==='audio')
- if(!v||!(+format.duration>0))throw Error('Could not find a playable video track.')
+ if(!v||!Number.isFinite(+format.duration)||!(+format.duration>0))throw Error('Could not find a playable video track.')
+ // The registration and cut readers explicitly select the MOV demuxer.
+ // A staged .mp4 filename says nothing about the underlying container.
+ const videoStart=+v.start_time||0
+ const pictureSeconds=+v.duration>0&&Number.isFinite(+v.duration)?+v.duration:
+  +format.duration-Math.max(0,videoStart-(+format.start_time||0))
+ const offset=+((+a?.start_time||0)-videoStart).toFixed(6)
+ const endMismatch=Number.isFinite(+a?.duration)&&Math.abs(offset+Number(a.duration)-pictureSeconds)>0.1
  const compatible=Boolean(
+  format.format_name?.split(',').includes('mov')&&
   v.codec_name==='h264'&&
   ['yuv420p','yuvj420p'].includes(v.pix_fmt)&&
   a&&a.codec_name==='aac'&&a.profile==='LC'&&
   [1,2].includes(a.channels)&&['44100','48000'].includes(String(a.sample_rate))&&
+  Math.abs(offset)<=0.1&&!endMismatch&&
   streams.length===2&&streams[0]===v
  )
- return {v,a,streams,duration:+format.duration,compatible,profile:a?profileOf(v,a):null}
+ return {v,a,streams,duration:+format.duration,pictureSeconds,offset,compatible,profile:a?profileOf(v,a):null}
 }
 
 export function needsConform(info,targetProfile){
@@ -66,16 +75,30 @@ export async function conform(source,output,targetProfile=null,signal){
  if(limit<1e6)throw Error('Keep at least 1 GB free before conforming media.')
 
  const tmp=output+'.'+randomUUID()+'.mp4'
- const vf=`scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${fpsExpr}`
- const inputs=info.a?['-i',source]:['-i',source,'-f','lavfi','-t',String(info.duration),'-i',`anullsrc=r=${sampleRate}:cl=${channels===1?'mono':'stereo'}`]
- const maps=info.a?['-map','0:v:0','-map','0:a:0']:['-map','0:v:0','-map','1:a:0','-shortest']
+ const {pictureSeconds,offset}=info
+ if(!(pictureSeconds>0))throw Error('Could not determine picture length.')
+ if(info.a&&(offset>=pictureSeconds||offset+Number(info.a.duration)<=0))
+  throw Error('The audio and picture do not overlap. Check the source recording.')
+ // One filter graph keeps both decoders moving when a delayed track needs
+ // silence before its first packet. Use the actual picture, not cover art.
+ const vf=`setpts=PTS-STARTPTS,scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${fpsExpr}`
+ let af
+ if(info.a){
+  const filters=['asetpts=PTS-STARTPTS']
+  if(offset<0)filters.push('atrim=start='+(-offset).toFixed(6),'asetpts=PTS-STARTPTS')
+  if(offset>0)filters.push('adelay='+Math.round(offset*1000)+':all=1')
+  filters.push('apad=whole_dur='+pictureSeconds,'atrim=duration='+pictureSeconds)
+  af='[0:'+info.a.index+']'+filters.join(',')
+ }else af=`anullsrc=r=${sampleRate}:cl=${channels===1?'mono':'stereo'}:d=${pictureSeconds}`
+ const graph='[0:'+info.v.index+']'+vf+'[picture];'+af+'[sound]'
 
  try{
   const before=(await stat(source)).size
   await run('ffmpeg',[
-   '-nostdin','-n','-xerror',...PROBE_IN,'-threads','2',...inputs,...maps,
+   '-nostdin','-n','-xerror',...PROBE_IN,'-threads','2','-i',source,
+   '-filter_complex_threads','2','-filter_complex',graph,'-map','[picture]','-map','[sound]',
    '-map_metadata','-1','-map_chapters','-1',
-   '-vf',vf,'-r',fpsExpr,
+   '-r',fpsExpr,
    '-c:v','libx264','-threads','2','-preset','veryfast','-crf','20','-pix_fmt','yuv420p',
    '-g',String(gop),'-keyint_min',String(gop),'-sc_threshold','0',
    '-video_track_timescale',String(timescale),

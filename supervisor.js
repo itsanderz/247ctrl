@@ -58,12 +58,15 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
  Object.defineProperty(job,'probeDue',{value:Infinity,writable:true})
  Object.defineProperties(job,{outputId:{value:output.id},monitor:{value:output.monitor},probe:{value:null,writable:true}})
  function resetProbe(){
-  job.probe?.kill('SIGKILL');job.probe=null
+  const old=job.probe
+  job.probe=null
+  old?.kill('SIGKILL')
   job.nextCheck=0;job.probeDue=Infinity
   if(!job.needsCheck){job.issues=[];job.peakDriftMs=null}
   job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
  }
  function start(){
+  if(stopped||proc)return
   resetProbe()
   Object.assign(job,{status:'starting',started:Date.now(),outputUs:0,frame:0,updated:0,fps:0,nextRetry:0})
   reason=''
@@ -99,9 +102,10 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
     note(message,congested?'warning':'info')
    }
   })
-  child.on('error',()=>{reason||='Could not launch FFmpeg'})
+  child.on('error',()=>{if(child===proc&&!stopped)reason||='Could not launch FFmpeg'})
   createInterface({input:child.stdout}).on('line',line=>{
-   if(stopped)return
+   // A dying publisher can still flush progress after its queue overflows.
+   if(stopped||child!==proc||reason)return
    const [key,value]=line.split('=')
    if(key==='fps')job.fps=Number(value)
    // Some FFmpeg builds omit video counters for stream copy. Once real
@@ -157,8 +161,10 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    // One fast reconnect after a stable run. Retain backoff for bad endpoints.
    const delay=job.failures===1&&job.updated?500:Math.round(retryDelay(job.failures))
    job.status='retrying';job.nextRetry=Date.now()+delay;job.retries++
+   // A manual retry may already have failed and scheduled a longer backoff.
+   const next=setTimeout(()=>{if(timer===next)start()},delay)
+   timer=next
    note(job.lastError+' • retry in '+Math.ceil(delay/1000)+'s','warning')
-   timer=setTimeout(start,delay)
   })
  }
  Object.defineProperty(job,'retry',{value(){
@@ -193,11 +199,13 @@ export function verify(job,report=()=>{}){
   clearTimeout(timeout)
   if(job.probe!==child)return
   job.probe=null;job.checked=Date.now()
-  job.delivery=code===0&&m.advanced(3)?'confirmed':'unconfirmed'
+  const incomplete=m.incompleteTrack()
+  job.delivery=code===0&&!incomplete&&m.advanced(3)?'confirmed':'unconfirmed'
   job.issues=[...m.seen]
   job.peakDriftMs=m.advanced(1)?m.peakMs:null
   recordCheck(job,job.delivery==='confirmed')
-  const result=job.delivery==='confirmed'?'Receiver audio and video sampled':'Receiver unconfirmed'
+  const result=job.delivery==='confirmed'?'Receiver audio and video sampled':
+   incomplete?'Receiver unconfirmed · incomplete '+incomplete+' sample':'Receiver unconfirmed'
   const message=result+(job.issues.length?' · '+job.issues.join(', '):'')
   if(job.history[0]?.message!==message)remember(job,message)
   report(job.delivery==='confirmed')

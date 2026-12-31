@@ -1,6 +1,7 @@
 // Electronic Program Guide (EPG) engine + industry-standard XMLTV export (/epg.xml).
 // Turns playlists into structured TV programming blocks (Morning, Prime Time, Shopping,
 // Top-Rated Fan Favorites) with 24-hour local-timezone timelines.
+import {validAirDate} from './platforms.mjs'
 
 export const DEFAULT_BLOCKS=[
  {id:'morning',name:'Morning Warmup',startHour:6,endHour:12,rule:'playlist',accent:'#7cd4ff'},
@@ -83,9 +84,11 @@ export function buildEpg({
    const ordered=orders.get(block.rule)
    video=ordered[(startIdx+step)%ordered.length]
   }
-  const durMs=committed
-   ?Math.max(1,step===0&&remainingMs!=null?remainingMs:Math.round(video.duration*1000))
-   :step===0&&remainingMs>1000?remainingMs:Math.max(15000,Math.round((video.duration||60)*1000))
+  // Short station IDs and the tail of a clip take exactly the same time
+  // in the draft and on air. Only a missing duration needs a placeholder.
+  const duration=Number(video.duration)
+  const durMs=Math.max(1,step===0&&Number.isFinite(remainingMs)&&remainingMs>=0
+   ?remainingMs:Math.round((duration>0&&Number.isFinite(duration)?duration:60)*1000))
   const r=ratings[video.id]
   const cues=cuesByVideo[video.id]||[]
   let productCount=0,chapterCount=0
@@ -98,6 +101,7 @@ export function buildEpg({
    live:onAir&&step===0,
    videoId:video.id,
    title:video.name,
+   ...(validAirDate(video.airDate)?{airDate:video.airDate}:{}),
    blockId:block.id,
    blockName:block.name,
    accent:block.accent,
@@ -114,7 +118,9 @@ export function buildEpg({
  return {channelName,generatedAt:now,blocks:activeBlocks,slots}
 }
 
-const xmlEsc=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+// XML 1.0 disallows most control characters, lone surrogates and U+FFFE/F.
+const xmlEsc=s=>String(s||'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu,'\ufffd')
+ .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function xmltvDate(ms){
  const d=new Date(ms)
  const p=n=>String(n).padStart(2,'0')
@@ -132,14 +138,17 @@ export function renderXmltv(epg){
  for(const s of epg.slots){
   const start=xmltvDate(s.startMs),stop=xmltvDate(s.endMs)
   if(start===stop)continue // XMLTV has whole-second precision.
+  const original=validAirDate(s.airDate)?s.airDate.replaceAll('-',''):''
   const descParts=[`Block: ${s.blockName}`]
   if(s.rating)descParts.push(`Community rating: ${s.rating.avg}/5 (${s.rating.count} ratings)`)
   if(s.productCount)descParts.push(`${s.productCount} featured shopping drop(s)`)
   lines.push(
    `  <programme start="${start}" stop="${stop}" channel="${id}">`,
    `    <title lang="en">${xmlEsc(s.title)}</title>`,
-   `    <category lang="en">${xmlEsc(s.blockName)}</category>`,
    `    <desc lang="en">${xmlEsc(descParts.join(' · '))}</desc>`,
+   ...(original?[`    <date>${original}</date>`]:[]),
+   `    <category lang="en">${xmlEsc(s.blockName)}</category>`,
+   ...(original?['    <previously-shown/>']:[]),
    `  </programme>`
   )
  }

@@ -48,6 +48,7 @@ function stamp(tag,time){
  return b
 }
 const header=Buffer.from('464c5601050000000900000000','hex')
+const millis=t=>t.readUIntBE(4,3)+t[7]*16777216
 const config=t=>t.subarray(13,-4)
 // Compare AVC length format and SPS/PPS. RTMP remuxers can omit the
 // optional high-profile extension following the parameter sets.
@@ -164,7 +165,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   if(stopped||s.retired)return
   while(s.buffer.length){
    const tag=s.buffer[0]
-   const stamp=unwrap(tag.readUIntBE(4,3)+tag[7]*16777216,s.clock)
+   const stamp=unwrap(millis(tag),s.clock)
    const wait=s.epoch+stamp-performance.now()
    if(wait>5){
     s.proc.stdout.pause()
@@ -211,38 +212,68 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   return ac.length>=2&&(ac[0]>>3)===2&&[1,2].includes((ac[1]>>3)&15)&&a&&b&&a.equals(b)&&
    config(vod.audio).subarray(0,2).equals(config(live.audio).subarray(0,2))
  }
- function accept(s,t){
+ function prime(s){
+  Object.assign(s,{clock:0,a:0,v:0,audioDts:null,videoDts:null,prefix:[],ahead:null,bytes:0})
+ }
+ function recheck(){
+  prime(live)
+  state.live='checking'
+  if(active===live){active=null;state.source='waiting'}
+  detector?.disconnect()
+ }
+ function accept(s,t,queued=false){
   if(stopped||s.retired)return
   if(s.held){s.held.push(t);return}
   const video=t[0]===9,now=performance.now()
+  // FLV packet type and composition fields alone contain no codec data.
+  if(t.length<=(video?20:17))return
   if(t[12]===0){
    const field=video?'video':'audio'
-   if(s===live&&s[field]&&!config(s[field]).equals(config(t)))state.live='checking'
+   if(!video&&t.length<19)return
+   if(s===live&&s[field]&&!config(s[field]).equals(config(t)))recheck()
    s[field]=Buffer.from(t)
    if(!video)s.audioMs=1024000/((((t[13]&7)<<1)|(t[14]>>7))===4?44100:48000)
    return
   }
   if(t[12]!==1)return
-  s[video?'v':'a']=now
+  const raw=millis(t)
+  const track=video?'videoDts':'audioDts'
+  // A publisher can restart its media clock without closing the connection.
+  // Compare like tracks after unwrapping the normal ~49.7 day rollover.
+  if(s===live&&s[track]!=null&&unwrap(raw,s.clock)<s[track]-1000)recheck()
   const key=video&&(t[11]>>4)===1
-  // A first keyframe often precedes the first AAC packet. Retain that
-  // short prefix rather than losing a GOP or waiting an entire long clip.
-  if(s!==live&&s!==active&&(s.prefix||key&&!s.a)){
-   s.prefix??=[]
-   if(!s.a){
-    s.bytes=(s.bytes||0)+t.length
-    if(s.bytes>4*1024*1024){s.prefix=null;s.bytes=0;return}
-    s.prefix.push(t)
+  if(s.prefix){
+   // Either track can arrive first. Never hold an unbounded GOP or reuse
+   // a stale keyframe after a stall. Copy views so tiny tags release their chunk.
+   const stale=s.prefix.length&&(now-s.first>1800||Math.abs((raw-millis(s.prefix[0]))|0)>1800)
+   if(stale||s.prefix.length>=512||s.bytes+t.length>4*1024*1024)prime(s)
+   if(!s.prefix.length)s.first=now
+   if(video&&!key&&!s.v)return
+   if(!s[video?'video':'audio']||t.length>4*1024*1024)return
+   s[video?'v':'a']=now
+   if(!s.v||!s.a){
+    s.bytes+=t.length;s.prefix.push(Buffer.from(t))
     return
    }
-   const prefix=s.prefix;s.prefix=null;s.bytes=0
-   for(const packet of prefix)accept(s,packet)
-   if(s.retired)return
-   if(s.held){s.held.push(t);return}
+   const prefix=s.prefix;s.prefix=null
+   if(key){
+    // Signed differences also cover a prefix straddling a 32-bit wrap.
+    // Releasing future AAC immediately would push later video off its grid.
+    s.ahead=prefix.filter(packet=>((millis(packet)-raw)|0)>=0)
+    accept(s,t,true)
+    while(s.ahead?.length&&millis(s.ahead[0])===raw)accept(s,s.ahead.shift(),true)
+   }else{
+    const at=prefix.findIndex(packet=>((millis(packet)-raw)|0)>0)
+    if(at<0)prefix.push(t)
+    else if(at>0)prefix.splice(at,0,t)
+    for(const packet of prefix)accept(s,packet)
+   }
+   return
   }
-  const raw=t.readUIntBE(4,3)+t[7]*16777216
-  // Unwrap 32-bit FLV milliseconds across the ~49.7 day boundary.
+  while(!queued&&s.ahead?.length&&((raw-millis(s.ahead[0]))|0)>=0)accept(s,s.ahead.shift(),true)
+  s[video?'v':'a']=now
   const pts=unwrap(raw,s.clock)
+  s[track]=pts
   s.clock=Math.max(s.clock,pts)
   if(s===pending?.candidate){
    if(!key||!ready(s,now))return
@@ -331,7 +362,8 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  }
  function launch(s,failures=0,path){
   if(stopped||s.retired)return
-  Object.assign(s,{index:s.partial?.index??s.start??0,left:null,keyframe:0,began:null,clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
+  prime(s)
+  Object.assign(s,{index:s.partial?.index??s.start??0,left:null,keyframe:0,began:null,audio:null,video:null})
   // Seek only the first pass. Repeating a seeked concat list would truncate
   // every subsequent loop. Keep the publisher open across the two readers.
   const seek=s.partial?.frame?['-ss',String((s.partial.frame+0.25)/fps)]:[]

@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const files={}
-for(const file of ['relay.js','stinger.mjs','twitch.js','package.json','public/dashboard.js','public/dashboard.html','public/mark.svg','public/pair.html','public/manifest.webmanifest','deploy/install.sh']){
+for(const file of ['stinger.mjs','twitch.js','package.json','public/dashboard.js','public/dashboard.html','public/mark.svg','public/pair.html','public/manifest.webmanifest','deploy/install.sh']){
  let text=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
  if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Server setup ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
  if(file==='public/dashboard.js')text=text.replace('Broadcast this playlist to all configured destinations?','Broadcast to all destinations and resume after server restarts until you press Stop stream?')

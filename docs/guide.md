@@ -109,7 +109,7 @@ If you use OBS, select **Download OBS badge** in Encore and add the PNG to the r
 
 The viewer guide, chapter cues, current rating target and XMLTV schedule follow the committed queue, including repeats, filtered selections and shuffle order. Draft edits take effect after a successful handoff. Independent readers estimate position from an advancing sender. A live feed or unavailable position suppresses playlist timing. The idle guide previews the library. Future slots are projections.
 
-The watch page labels replays and counts down to the next scheduled recording. Set a public main channel link in Channel mode and use **Edit episode** to set or clear an original air date. Twitch archives can supply this date automatically. These details appear on the watch page only. Apply platform labels and OBS graphics separately.
+The watch page labels replays and counts down to the next scheduled recording. Set a public main channel link in Channel mode and use **Edit episode** to set or clear an original air date. Twitch archives can supply this date automatically. XMLTV includes the original date and marks a recording as previously shown when a valid date is available. The main channel link appears on the watch page. Apply platform labels and OBS graphics separately.
 
 1. Add or reorder clips. The saved order applies on the next start unless a persistent timed switch is waiting.
 2. Under **Playlist**, review the new first clip. Choose **After this clip** to let the current video finish, **Now** to interrupt it or **At a time…** to start switching at a local time within seven days. Confirm your choice. Publishers stay connected during a successful handoff. If Shield is carrying live video, the change affects the backup.
@@ -179,7 +179,7 @@ Stop playout and pause Autopilot, then choose **Check library**. The scan reads 
 
 If the scan finds a missing or damaged recording, 247ctrl blocks playlists containing it. Remove the affected positions or restore the original files and run the scan again. Each start also checks file type and size. Run the full scan after restoring a backup to catch changes that preserve file length.
 
-Open **Receiver history** for the ten latest playback checks. Export up to 500 local samples as JSON, including the output position, time, check duration, result and quality warnings. A confirmed sample means that audio and video advanced during the check. A frozen picture or silence can still be present. Checks cannot establish uninterrupted delivery between samples.
+Open **Receiver history** for the ten latest playback checks. Export up to 500 local samples as JSON, including the output position, time, check duration, result and quality warnings. A confirmed sample means that audio and video advanced during the check. A gap of 2.5 seconds or more in either track, including a late start or early finish compared with the other track, leaves the sample unconfirmed. A frozen picture or silence can still be present. Checks cannot establish uninterrupted delivery between samples.
 
 ## Preparing uploads
 

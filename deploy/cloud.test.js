@@ -21,12 +21,12 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  execFileSync(bash,['-n'],{input:read('install.sh')})
  const blob=script.match(/b85decode\('([^']+)'/)[1]
  const files=JSON.parse(execFileSync('python3',['-c','import sys,lzma,base64;sys.stdout.buffer.write(lzma.decompress(base64.b85decode(sys.stdin.buffer.read())))'],{input:blob}))
- for(const path of ['relay.js','stinger.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
+ for(const path of ['stinger.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
  const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
- for(const path of ['server.js','playlists.mjs','playout.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+ for(const path of ['server.js','relay.js','playlists.mjs','playout.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
  for(const [,digest,path] of manifest){

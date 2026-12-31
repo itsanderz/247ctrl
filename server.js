@@ -10,7 +10,7 @@ import {caller} from './links.mjs'
 import {supervise,verify,dueReceiver} from './supervisor.js'
 import {createRelay} from './relay.js'
 import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './playlists.mjs'
-import {advancing,bookmark,recordingKey} from './playout.mjs'
+import {advancing,bookmark,playoutGate,recordingKey} from './playout.mjs'
 import {createVault} from './vault.mjs'
 import {conform,probeAny,needsConform} from './conform.mjs'
 import {createBus} from './bus.mjs'
@@ -419,10 +419,11 @@ function trackPlayout(final=false){
  if(!video)return
  // A publisher may have stalled on the previous recording. Only advance
  // history and the bookmark after progress on this occurrence.
- if(relay&&!jobs.some(j=>advancing(j,now)&&j.updated>=Math.max(relay.state.changed,relay.state.clip.began)))return
+ const gate=relay&&playoutGate(relay.state,jobs,lastWrite,now)
+ if(gate&&!gate.ready)return
  const boundary=lastPlay!==clipPosition||remainingMs>lastRemaining+500
  lastPlay=clipPosition;lastRemaining=remainingMs
- if(positionStore&&pilot?.enabled()&&(final||boundary||now-lastWrite>=10000)){
+ if(positionStore&&pilot?.enabled()&&(final||boundary||gate?.due)){
   positionStore.write(relay.state.clip,now)
   lastWrite=now
  }
@@ -563,9 +564,9 @@ function snapshot(){
  return JSON.stringify([state.videos.map(v=>v.id),state.outputs.map(o=>o.id),state.live,state.qualityPolicy])
 }
 function promotionReady(){
- const r=relay?.state
+ const r=relay?.state,now=Date.now()
  return Boolean(standby&&jobs.length===(standby.active||1)&&testing===!standby.active&&
-  jobs.every(j=>j.status==='running'&&!j.degraded&&Date.now()-j.updated<2500)&&r?.backup==='ready'&&
+  jobs.every(j=>advancing(j,now)&&!j.degraded&&now-j.updated<2500)&&r?.backup==='ready'&&
   (r.source==='playlist'||r.source==='live'&&r.live==='healthy'&&!r.quality?.holding)&&
   !pilot.enabled()&&standby.snapshot===snapshot())
 }

@@ -29,6 +29,108 @@ function publishers(t){
  return children
 }
 
+// Exercise the FLV boundary after demux, with a persistent receiver across cuts.
+function feeds(t){
+ const readers=publishers(t)
+ const dir=mkdtempSync(join(tmpdir(),'247-flv-'))
+ writeFileSync(join(dir,'queue.txt'),'')
+ const relay=createRelay(dir,'rtmp://127.0.0.1/local/input',()=>{})
+ t.after(()=>{relay.stop();rmSync(dir,{recursive:true,force:true,maxRetries:5})})
+ const packets=[]
+ const stdin=new PassThrough()
+ stdin.on('data',b=>{if(b.length>13)packets.push(b)})
+ relay.subscribe({stdin})
+ function source({stdout}){
+  function send(time,...data){
+   const b=Buffer.alloc(15+data.length)
+   b[0]=data[0]===0xaf?8:9
+   b.writeUIntBE(data.length,1,3)
+   b.writeUIntBE(time&0xffffff,4,3);b[7]=time>>>24
+   b.set(data,11);b.writeUInt32BE(b.length-4,b.length-4)
+   stdout.write(b)
+  }
+  stdout.write(Buffer.alloc(13))
+  send(0,0x17,0,0,0,0,1,66,0,30,255,225,0,1,0x67,1,0,1,0x68)
+  send(0,0xaf,0,0x11,0x90)
+  return {send,audio:(ms,id=1)=>send(ms,0xaf,1,id),
+   video:(ms,key=true)=>send(ms,key?0x17:0x27,1,0,0,0,0,0,0,1,key?0x65:0x41)}
+ }
+ return {vod:source(readers[0]),live:source(readers[1]),packets,state:relay.state}
+}
+
+test('AAC before the first keyframe survives the cut, excluding older samples',t=>{
+ const {vod,packets}=feeds(t)
+ vod.audio(0,8);vod.audio(21,9);vod.video(21)
+ assert.deepEqual(packets.map(b=>[b[0],b[12]]),[[9,0],[8,0],[9,1],[8,1]])
+ assert.equal(packets.at(-1)[13],9)
+ assert.equal(packets.at(-1).readUIntBE(4,3),0)
+})
+
+test('a live keyframe before audio is usable immediately and empty headers never replace good ones',t=>{
+ const {live,packets,state}=feeds(t)
+ live.send(0,0x17,0,0,0,0);live.send(0,0xaf,0)
+ live.video(0);live.video(40,false)
+ assert.equal(packets.length,0)
+ live.audio(41)
+ assert.equal(state.source,'live')
+ assert.deepEqual(packets.map(b=>b[0]),[9,8,9,9,8])
+ assert.equal(packets[0][16],1)
+ assert.equal(packets[1][13],0x11)
+})
+
+test('live clock rollback waits for fresh audio and a keyframe and keeps the publisher timeline',t=>{
+ const {live,vod,packets,state}=feeds(t)
+ live.audio(6000);live.video(6000);live.video(6040,false)
+ const before=packets.at(-1).readUIntBE(4,3)
+ live.video(0,false)
+ assert.equal(state.live,'checking')
+ vod.audio(42);vod.video(42)
+ assert.equal(state.source,'playlist')
+ live.video(80)
+ assert.equal(state.source,'playlist')
+ live.audio(80)
+ assert.equal(state.source,'live')
+ assert.ok(packets.at(-1).readUIntBE(4,3)>before)
+ assert.equal(packets.filter(b=>b[12]===0).length,2)
+})
+
+test('a normal FLV clock rollover leaves both tracks in the same live session',t=>{
+ const {live,packets,state}=feeds(t)
+ live.audio(2**32-20);live.video(2**32-20)
+ live.audio(1);live.video(20,false)
+ assert.equal(state.live,'healthy')
+ assert.equal(packets.at(-1).readUIntBE(4,3),40)
+ assert.equal(state.switches,0)
+})
+
+test('early audio ahead of the keyframe waits for its time without delaying video',t=>{
+ const {live,packets}=feeds(t)
+ live.audio(0,4);live.audio(80,5);live.video(0);live.video(40,false)
+ assert.deepEqual(packets.slice(2).map(b=>b.readUIntBE(4,3)),[0,0,40])
+ live.video(80,false)
+ assert.deepEqual(packets.slice(2).map(b=>b.readUIntBE(4,3)),[0,0,40,80,80])
+ assert.equal(packets.at(-2)[13],5)
+})
+
+test('late first audio is inserted at its own time inside the video prefix',t=>{
+ const {live,packets}=feeds(t)
+ live.video(100);live.video(140,false);live.audio(121)
+ assert.deepEqual(packets.slice(2).map(b=>[b[0],b.readUIntBE(4,3)]),[[9,0],[8,21],[9,40]])
+})
+
+test('bounded startup drops an oversized video prefix and ignores stale audio across a restart',t=>{
+ const {live,packets,state}=feeds(t)
+ live.video(0)
+ for(let i=1;i<=512;i++)live.video(i,false)
+ live.audio(6000)
+ assert.equal(packets.length,0)
+ live.video(0)
+ assert.equal(state.source,'waiting')
+ live.audio(0)
+ assert.equal(state.source,'live')
+ assert.equal(packets.length,4)
+})
+
 test('a bad seek gets one unseeked retry before returning to the normal queue',t=>{
  const children=publishers(t)
  const dir=mkdtempSync(join(tmpdir(),'247-seek-'))
@@ -59,8 +161,8 @@ test('relay records overflow and rejoins on a keyframe without interrupting the 
  })
  const [reader,first,second]=children
  function tag(type,kind,key=false){
-  const packet=Buffer.alloc(20)
-  packet[0]=type;packet.writeUIntBE(5,1,3)
+  const packet=Buffer.alloc(21)
+  packet[0]=type;packet.writeUIntBE(6,1,3)
   packet[11]=key?0x17:0x27;packet[12]=kind
   reader.stdout.write(packet)
  }

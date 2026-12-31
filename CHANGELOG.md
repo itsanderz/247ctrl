@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Shield keeps audio in sync when the first keyframe and audio arrive out of order. A live clock reset now waits for fresh tracks before switching back.
+- Receiver checks flag long gaps in either audio or video. Late updates from failed senders and cancelled checks no longer overwrite a new attempt.
+- Media preparation checks the actual container and pads short audio tracks. Failed Twitch imports wait for both workers to close before releasing their files.
+- Short recordings keep their actual duration in the guide. XMLTV includes valid original air dates and rerun flags, and resume positions stay current on long loops.
 - The dashboard and phone remote keep updating on slow connections during bursts of activity. Ratings, cues and clip edits now refresh only the affected episodes, and settings changes reuse the library.
 - Archive scans now check up to three files at once. Large library copies run in the background, and dashboard and phone refreshes reuse unchanged library data.
 - The guide, timed cues and ratings follow the playing queue through Autopilot runs and playlist edits. The guide marks estimated positions and withholds the current episode when readers disagree.

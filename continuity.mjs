@@ -28,7 +28,8 @@ export function meter(){
   if(!/^[01],/.test(line))return
   const fields=line.split(',',4),id=+fields[0],pts=+fields[2],duration=+fields[3],t=tracks[id]
   if(!(t.unit>0)||!Number.isFinite(pts)||!(duration>0))return
-  t.first??=pts;t.last=pts;t.updated=now
+  if(t.end!=null&&(pts-t.end)*t.unit>=2.5)t.gap=true
+  t.first??=pts;t.last=pts;t.end=pts+duration;t.updated=now
   if(id!==1)return
   t.samples??=0
   driftMs=Math.round(1000*(pts-t.first-t.samples)*t.unit)
@@ -46,7 +47,19 @@ export function meter(){
    }else low=undefined
   }
  }
- return {frame,log,active,seen,get driftMs(){return driftMs},get peakMs(){return peakMs},
+ // A successful FFmpeg exit can hide a track that starts late, drops out or ends early.
+ // Use media time for a completed sample, since buffered frames arrive in bursts.
+ function incompleteTrack(){
+  const [video,audio]=tracks
+  if(video.last==null)return audio.last==null?null:'video'
+  if(audio.last==null)return 'audio'
+  const start=video.first*video.unit-audio.first*audio.unit
+  const end=video.end*video.unit-audio.end*audio.unit
+  if(video.gap||start>=2.5||end<=-2.5)return 'video'
+  if(audio.gap||start<=-2.5||end>=2.5)return 'audio'
+  return null
+ }
+ return {frame,log,active,seen,incompleteTrack,get driftMs(){return driftMs},get peakMs(){return peakMs},
   advanced:seconds=>tracks.every(t=>(t.last-t.first)*t.unit>=seconds),
   fresh:now=>tracks.every(t=>now-t.updated<2500)}
 }

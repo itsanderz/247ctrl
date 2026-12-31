@@ -63,6 +63,7 @@ npm run build:deploy          # Rebuild compact Hetzner cloud-init payload (<32 
 
 ## Pull Request Checklist
 
+- [ ] When learning from another project, check its open and closed issues and its open, merged and closed PRs. Link relevant reports, reproduce the failure locally and keep a regression test. Record existing coverage and important differences in [Upstream regression checks](docs/upstream-regressions.md).
 - [ ] Read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](GOVERNANCE.md).
 - [ ] Keep PRs focused on one logical change and include a regression test.
 - [ ] Run `npm test` (and `npm run build:deploy` if runtime/UI files changed) and verify 100% pass.

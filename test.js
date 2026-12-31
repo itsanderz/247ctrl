@@ -500,9 +500,10 @@ test('retry delay grows and caps',()=>{
 
 test('publisher recovery and live source loss',{timeout:125000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-outage-'))
- const children=[]
+ const children=[],closed=[]
  const child=(cmd,args,env={})=>{
   const p=spawn(cmd,args,{env:{...process.env,...env},stdio:['ignore','pipe','ignore']})
+  closed.push(new Promise(resolve=>p.once('close',resolve)))
   children.push(p);return p
  }
  const ff=(...args)=>child('ffmpeg',['-nostdin','-v','error',...args])
@@ -511,8 +512,8 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  t.after(async()=>{
   server.kill()
   for(const p of children)if(p!==server)p.kill('SIGKILL')
-  if(server.exitCode===null&&server.signalCode===null)await once(server,'exit')
-  fs.rmSync(dir,{recursive:true,force:true})
+  await Promise.all(closed)
+  fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})
  })
  await once(server.stdout,'data')
  async function api(path,body){
