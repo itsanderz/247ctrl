@@ -163,12 +163,114 @@ async function switchQueue(id,index,when){
  if(state.libraryRevision)await api('move',{id,front:true})
  else for(let i=index;i>0;i--)await api('move',{id}) // Older hosts move one place at a time.
  const updated=await refresh()
- if(updated?.videos?.[0]?.id!==id)throw Error('Queue changed. Refresh and try again.')
+ if(!updated?.review||updated.review!==state.review||updated.queueEditable===false||updated.videos?.[0]?.id!==id)
+  throw Error('Queue changed. Refresh and try again.')
  if(!updated.queueChanged)throw Error('That queue is already playing.')
  await api('queue',{when,review:updated.review})
 }
 
-let lastQueue
+function queueRow(v,i,isNow,editable,cueCount,rating){
+ const row=document.createElement('div');row.className='nItem'+(isNow?' active':'')
+ row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
+ const st=row.querySelector('strong')
+ if(isNow)st.append(ico('play',11),document.createTextNode(' '))
+ st.append(document.createTextNode(v.name))
+ const sm=row.querySelector('small')
+ sm.append(document.createTextNode(Math.round(v.duration)+'s'+(cueCount?' · '+cueCount+' drop(s)':'')))
+ if(rating)sm.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+rating.avg.toFixed(1)))
+ const btns=row.querySelector('.nItemBtns')
+ if(i>0){
+  const up=document.createElement('button');up.className='miniBtn';up.textContent='↑'
+  up.onclick=async()=>{buzz(8);await api('move',{id:v.id});toast('Moved up');refresh()}
+  btns.append(up)
+  if(editable&&!isNow){
+   const play=document.createElement('button');play.className='miniBtn accent';play.textContent='Next'
+   play.onclick=async()=>{
+    buzz(15)
+    try{
+     await switchQueue(v.id,i,'end')
+     toast('Requested “'+v.name+'” after this clip.')
+    }catch(e){toast(e.message)}
+   }
+   btns.append(play)
+  }
+ }
+ return row
+}
+
+let lastQueue,lastDrops
+function renderQueue(s,running,editable,nowClip){
+ const {libraryRevision:revision,libraryDelta:delta,videos=[]}=s
+ const current=running&&nowClip?.id
+ const mode=JSON.stringify([running,editable,current])
+ const sameMode=revision&&lastQueue?.mode===mode
+ if(sameMode&&revision===lastQueue.revision)return
+ const list=$('qList')
+ const makeRow=(v,i)=>queueRow(v,i,v.id===current,editable,s.cues?.[v.id]?.length,s.ratings?.[v.id])
+ // Positions remain valid only for a delta based on the last successful paint.
+ if(sameMode&&delta&&delta.base===lastQueue.revision&&!delta.order.length){
+  const changed=new Set([...delta.videos.map(v=>v.id),...Object.keys(delta.ratings),...Object.keys(delta.cues)])
+  for(const id of changed){
+   const i=lastQueue.positions.get(id)
+   if(i!==undefined)list.children[i].replaceWith(makeRow(videos[i],i))
+  }
+  lastQueue.revision=revision
+  return
+ }
+ const positions=new Map()
+ list.replaceChildren()
+ if(!videos.length){
+  const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
+  list.append(p)
+ }
+ videos.forEach((v,i)=>{
+  positions.set(v.id,i)
+  list.append(makeRow(v,i))
+ })
+ lastQueue={revision,mode,positions}
+}
+
+function renderDrops(cues,activeId){
+ if(lastDrops&&lastDrops.cues===cues&&lastDrops.activeId===activeId)return
+ const dropList=$('dropList');dropList.replaceChildren()
+ const allCues=Object.values(cues||{}).flat()
+ if(!allCues.length){
+  const p=document.createElement('p');p.className='nSub';p.textContent='No shopping drops yet. Tap + New Drop above to place a spatial hotspot, affiliate link & QR code.'
+  dropList.append(p)
+ }else{
+  for(const c of allCues){
+   const pinned=activeId===c.id
+   const row=document.createElement('div');row.className='nItem'+(pinned?' active':'')
+   row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
+   const iconName=c.type==='product'?'bag':c.type==='chapter'?'pin':'message'
+   const st=row.querySelector('strong')
+   st.append(ico(iconName,13),document.createTextNode(' '+c.title))
+   const metaParts=[
+    c.price,
+    c.affiliate?.isAffiliate?c.affiliate.networkLabel:'',
+    c.clicks?c.clicks+' click'+(c.clicks===1?'':'s'):'',
+    c.code?'CODE '+c.code:'',
+    c.hotspot?'Spatial hotspot':''
+   ].filter(Boolean)
+   row.querySelector('small').textContent=metaParts.join(' · ')||'Timed cue'
+   const btn=document.createElement('button')
+   btn.className='miniBtn '+(pinned?'danger':'accent')
+   btn.textContent=pinned?'Clear':'Pin Live'
+   btn.onclick=async()=>{
+    buzz(14)
+    try{
+     await api('cues/pin',pinned?{clear:true}:{cueId:c.id,seconds:120})
+     toast(pinned?'Drop cleared from screen':'Pinned “'+c.title+'” live with QR & hotspot!')
+     refresh()
+    }catch(e){toast(e.message)}
+   }
+   row.querySelector('.nItemBtns').append(btn)
+   dropList.append(row)
+  }
+ }
+ lastDrops={cues,activeId}
+}
+
 // Render live state across all 5 tabs
 function render(s){
  state=s
@@ -231,46 +333,7 @@ function render(s){
  if(!running&&!s.armed){$('a11yStopBtn').dataset.armed='';$('a11yStopBtn').textContent='Tap to Stop Stream (Accessible Fallback)'}
 
  // Tab 2: Queue
- const queueKey=s.libraryRevision&&JSON.stringify([s.libraryRevision,running,editable,running&&nowClip?.id])
- if(!queueKey||queueKey!==lastQueue){
-  const qList=$('qList');qList.replaceChildren()
-  if(!s.videos?.length){
-   const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
-   qList.append(p)
-  }else{
-   s.videos.forEach((v,i)=>{
-    const isNow=nowClip&&v.id===nowClip.id&&running
-    const row=document.createElement('div');row.className='nItem'+(isNow?' active':'')
-    const cCnt=(s.cues?.[v.id]||[]).length
-    row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
-    const st=row.querySelector('strong')
-    if(isNow)st.append(ico('play',11),document.createTextNode(' '))
-    st.append(document.createTextNode(v.name))
-    const sm=row.querySelector('small')
-    sm.append(document.createTextNode(Math.round(v.duration)+'s'+(cCnt?' · '+cCnt+' drop(s)':'')))
-    if(s.ratings?.[v.id])sm.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+s.ratings[v.id].avg.toFixed(1)))
-    const btns=row.querySelector('.nItemBtns')
-    if(i>0){
-     const up=document.createElement('button');up.className='miniBtn';up.textContent='↑'
-     up.onclick=async()=>{buzz(8);await api('move',{id:v.id});toast('Moved up');refresh()}
-     btns.append(up)
-     if(editable&&!isNow){
-      const play=document.createElement('button');play.className='miniBtn accent';play.textContent='Next'
-      play.onclick=async()=>{
-       buzz(15)
-       try{
-        await switchQueue(v.id,i,'end')
-        toast('Requested “'+v.name+'” after this clip.')
-       }catch(e){toast(e.message)}
-      }
-      btns.append(play)
-     }
-    }
-    qList.append(row)
-   })
-  }
-  lastQueue=queueKey
- }
+ renderQueue(s,running,editable,nowClip)
 
  // Tab 3: Sponsor Rotator + Live Shopping Drops & Spatial Hotspots
  const rot=s.rotator||{enabled:false,intervalMinutes:10,durationSec:30,slots:[]}
@@ -306,42 +369,7 @@ function render(s){
   spList.append(row)
  }
 
- const dropList=$('dropList');dropList.replaceChildren()
- const allCues=Object.entries(s.cues||{}).flatMap(([vid,list])=>list.map(c=>({...c,videoId:vid})))
- if(!allCues.length){
-  const p=document.createElement('p');p.className='nSub';p.textContent='No shopping drops yet. Tap + New Drop above to place a spatial hotspot, affiliate link & QR code.'
-  dropList.append(p)
- }else{
-  for(const c of allCues){
-   const pinned=s.audience?.activeCue?.id===c.id
-   const row=document.createElement('div');row.className='nItem'+(pinned?' active':'')
-   row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
-   const iconName=c.type==='product'?'bag':c.type==='chapter'?'pin':'message'
-   const st=row.querySelector('strong')
-   st.append(ico(iconName,13),document.createTextNode(' '+c.title))
-   const metaParts=[
-    c.price,
-    c.affiliate?.isAffiliate?c.affiliate.networkLabel:'',
-    c.clicks?c.clicks+' click'+(c.clicks===1?'':'s'):'',
-    c.code?'CODE '+c.code:'',
-    c.hotspot?'Spatial hotspot':''
-   ].filter(Boolean)
-   row.querySelector('small').textContent=metaParts.join(' · ')||'Timed cue'
-   const btn=document.createElement('button')
-   btn.className='miniBtn '+(pinned?'danger':'accent')
-   btn.textContent=pinned?'Clear':'Pin Live'
-   btn.onclick=async()=>{
-    buzz(14)
-    try{
-     await api('cues/pin',pinned?{clear:true}:{cueId:c.id,seconds:120})
-     toast(pinned?'Drop cleared from screen':'Pinned “'+c.title+'” live with QR & hotspot!')
-     refresh()
-    }catch(e){toast(e.message)}
-   }
-   row.querySelector('.nItemBtns').append(btn)
-   dropList.append(row)
-  }
- }
+ renderDrops(s.cues,drop?.id)
 
  // Tab 4: Chat, Polls & Ratings
  $('chatLinkState').textContent=s.chatVoterStatus||'Web + Chat'
@@ -416,21 +444,19 @@ function render(s){
  }
 }
 
-let latestRefresh
-function refresh(){
- latestRefresh=refreshState(++stateRequest)
- return latestRefresh
-}
-async function refreshState(request){
+const refresh=coalesceRefresh(refreshState)
+async function refreshState(){
+ const request=++stateRequest
  try{
   const snapshot=await readState(request)
-  if(request!==stateRequest)return latestRefresh
+  if(request!==stateRequest)return
   updateOfflineBanner(false)
   render(snapshot)
   if(readQueue().length)void flushOfflineQueue()
   return snapshot
  }catch{
-  if(request!==stateRequest)return latestRefresh
+  if(request!==stateRequest)return
+  lastQueue=lastDrops=null
   updateOfflineBanner(true)
   $('topShape').replaceChildren(ico('shapeTriangle',9))
   $('topState').textContent='Offline';$('topTally').className='tally warn'

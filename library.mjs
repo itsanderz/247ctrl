@@ -7,6 +7,53 @@ import {probeAny,needsConform} from './conform.mjs'
 
 const VIDEO_EXT=/\.(mp4|m4v|mov|mkv|webm)$/i
 
+// Only the authenticated dashboard and remote opt into per-record updates.
+// Never keep full libraries or cue payloads per revision. Re-read the latest
+// rating and cue list for each touched ID when a client catches up.
+export function libraryChanges(state){
+ const history=new Map(),limit=128
+ let revision=randomUUID(),cost=0
+ const videoView=({digest,...video})=>video
+ function reset(){
+  history.clear()
+  cost=0
+  revision=randomUUID()
+ }
+ function record(change){
+  if(!change)return
+  const size=1+(change.videos?.length||0)
+  if(size>limit)return reset()
+  while(cost+size>limit){
+   const oldest=history.keys().next().value
+   cost-=history.get(oldest).size
+   history.delete(oldest)
+  }
+  const base=revision
+  revision=randomUUID()
+  history.set(base,{next:revision,size,change})
+  cost+=size
+ }
+ function snapshot(base){
+  if(base===revision)return {}
+  if(!history.has(base))return {videos:state.videos.map(videoView),ratings:state.ratings,cues:state.cues}
+  const videos=new Map(),order=[],ratings=Object.create(null),cues=Object.create(null)
+  let cursor=base
+  while(cursor!==revision){
+   const {next,change}=history.get(cursor)
+   if(change.rating)ratings[change.rating]=state.ratings[change.rating]
+   if(change.cues)cues[change.cues]=state.cues[change.cues]
+   for(const video of change.videos||[])videos.set(video.id,video)
+   if(change.order){
+    order.push(change.order)
+    if(change.order.index===-1)videos.delete(change.order.id)
+   }
+   cursor=next
+  }
+  return {libraryDelta:{base,order,videos:Array.from(videos.values(),videoView),ratings,cues}}
+ }
+ return {get revision(){return revision},record,reset,snapshot}
+}
+
 export function allowedRoots(env=process.env.MEDIA_LIBRARY_DIRS){
  if(!env||typeof env!=='string')return []
  return env.split(path.delimiter)

@@ -1011,7 +1011,49 @@
  $('cmStopBtn').onclick=()=>$('stop')?.click()
 
 
- let savedSettings,savedTiming
+ let savedSettings,savedTiming,clipRevision,clipControls
+ const clipRows=new Map()
+ function clipRow(v,busy){
+   const item=document.createElement('div');item.className='cmClip'
+   const meta=document.createElement('div')
+   const strong=document.createElement('strong');strong.textContent=v.name
+   const cueCount=(latest.cues?.[v.id]||[]).length
+   const small=document.createElement('small')
+   small.append(document.createTextNode(Math.round(v.duration)+'s · '+(v.size/1e6).toFixed(1)+' MB'+(cueCount?' · '+cueCount+' cue(s)':'')+(v.hasCaptions?' · CC ('+(v.captionCount||0)+')':'')))
+   if(v.airDate)small.append(document.createTextNode(' · Original '+v.airDate))
+   small.append(document.createTextNode(v.lastAiredAt?' · Last sent '+new Date(v.lastAiredAt).toLocaleString():' · No broadcasts recorded'))
+   if(latest.ratings?.[v.id])small.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+latest.ratings[v.id].avg.toFixed(1)+' ('+latest.ratings[v.id].count+')'))
+   meta.append(strong,small)
+   const acts=document.createElement('div');acts.className='cmClipActions'
+   const enhBtn=document.createElement('button')
+   enhBtn.append(ico('bag',13),document.createTextNode(' Edit episode'))
+   enhBtn.title='Original air date, drops, cues and captions'
+   enhBtn.onclick=()=>{
+    $('cmAirDate').value=v.airDate||''
+    $('cmAirDate').max=new Date().toISOString().slice(0,10)
+    $('cmAirMsg').textContent='Shown on /watch and the OBS overlay. Clear the field and save to remove it.'
+    editingVideoId=v.id;$('cmEnhTitle').textContent='Enhance · '+v.name;$('cmStageVideo').src='/video/'+v.id;$('cmCueMsg').textContent='';$('cmAffBox').hidden=true
+    $('cmCcStatus').textContent=v.hasCaptions?('Closed Captions: '+(v.captionCount||0)+' line(s) active on /watch & OBS CC'):'Closed Captions (.vtt / .srt): none loaded'
+    renderCueList();$('cmEnhanceDialog').showModal()
+   }
+   const scanBtn=document.createElement('button');scanBtn.textContent='Scan for breaks';scanBtn.disabled=busy||latest.armed||!latest.tools
+   scanBtn.title=scanBtn.disabled?'Stop playback, pause Autopilot and check FFmpeg first.':'Review silence and still pictures before trimming a copy.'
+   scanBtn.onclick=()=>reviewRecording(v)
+   const delBtn=document.createElement('button');delBtn.textContent='Remove';delBtn.disabled=busy
+   delBtn.onclick=async()=>{
+    const res=await api('remove',{id:v.id,soft:true})
+    await sync()
+    if(res.undoId){
+     const id=res.undoId
+     showUndo('Removed “'+v.name+'”',()=>api('restore',{id}))
+    }
+   }
+   acts.append(enhBtn,scanBtn,delBtn)
+   item.append(meta,acts)
+   clipRows.set(v.id,{item,video:v})
+   return item
+ }
+
  function render(s){
   const running=s.jobs?.length>0
   const busy=running||!!s.importing
@@ -1079,51 +1121,29 @@
    }
   }
 
-  const clips=$('cmClips');clips.replaceChildren()
-  $('cmRotation').hidden=!s.videos?.length
-  const unplayed=(s.videos||[]).filter(v=>!v.lastAiredAt).length
-  $('cmRotation').textContent=unplayed?unplayed+(unplayed===1?' entry has':' entries have')+' no broadcast history. Choose Least recently aired in Autopilot to play these first.':'Every playlist entry has broadcast history.'
-  if(s.videos?.length){
-   for(const v of s.videos){
-    const item=document.createElement('div');item.className='cmClip'
-    const meta=document.createElement('div')
-    const strong=document.createElement('strong');strong.textContent=v.name
-    const cueCount=(s.cues?.[v.id]||[]).length
-    const small=document.createElement('small')
-    small.append(document.createTextNode(Math.round(v.duration)+'s · '+(v.size/1e6).toFixed(1)+' MB'+(cueCount?' · '+cueCount+' cue(s)':'')+(v.hasCaptions?' · CC ('+(v.captionCount||0)+')':'')))
-    if(v.airDate)small.append(document.createTextNode(' · Original '+v.airDate))
-    small.append(document.createTextNode(v.lastAiredAt?' · Last sent '+new Date(v.lastAiredAt).toLocaleString():' · No broadcasts recorded'))
-    if(s.ratings?.[v.id])small.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+s.ratings[v.id].avg.toFixed(1)+' ('+s.ratings[v.id].count+')'))
-    meta.append(strong,small)
-    const acts=document.createElement('div');acts.className='cmClipActions'
-    const enhBtn=document.createElement('button')
-    enhBtn.append(ico('bag',13),document.createTextNode(' Edit episode'))
-    enhBtn.title='Original air date, drops, cues and captions'
-    enhBtn.onclick=()=>{
-     $('cmAirDate').value=v.airDate||''
-     $('cmAirDate').max=new Date().toISOString().slice(0,10)
-     $('cmAirMsg').textContent='Shown on /watch and the OBS overlay. Clear the field and save to remove it.'
-     editingVideoId=v.id;$('cmEnhTitle').textContent='Enhance · '+v.name;$('cmStageVideo').src='/video/'+v.id;$('cmCueMsg').textContent='';$('cmAffBox').hidden=true
-     $('cmCcStatus').textContent=v.hasCaptions?('Closed Captions: '+(v.captionCount||0)+' line(s) active on /watch & OBS CC'):'Closed Captions (.vtt / .srt): none loaded'
-     renderCueList();$('cmEnhanceDialog').showModal()
-    }
-    const scanBtn=document.createElement('button');scanBtn.textContent='Scan for breaks';scanBtn.disabled=busy||s.armed||!s.tools
-    scanBtn.title=scanBtn.disabled?'Stop playback, pause Autopilot and check FFmpeg first.':'Review silence and still pictures before trimming a copy.'
-    scanBtn.onclick=()=>reviewRecording(v)
-    const delBtn=document.createElement('button');delBtn.textContent='Remove';delBtn.disabled=busy
-    delBtn.onclick=async()=>{
-     const res=await api('remove',{id:v.id,soft:true})
-     await sync()
-     if(res.undoId){
-      const id=res.undoId
-      showUndo('Removed “'+v.name+'”',()=>api('restore',{id}))
-     }
-    }
-    acts.append(enhBtn,scanBtn,delBtn)
-    item.append(meta,acts)
-    clips.append(item)
+  const controls=JSON.stringify([busy,s.armed,s.tools])
+  const delta=s.libraryDelta
+  const partial=controls===clipControls&&delta&&delta.base===clipRevision&&!delta.order.length
+  const rebuild=!partial&&(!s.libraryRevision||clipRevision!==s.libraryRevision||controls!==clipControls)
+  if(rebuild||partial&&delta.videos.length){
+   $('cmRotation').hidden=!s.videos?.length
+   const unplayed=(s.videos||[]).filter(v=>!v.lastAiredAt).length
+   $('cmRotation').textContent=unplayed?unplayed+(unplayed===1?' entry has':' entries have')+' no broadcast history. Choose Least recently aired in Autopilot to play these first.':'Every playlist entry has broadcast history.'
+  }
+  if(rebuild){
+   const clips=$('cmClips')
+   clips.replaceChildren()
+   clipRows.clear()
+   for(const v of s.videos||[])clips.append(clipRow(v,busy))
+  }else if(partial){
+   const changed=new Map(delta.videos.map(v=>[v.id,v]))
+   for(const id of new Set([...changed.keys(),...Object.keys(delta.ratings),...Object.keys(delta.cues)])){
+    const row=clipRows.get(id)
+    if(row)row.item.replaceWith(clipRow(changed.get(id)||row.video,busy))
    }
   }
+  clipRevision=s.libraryRevision
+  clipControls=controls
 
   const epgBox=$('cmEpgBlocks');epgBox.replaceChildren()
   for(const b of s.epg?.blocks||[]){

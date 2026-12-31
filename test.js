@@ -8,8 +8,115 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
+import {libraryChanges} from './library.mjs'
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
+
+test('Slow dashboard and phone reads make progress during a burst and queue only one fresh follow-up',async()=>{
+ const coalesce=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;coalesceRefresh')
+ const pending=[]
+ let active=0,peak=0
+ const refresh=coalesce(async()=>{
+  const request=Promise.withResolvers()
+  pending.push(request)
+  peak=Math.max(peak,++active)
+  try{return await request.promise}finally{active--}
+ })
+ const first=refresh()
+ for(let i=0;i<100;i++)assert.notEqual(refresh(),first)
+ const afterMove=refresh()
+ assert.equal(pending.length,1)
+ pending[0].resolve('before')
+ assert.equal(await first,'before')
+ await pause(0)
+ assert.equal(pending.length,2)
+ const nextBurst=Array.from({length:100},refresh)
+ pending[1].resolve('after')
+ assert.equal(await afterMove,'after')
+ await pause(0)
+ assert.equal(pending.length,3)
+ const recovery=refresh()
+ pending[2].reject(Error('timed out'))
+ await assert.rejects(Promise.all(nextBurst),/timed out/)
+ await pause(0)
+ assert.equal(pending.length,4)
+ pending[3].resolve('recovered')
+ assert.equal(await recovery,'recovered')
+ assert.equal(peak,1)
+})
+
+test('Phone queue upgrades from full snapshots and replaces only rows affected by edits',()=>{
+ const source=fs.readFileSync('public/remote.js','utf8')
+ const list={children:[],replaceChildren(){this.children=[]},append(row){this.children.push(row)}}
+ const render=vm.runInNewContext(source.slice(source.indexOf('let lastQueue,'),source.indexOf('function renderDrops('))+'\n;renderQueue',{
+  $:()=>list,
+  queueRow:(v,i,current,editable,cues,rating)=>({id:v.id,cues,rating,editable,replaceWith(row){list.children[i]=row}})
+ })
+ const videos=[{id:'a'},{id:'b'},{id:'c'}]
+ render({videos},false,false)
+ render({videos,libraryRevision:'first'},false,false)
+ const [a,b,c]=list.children
+ const ratings={b:{avg:5}},cues={b:[{id:'drop'}]}
+ const libraryDelta={base:'first',videos:[],order:[],ratings,cues}
+ const edited={videos,libraryRevision:'second',libraryDelta,ratings,cues}
+ render(edited,false,false)
+ assert.equal(list.children[0],a)
+ assert.notEqual(list.children[1],b)
+ assert.equal(list.children[1].rating.avg,5)
+ assert.equal(list.children[1].cues,1)
+ assert.equal(list.children[2],c)
+ render(edited,true,true)
+ assert.equal(list.children[0].editable,true)
+ render({...edited,libraryRevision:'third',videos:[videos[2],videos[0],videos[1]],
+  libraryDelta:{...libraryDelta,base:'second',order:[{id:'c',index:0}]}},true,true)
+ assert.deepEqual(list.children.map(row=>row.id),['c','a','b'])
+})
+
+test('Incremental reads coalesce edits, bound retained history and recover from a mismatched patch',async()=>{
+ const state={videos:[{id:'a',digest:'private'},{id:'b'}],ratings:{},cues:{}}
+ const journal=libraryChanges(state)
+ const first=journal.revision
+ const full=journal.snapshot()
+ assert.deepEqual(full.videos,[{id:'a'},{id:'b'}])
+ state.videos[0].airDate='2024-12-01'
+ journal.record({videos:[state.videos[0]]})
+ state.ratings.a={avg:4,count:1}
+ journal.record({rating:'a'})
+ state.ratings.a={avg:3,count:2}
+ journal.record({rating:'a'})
+ state.cues.b=[]
+ journal.record({cues:'b'})
+ const patch=journal.snapshot(first)
+ assert.equal(patch.libraryDelta.videos.length,1)
+ assert.equal(patch.libraryDelta.videos[0].digest,undefined)
+ assert.deepEqual(Object.keys(patch.libraryDelta.ratings),['a'])
+ assert.equal(patch.libraryDelta.ratings.a.avg,3)
+ assert.deepEqual(patch.libraryDelta.cues.b,[])
+ const calls=[],responses=[
+  {...full,libraryRevision:first},
+  {...patch,libraryRevision:journal.revision},
+  {...patch,libraryRevision:'wrong-base'},
+  {...journal.snapshot(),libraryRevision:'restarted'},
+  {libraryRevision:'invalid',libraryDelta:{...patch.libraryDelta,base:'restarted',ratings:{a:{}}}},
+  {...journal.snapshot(),libraryRevision:'recovered'}
+ ]
+ const read=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;()=>readState(++stateRequest)',{
+  fetch:async(url,{headers})=>{
+   calls.push(headers['X-247-Library'])
+   assert.equal(headers['X-247-Delta'],'1')
+   return {ok:true,json:async()=>responses.shift()}
+  }
+ })
+ await read()
+ const updated=await read()
+ assert.equal(updated.videos[0].airDate,'2024-12-01')
+ assert.equal((await read()).libraryRevision,'restarted')
+ assert.equal((await read()).libraryRevision,'recovered')
+ assert.deepEqual(calls,['initial',first,journal.revision,'initial','restarted','initial'])
+ for(let i=0;i<130;i++)journal.record({rating:'a'})
+ assert.deepEqual(journal.snapshot(first),journal.snapshot())
+ assert.deepEqual(journal.snapshot(journal.revision),{})
+})
 
 test('Dashboard polling only reuses matching library fields, even after a restart or delayed reply',async()=>{
  const calls=[],responses=[]

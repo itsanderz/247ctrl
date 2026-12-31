@@ -1,6 +1,6 @@
 let checkingLibrary=false
 const $=s=>document.querySelector(s)
-let data,last='',uploading=false,policyKey
+let data,last='',rowControls='',uploading=false,policyKey
 const rules=$('#qualityRules')
 const boxes=[...rules.querySelectorAll('input')]
 function advice(issues=[]){
@@ -45,11 +45,13 @@ async function action(path,body={},upload=false){
  $('#info').textContent='';await refresh();schedulePoll();return true
  }catch(e){$('#info').textContent=e.message;return false}
 }
-async function refresh(){
+const refresh=coalesceRefresh(refreshState)
+async function refreshState(){
  const request=++stateRequest
  try{
  const snapshot=await readState(request)
  if(request!==stateRequest)return
+ const previous=data
  data=snapshot
  const {videos,outputs,jobs,tools,events}=data,running=jobs.length>0,busy=running||!!data.importing||uploading
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
@@ -130,7 +132,17 @@ async function refresh(){
  paintCanvas(r,healthy)
  paintLog(events)
  document.dispatchEvent(new CustomEvent('channelprogress',{detail:data}))
- const signature=JSON.stringify([data.libraryRevision||videos,outputs,busy,!!data.armed,!!data.importing,uploading]);if(signature===last)return;last=signature
+ const controls=JSON.stringify([outputs,busy,!!data.armed,!!data.importing,uploading])
+ const signature=JSON.stringify([data.stateRevision||data.libraryRevision||videos,controls])
+ if(signature===last)return
+ last=signature
+ document.dispatchEvent(new CustomEvent('channelstate',{detail:data}))
+ // Studio rows show only clip name, size and duration. Ratings, cues and
+ // edits to history or air dates leave those controls intact.
+ const delta=data.libraryDelta
+ if(controls===rowControls&&(videos===previous?.videos||
+    delta&&delta.base===previous?.libraryRevision&&!delta.order.length))return
+ rowControls=controls
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
  const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;setupTrim(id,duration,busy||data.armed);$('#clipPlayer').showModal()})
@@ -139,10 +151,9 @@ async function refresh(){
  row('#videos',preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
  })
  outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
- document.dispatchEvent(new CustomEvent('channelstate',{detail:data}))
  }catch{
   if(request!==stateRequest)return
-  last=''
+  last=rowControls=''
   document.dispatchEvent(new Event('channeloffline'))
   $('#state').textContent='Server unreachable'
   $('#step').textContent='Connection lost'

@@ -705,3 +705,114 @@ test('SAM 3.1 adapter normalizes Object Multiplex tracks & interpolates spatial 
   assert.equal(tracked.keyframes[0].x,0.41)
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })
+
+test('Dashboard library deltas reconstruct missed edits and recover after a failed save',{timeout:20000},async t=>{
+ const {runInNewContext}=await import('node:vm')
+ const {createHash}=await import('node:crypto')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-deltas-'))
+ const base='http://127.0.0.1:33771'
+ const digest=createHash('sha256').update('clip').digest('hex')
+ const videos=['a','b','c'].map(id=>({id,name:id,duration:30,size:4,digest}))
+ for(const v of videos)fs.writeFileSync(path.join(dir,v.id+'.mp4'),'clip')
+ fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({videos,outputs:[]}))
+ const server=spawn(process.execPath,['server.js'],{stdio:['ignore','pipe','inherit'],env:{
+  ...process.env,DATA_DIR:dir,BIND:'127.0.0.1',PORT:'33771',SITE_ONLY:'0',PUBLIC_ORIGIN:'',ADMIN_DIGEST:'',
+  NO_BROWSER:'1',RESUME_BROADCAST:'0',ALERT_WEBHOOK_URL:'',MEDIA_LIBRARY_DIRS:''
+ }})
+ t.after(async()=>{
+  if(server.kill())await once(server,'exit')
+  fs.rmSync(dir,{recursive:true,force:true,maxRetries:5})
+ })
+ await once(server.stdout,'data',{signal:AbortSignal.timeout(5000)})
+ async function post(route,body,status=200){
+  const r=await fetch(base+'/api/'+route,{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)})
+  assert.equal(r.status,status,route)
+  return r.json()
+ }
+ const state=async revision=>(await fetch(base+'/api/state',{headers:revision?{'X-247-Library':revision}:{}})).json()
+ const responses=[]
+ const read=runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;()=>readState(++stateRequest)',{
+  fetch:async(url,options)=>{
+   assert.equal(url,'/api/state')
+   assert.equal(options.headers['X-247-Delta'],'1')
+   const r=await fetch(base+url,options)
+   responses.push(await r.clone().json())
+   return r
+  }
+ })
+ // Compare the actual browser merge with an independent, unversioned read.
+ async function poll(){
+  responses.length=0
+  const merged=await read(),full=await state()
+  assert.equal(responses.length,1,'a valid update should not trigger a second fetch')
+  const wire=responses[0]
+  assert.doesNotMatch(JSON.stringify(wire),/"digest"/)
+  for(const key of ['videos','ratings','cues','review'])assert.deepEqual(structuredClone(merged[key]),full[key],key)
+  if(wire.libraryDelta)for(const key of ['videos','ratings','cues'])assert.ok(!(key in wire))
+  return wire
+ }
+ const initial=await poll(),legacy=await state('initial')
+ assert.equal(initial.videos.length,3)
+ assert.deepEqual(legacy.videos,initial.videos)
+ assert.equal((await state(legacy.libraryRevision)).videos,undefined)
+ await post('settings',{channelName:'Archive'})
+ const channel=await poll()
+ assert.equal(channel.settings.channelName,'Archive')
+ assert.notEqual(channel.stateRevision,initial.stateRevision)
+ assert.equal(channel.libraryRevision,initial.libraryRevision)
+ for(const key of ['videos','ratings','cues','libraryDelta'])assert.ok(!(key in channel))
+ assert.deepEqual((await state(legacy.libraryRevision)).videos,initial.videos)
+
+ await post('public/rate',{videoId:'b',stars:2})
+ await post('public/rate',{videoId:'b',stars:5})
+ const rating=(await poll()).libraryDelta
+ assert.equal(rating.base,initial.libraryRevision)
+ assert.deepEqual(rating.ratings.b,{sum:5,count:1,avg:5,dist:[0,0,0,0,1]})
+ assert.deepEqual(rating.videos,[])
+ const {cue}=await post('cues',{videoId:'b',title:'Drop',url:'https://example.test/item'})
+ assert.equal((await poll()).libraryDelta.cues.b[0].id,cue.id)
+ const click=await fetch(base+'/go/'+cue.id+'?region=US',{redirect:'manual'})
+ assert.equal(click.status,302)
+ const clicked=(await poll()).libraryDelta.cues.b[0]
+ assert.equal(clicked.clicks,1)
+ assert.equal(clicked.clicksByRegion.US,1)
+ await post('cues/delete',{videoId:'b',cueId:cue.id})
+ assert.deepEqual((await poll()).libraryDelta.cues.b,[])
+
+ await post('air-date',{id:'a',airDate:'2020-01-01'})
+ await post('move',{id:'c',front:true})
+ await post('repeat',{id:'a'})
+ const edits=(await poll()).libraryDelta
+ const copy=edits.order[1].id
+ assert.deepEqual(edits.order,[{id:'c',index:0},{id:copy,index:3}])
+ assert.deepEqual(edits.videos.map(v=>v.airDate),['2020-01-01','2020-01-01'])
+ await post('air-date',{id:'a',airDate:''})
+ await post('remove',{id:copy})
+ await post('remove',{id:'b',soft:true})
+ const removed=(await poll()).libraryDelta
+ assert.ok(!('airDate' in removed.videos[0]))
+ assert.deepEqual(removed.order,[{id:copy,index:-1},{id:'b',index:-1}])
+ await post('restore',{id:'b'})
+ assert.deepEqual((await poll()).libraryDelta.order,[{id:'b',index:2}])
+
+ const clip=path.join(dir,'c.mp4')
+ fs.writeFileSync(clip,'oops')
+ await post('audit',{})
+ assert.equal((await poll()).libraryDelta.videos[0].quarantined,true)
+ fs.writeFileSync(clip,'clip')
+ await post('audit',{})
+ const clean=await poll()
+ assert.ok(!('quarantined' in clean.libraryDelta.videos[0]))
+
+ // Make the next atomic save fail without touching the saved state.
+ const blocker=path.join(dir,'state.json.tmp')
+ fs.mkdirSync(blocker)
+ await post('air-date',{id:'a',airDate:'2012-05-06'},400)
+ fs.rmdirSync(blocker)
+ const reset=await poll()
+ assert.notEqual(reset.libraryRevision,clean.libraryRevision)
+ assert.equal(reset.libraryDelta,undefined)
+ assert.equal(reset.videos.find(v=>v.id==='a').airDate,undefined)
+ await post('move',{id:'c',down:true})
+ assert.deepEqual((await poll()).libraryDelta.order,[{id:'c',index:1}])
+})

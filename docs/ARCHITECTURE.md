@@ -36,6 +36,7 @@ This document defines the ownership boundaries, security guarantees, data flows,
 
 ### Boundary 1: Admin / Host (`127.0.0.1` or `PUBLIC_ORIGIN` + `ADMIN_DIGEST`)
 - Full access to media uploads, stream key configuration, vault-backed settings, Autopilot, Shield drills, and remote device management.
+- Dashboard and remote clients allow one active state read and combine subsequent requests into one follow-up. They send `X-247-Delta: 1` and `X-247-Library: initial` to `/api/state`, then pass the returned `libraryRevision` on later reads. The server keeps a bounded history of changes (128 entries, counting each edited video as an extra entry). Restarts, failed saves and expired revisions trigger a fresh library. Settings have a separate `stateRevision`. Every read supplies current queue review tokens and live status. Clients without these headers still receive complete snapshots.
 - When `BIND=0.0.0.0` (e.g., `247 start --lan`), `server.js` validates **both** the TCP peer IP (`req.socket.remoteAddress`) and the `Host` header. Unpaired LAN peers receive `401` on `/dashboard` and all admin endpoints, preventing Host-header spoofing on shared Wi-Fi.
 
 ### Boundary 2: Zero-Trust Mobile Remote (`pairing.mjs`, `/remote`)

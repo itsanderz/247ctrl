@@ -17,7 +17,7 @@ import {createBus} from './bus.mjs'
 import {generateStinger} from './stinger.mjs'
 import {createAudience} from './audience.mjs'
 import {buildPresetUrl,fetchTwitchVods,fetchTwitchAirDate,validAirDate,checkCoopRoster,createChatHub,youtubeLifecycleStatus} from './platforms.mjs'
-import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile} from './library.mjs'
+import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile,libraryChanges} from './library.mjs'
 import {detectDeadAir} from './analyze.mjs'
 import {exportManifest,validateManifest} from './manifest.mjs'
 import {DEFAULT_BLOCKS,validateBlocks,renderXmltv} from './epg.mjs'
@@ -77,7 +77,8 @@ state.cues??={}
 state.epgBlocks??=DEFAULT_BLOCKS
 state.rotator??=defaultRotatorState()
 const pairing=hosted?null:createRemotePairing({dir,vault})
-let libraryRevision=randomUUID(),pollReview
+const library=libraryChanges(state)
+let stateRevision=randomUUID(),pollReview
 let broadcastStartedAt=0
 let chatHub=null,chatHubStatus={twitch:'',kick:'',youtube:''},chatVoterStatus=''
 const rotator=hosted?null:createSponsorRotator({
@@ -97,7 +98,8 @@ const audience=hosted?null:createAudience({
   mode:jobs.length?(testing?'test':'broadcast'):'idle',
   encoreLive:Boolean(pilot?.view?.()?.status?.includes('Creator live')),
   ...playback(),
-  libraryRevision,
+  // The guide summary also depends on settings and sponsor slots.
+  libraryRevision:stateRevision,
   videos:state.videos,
   ratings:state.ratings,
   cues:state.cues,
@@ -111,7 +113,7 @@ const audience=hosted?null:createAudience({
   ]
  }),
  getRotatorCue:()=>rotator?.currentActive()||null,
- onRateSave:(videoId,rec)=>{state.ratings[videoId]=rec;save()},
+ onRateSave:(videoId,rec)=>{state.ratings[videoId]=rec;save({rating:videoId})},
  onChange:g=>{if(bus?.count('public'))sendGuide(g,false);bus?.emit('admin','state',{at:Date.now()})}
 })
 // One clock check for all connected viewers. A reaction or poll update
@@ -161,13 +163,20 @@ function syncChatVoter(){
   }
  })
 }
-const save=()=>{
+const save=change=>{
  // Invalidate in-memory views even if writing the new state fails.
- libraryRevision=randomUUID()
+ stateRevision=randomUUID()
  pollReview=undefined
- const payload=vault?vault.encryptState(state):state
- fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
- fs.renameSync(file+'.tmp',file)
+ try{
+  const payload=vault?vault.encryptState(state):state
+  fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
+  fs.renameSync(file+'.tmp',file)
+ }catch(e){
+  // Some operations roll back and others retain in-memory changes.
+  library.reset()
+  throw e
+ }
+ library.record(change)
  bus?.emit('admin','state',{at:Date.now()})
  // A relay handoff completes its first frame in the same task as the save.
  if(bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
@@ -317,7 +326,7 @@ async function register(id,name,path,twitchId,digest,airDate){
       let reusable=false
       if(prior){
        try{reusable=(await verifyMedia(dir,prior)).status==='verified'}catch{}
-       if(!reusable){prior.quarantined=true;save();note('A stored copy failed verification. Check the library before starting.','warning')}
+       if(!reusable){prior.quarantined=true;save({videos:[prior]});note('A stored copy failed verification. Check the library before starting.','warning')}
       }
       if(reusable){
         const link=path+'.link'
@@ -336,7 +345,7 @@ async function register(id,name,path,twitchId,digest,airDate){
       // pilot.last so removal cannot trigger an unsolicited second import.
       const pending=twitchId&&state.pilot?.archive?.id===twitchId?state.pilot.archive:null
       if(pending)delete state.pilot.archive
-      try{save()}catch(e){
+      try{save({videos:[state.videos.at(-1)],order:{id,index:state.videos.length-1}})}catch(e){
        if(pending)state.pilot.archive=pending
        state.videos.pop()
        throw e
@@ -419,8 +428,9 @@ function trackPlayout(final=false){
  }
  if(!testing&&boundary){
   const key=recordingKey(video)
-  for(const v of state.videos)if(recordingKey(v)===key)v.lastAiredAt=now
-  try{save()}catch{note('Could not save air history. Check storage.','warning')}
+  const videos=state.videos.filter(v=>recordingKey(v)===key)
+  for(const v of videos)v.lastAiredAt=now
+  try{save({videos})}catch{note('Could not save air history. Check storage.','warning')}
  }
 }
 let lastRemaining=0
@@ -813,10 +823,10 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer','X-247-Region':geo.region})
       return res.end()
     }
-    let stored=null
-    for(const list of Object.values(state.cues||{})){
+    let stored=null,owner
+    for(const [id,list] of Object.entries(state.cues||{})){
       const found=list.find(c=>c.id===cueId)
-      if(found){stored=found;break}
+      if(found){stored=found;owner=id;break}
     }
     const pinned=audience.getPinnedCue()
     const targetCue=stored||(pinned&&pinned.id===cueId?pinned:null)
@@ -828,7 +838,7 @@ const server=http.createServer(async(req,res)=>{
       stored.clicks=(Number(stored.clicks)||0)+1
       stored.clicksByRegion??={}
       stored.clicksByRegion[geo.region]=(Number(stored.clicksByRegion[geo.region])||0)+1
-      save()
+      save({cues:owner})
     }
     res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer','X-247-Region':geo.region})
     return res.end()
@@ -858,11 +868,11 @@ const server=http.createServer(async(req,res)=>{
     // The opt-in dashboard clients keep their last complete library. Other
     // callers still receive a standalone snapshot including all EPG slots.
     const revision=req.headers['x-247-library']
-    const library=revision===libraryRevision?{}:{
-     videos:state.videos.map(({digest,...v})=>v),ratings:state.ratings,cues:state.cues
-    }
+    const deltas=revision&&req.headers['x-247-delta']==='1'
+    const fields=deltas?library.snapshot(revision):revision===stateRevision?{}:library.snapshot()
     return json({
-     ...library,libraryRevision:revision?libraryRevision:undefined,
+     ...fields,libraryRevision:deltas?library.revision:revision?stateRevision:undefined,
+     stateRevision:deltas?stateRevision:undefined,
      alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),
      queueEditable:!!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&!busy&&relay.state.backup==='ready'),
      review:pollReview??=review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),
@@ -933,7 +943,7 @@ const server=http.createServer(async(req,res)=>{
     fs.writeFileSync(dir+'/'+v.id+'.vtt',vtt,{mode:0o600})
     v.hasCaptions=true
     v.captionCount=cues.length
-    save()
+    save({videos:[v]})
     note('Loaded '+cues.length+' closed-caption lines for '+v.name+'.')
     return json({ok:true,videoId:v.id,count:cues.length,vttUrl:'/captions/'+encodeURIComponent(v.id)+'.vtt'})
   }
@@ -1004,7 +1014,7 @@ const server=http.createServer(async(req,res)=>{
     const previous=clip.airDate
     if(d.airDate)clip.airDate=d.airDate
     else delete clip.airDate
-    try{save()}catch(e){if(previous)clip.airDate=previous;else delete clip.airDate;throw e}
+    try{save({videos:[clip]})}catch(e){if(previous)clip.airDate=previous;else delete clip.airDate;throw e}
     return json({ok:true,airDate:d.airDate})
   }
   if(url==='/api/twitch/cancel'){
@@ -1048,7 +1058,7 @@ const server=http.createServer(async(req,res)=>{
     check(state.cues[v.id].length<30,'Up to 30 cues per episode.')
     state.cues[v.id].push(cue)
     state.cues[v.id].sort((a,b)=>a.atSec-b.atSec)
-    save()
+    save({cues:v.id})
     note('Added '+cue.type+' cue “'+cue.title+'” to '+v.name+'.')
     return json({ok:true,cue,cues:state.cues[v.id]})
   }
@@ -1059,7 +1069,7 @@ const server=http.createServer(async(req,res)=>{
       removed=list.find(c=>c.id===d.cueId)||null
       state.cues[d.videoId]=list.filter(c=>c.id!==d.cueId)
     }
-    save()
+    save(removed?{cues:d.videoId}:undefined)
     return json({ok:true,removed})
   }
   if(url==='/api/cues/restore'){
@@ -1071,7 +1081,7 @@ const server=http.createServer(async(req,res)=>{
       state.cues[v.id].push(cue)
       state.cues[v.id].sort((a,b)=>a.atSec-b.atSec)
     }
-    save()
+    save({cues:v.id})
     return json({ok:true,cue})
   }
   if(url==='/api/cues/pin'){
@@ -1213,7 +1223,7 @@ const server=http.createServer(async(req,res)=>{
     check(win,'No active viewer poll to apply.')
     const idx=state.videos.findIndex(v=>v.id===win.id)
     check(idx>=0,'Winning clip is no longer in the playlist.')
-    if(idx>0){const [item]=state.videos.splice(idx,1);state.videos.unshift(item);save()}
+    if(idx>0){const [item]=state.videos.splice(idx,1);state.videos.unshift(item);save({order:{id:item.id,index:0}})}
     if(canUpdate()){
       updateQueue({when:d.when==='now'?'now':'end',review:review()})
       return json({ok:true,winner:win,switched:true,message:'Queued poll winner “'+win.name+'” for zero-drop boundary switch.'})
@@ -1371,8 +1381,15 @@ const server=http.createServer(async(req,res)=>{
     try{
      const report=await audit(dir,state.videos)
      const failures=new Set(report.failed)
-     state.videos.forEach((v,i)=>{if(failures.has(i+1))v.quarantined=true;else delete v.quarantined})
-     save()
+     const videos=[]
+     state.videos.forEach((v,i)=>{
+      const failed=failures.has(i+1)
+      if(v.quarantined===(failed?true:undefined))return
+      if(failed)v.quarantined=true
+      else delete v.quarantined
+      videos.push(v)
+     })
+     save(videos.length?{videos}:undefined)
      note('Library check • '+report.verified+' verified, '+report.failed.length+' failed, '+report.unknown+' without checksums.',report.failed.length?'warning':'info')
      return json(report)
     }finally{busy=false}
@@ -1413,14 +1430,14 @@ const server=http.createServer(async(req,res)=>{
     try{fs.linkSync(dir+'/'+v.id+'.mp4',path)}
     catch{throw Error('This storage does not support sharing the clip. Check file access and hard link support.')}
     state.videos.push({...v,id})
-    try{save()}catch(e){state.videos.pop();fs.rmSync(path,{force:true});throw e}
+    try{save({videos:[state.videos.at(-1)],order:{id,index:state.videos.length-1}})}catch(e){state.videos.pop();fs.rmSync(path,{force:true});throw e}
     note('Repeat added to queue.')
     return json({ok:true})
   }
   else if(url==='/api/remove'&&i>=0){
     const [removed]=state.videos.splice(i,1)
     const cues=state.cues[removed.id]
-    save()
+    save({order:{id:removed.id,index:-1}})
     const mp4=dir+'/'+removed.id+'.mp4'
     const vtt=dir+'/'+removed.id+'.vtt'
     if(d.soft===true&&fs.existsSync(mp4)){
@@ -1446,16 +1463,19 @@ const server=http.createServer(async(req,res)=>{
     const idx=Math.min(rec.index,state.videos.length)
     state.videos.splice(idx,0,rec.video)
     if(rec.cues)state.cues[rec.video.id]=rec.cues
-    save()
+    save({videos:[rec.video],order:{id:rec.video.id,index:idx},cues:rec.cues?rec.video.id:undefined})
     note('Restored '+rec.video.name+'.')
     return json({ok:true,video:rec.video})
   }
   else if(url==='/api/move'&&i>=0){
-   if(d.front===true)state.videos.unshift(state.videos.splice(i,1)[0])
-   else{
-    const j=i+(d.down?1:-1)
-    if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]
+   const index=d.front===true?0:i+(d.down?1:-1)
+   if(index!==i&&state.videos[index]){
+    const video=state.videos[i]
+    if(d.front===true)state.videos.unshift(state.videos.splice(i,1)[0])
+    else [state.videos[i],state.videos[index]]=[state.videos[index],video]
+    save({order:{id:video.id,index}})
    }
+   return json({ok:true})
   }
   else if(url==='/api/start'){
     if('review' in d||(d.test!==true&&req.headers.origin))check(d.review===review(),'Your channel changed. Review the current sources and destinations again.')

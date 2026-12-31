@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The dashboard and phone remote keep updating on slow connections during bursts of activity. Ratings, cues and clip edits now refresh only the affected episodes, and settings changes reuse the library.
 - Archive scans now check up to three files at once. Large library copies run in the background, and dashboard and phone refreshes reuse unchanged library data.
 - The guide, timed cues and ratings follow the playing queue through Autopilot runs and playlist edits. The guide marks estimated positions and withholds the current episode when readers disagree.
 - The phone remote can move an episode to the front in one request. Limited playlists and read-ahead avoid repeated scans of the archive.
