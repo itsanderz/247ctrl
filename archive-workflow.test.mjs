@@ -119,20 +119,29 @@ test('private review during playout preserves originals and approves only the pr
  assert.equal((await send('prepare',{rate:2500})).created,3)
  assert.equal((await send('prepare',{rate:2500})).reused,3)
  await api('start',{test:true})
- // FFmpeg reports its first progress sample independently for each publisher.
- const deadline=performance.now()+8000
- let multi
- for(;;){
-  multi=await api('state')
-  assert.equal(multi.jobs.length,2)
-  for(const job of multi.jobs)assert.equal(job.retries,0)
-  if(multi.queueEditable&&multi.jobs.every(job=>job.frame>0))break
-  assert.ok(performance.now()<deadline,JSON.stringify({
-   queueEditable:multi.queueEditable,
-   publishers:multi.jobs.map(({status,frame,retries})=>({status,frame,retries}))
-  }))
-  await delay(100)
+ // Like supervisor.js, use output timestamps on stream-copy builds of
+ // FFmpeg that omit frame counts. Require progress from both publishers.
+ async function waitForPublishers(previous){
+  const deadline=performance.now()+8000
+  for(;;){
+   const state=await api('state')
+   assert.equal(state.jobs.length,2)
+   for(const [i,job] of state.jobs.entries()){
+    assert.equal(job.retries,0)
+    if(previous)assert.equal(job.started,previous.jobs[i].started)
+   }
+   if(state.queueEditable&&state.jobs.every(({status,frame,outputUs},i)=>{
+    const before=previous?.jobs[i]
+    return status==='running'&&(frame>0?frame>(before?.frame??0):outputUs>(before?.outputUs??0))
+   }))return state
+   assert.ok(performance.now()<deadline,JSON.stringify({
+    queueEditable:state.queueEditable,
+    publishers:state.jobs.map(({status,frame,outputUs,retries})=>({status,frame,outputUs,retries}))
+   }))
+   await delay(100)
+  }
  }
+ const multi=await waitForPublishers()
  const poll=await api('audience/poll',{auto:true})
  await api('public/vote',{choice:2})
  await api('audience/apply',{})
@@ -149,6 +158,7 @@ test('private review during playout preserves originals and approves only the pr
  assert.equal(edited.audience.nowPlaying.id,voted.videos[1].id)
  assert.notEqual(readVersions(),beforeEdit)
  assert.ok(edited.jobs.every((j,i)=>j.started===multi.jobs[i].started&&!j.retries))
+ await waitForPublishers(edited)
  await api('stop',{})
 })
 
