@@ -60,6 +60,7 @@ test('new progress discards transient connection errors and a watchdog stall tak
  const {children,start}=outputs(t)
  let now=1,watch
  t.mock.method(performance,'now',()=>now)
+ t.mock.method(Date,'now',()=>1700000000000+now)
  t.mock.method(globalThis,'setInterval',fn=>{watch=fn})
  const first=start()
  children[0].stderr.write('Connection refused\n')
@@ -67,12 +68,44 @@ test('new progress discards transient connection errors and a watchdog stall tak
  children[0].emit('close',1)
  assert.equal(first.lastError,'Publisher exited (1)')
  const second=start()
+ const lastProgress=second.updated
  children[1].stderr.write('Connection refused\n')
  now+=11000
  children[1].stdout.write('frame=1\nout_time_us=11000000\n')
  watch()
  assert.equal(second.lastError,'Frame progress stalled')
  assert.equal(second.status,'retrying')
+ assert.equal(second.outageAt,lastProgress)
+ now+=500
+ second.retry()
+ children[2].stdout.write('frame=1\n')
+ assert.equal(second.recoveryMs,11500)
+ assert.equal(second.outageAt,null)
+ assert.equal(second.history[0].message,'Sender resumed after 11.5 s')
+})
+
+test('a stalled reconnect preserves the original disconnect time until stream-copy progress returns',t=>{
+ const {children,start}=outputs(t)
+ let now=1,watch
+ t.mock.method(performance,'now',()=>now)
+ t.mock.method(Date,'now',()=>1700000000000+now)
+ t.mock.method(globalThis,'setInterval',fn=>{watch=fn})
+ const job=start()
+ now+=3000
+ children[0].emit('close',1)
+ const disconnected=Date.now()
+ assert.equal(job.outageAt,disconnected)
+ now+=500
+ job.retry()
+ now+=21000
+ watch()
+ assert.equal(job.status,'retrying')
+ assert.equal(job.outageAt,disconnected)
+ now+=3000
+ job.retry()
+ children[2].stdout.write('out_time_us=1000000\n')
+ assert.equal(job.recoveryMs,24500)
+ assert.equal(job.outageAt,null)
 })
 
 function sample(video){

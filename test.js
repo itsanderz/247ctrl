@@ -90,6 +90,34 @@ test('channel preview follows the committed programme and clears on stale progre
  assert.equal(program(s,true).sending,1)
 })
 
+test('Channel keeps receiver warnings through rechecks and reconnection while sending continues',()=>{
+ const program=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;channelProgram')
+ const job={status:'running',updated:9990,autoCheck:true,issues:[],delivery:'checking'}
+ const s={videos:[],jobs:[job],mode:'broadcast',serverTime:10000}
+ function expectPhase(phase){
+  const result=program(s,true)
+  assert.equal(result.phase,phase)
+  assert.equal(result.sending,1)
+ }
+ expectPhase('Sending')
+ job.delivery='unconfirmed'
+ recordCheck(job,false)
+ expectPhase('Needs attention')
+ job.delivery='checking'
+ expectPhase('Needs attention')
+ job.delivery='confirmed'
+ recordCheck(job,true)
+ expectPhase('Sending')
+ job.delivery='unchecked'
+ job.awaitingReceiver=true
+ expectPhase('Needs attention')
+ job.delivery='checking'
+ expectPhase('Needs attention')
+ job.delivery='confirmed'
+ recordCheck(job,true)
+ expectPhase('Sending')
+})
+
 test('Slow dashboard and phone reads make progress during a burst and queue only one fresh follow-up',async()=>{
  const coalesce=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;coalesceRefresh')
  const pending=[]

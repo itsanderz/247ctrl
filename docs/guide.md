@@ -55,6 +55,8 @@ Choose this option for an independent server. You need a Hetzner account and a r
 
 If the server cannot resume because a recording is missing, restore the recording, review your destinations and start again. A disconnected receiver is handled separately. The sender keeps retrying until you stop it. Check for a fresh receiver sample or verify playback at the destination after it reconnects.
 
+When a connection stalls silently, the recovery timer includes the wait from the last sender progress until progress resumes. A receiver can take longer to recover. If you enabled automatic checks, **Needs attention** stays visible after a reconnect until a fresh sample confirms healthy audio and video.
+
 If creation times out, check the Hetzner Console for `stream-247` before retrying. Select **Find existing server** to check again without placing another order. If you closed the tab, start with **Check project** in the original project. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
 
 **To stop billing**, save the files you need and delete the server in Hetzner Console. Check for remaining IPs and volumes. Turning off the server or stopping playback does not end billing. An incomplete install can still incur charges.

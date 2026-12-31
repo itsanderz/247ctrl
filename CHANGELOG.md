@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Silent publisher stalls now count from the last media progress when reporting recovery time. Channel mode keeps the warning visible during a receiver recheck and after a reconnect until a new sample confirms healthy playback.
+
 - A rejected start or failed playlist restore no longer leaves an unintended broadcast armed for the next reboot. Receiver checks report a fresh result after reconnecting, even if the previous connection had the same result.
 
 - Guided setup checks regional capacity and rechecks pricing before ordering. It identifies powered-off servers and handles confirmed capacity rejections separately from lost order responses.

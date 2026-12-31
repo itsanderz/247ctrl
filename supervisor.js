@@ -164,8 +164,11 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    }
    if(progress-began>60000)job.failures=0
   })
+  let stalled=false
   watch=setInterval(()=>{
+   if(stopped||child!==proc)return
    if(performance.now()-progress>(job.updated?10000:20000)){
+    if(!reason)stalled=!!job.updated
     reason||='Frame progress stalled';child.kill('SIGKILL')
    }
   },1000)
@@ -175,8 +178,12 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    if(stopped){remove(job);return}
    job.lastError=reason||hint||'Publisher exited ('+(code??'signal')+')'
    remember(job,job.lastError)
-   if(!job.outageAt)downSince=performance.now()
-   job.outageAt??=Date.now()
+   // A silent stall starts at the last sender progress, including the time
+   // spent waiting for the watchdog. Failed reconnects share that outage.
+   if(job.outageAt==null){
+    downSince=stalled?progress:performance.now()
+    job.outageAt=stalled?job.updated:Date.now()
+   }
    job.awaitingReceiver=job.autoCheck
    job.failures++
    if(!output.url&&!relay){

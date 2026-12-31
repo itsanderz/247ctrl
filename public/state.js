@@ -34,7 +34,7 @@ function studioLocks(s,uploading){
 function channelProgram(s,online){
  const running=s.jobs.length>0,test=s.mode==='test'
  const degraded=s.jobs.some(j=>['retrying','failed'].includes(j.status)||j.degraded||j.congested||
-  j.delivery==='unconfirmed'||j.issues?.length)||s.relay?.live==='incompatible'||s.relay?.quality?.holding
+  j.delivery==='unconfirmed'||j.needsCheck||j.awaitingReceiver||j.issues?.length)||s.relay?.live==='incompatible'||s.relay?.quality?.holding
  const fresh=j=>j.status==='running'&&j.updated>0&&s.serverTime>=j.updated&&s.serverTime-j.updated<5000
  const sending=online?s.jobs.filter(fresh).length:0
  const progress=sending>0
