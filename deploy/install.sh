@@ -3,13 +3,29 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 cd /opt/247
 ip=$(ip -4 -j route get 1.1.1.1 | python3 -c 'import json,sys,ipaddress;print(ipaddress.IPv4Address(json.load(sys.stdin)[0]["prefsrc"]))')
-apt-get -o Acquire::Retries=4 update -qq
-# A reboot during unpacking can leave dpkg's journal pending. APT refuses
-# further installs in that state. Never remove locks held by another process.
-if compgen -G '/var/lib/dpkg/updates/[0-9]*' >/dev/null; then
- dpkg --configure -a
+# Begin package setup
+apt_options=(-o DPkg::Lock::Timeout=180 -o Acquire::Retries=4)
+packages=(ca-certificates curl xz-utils ffmpeg nginx python3-venv ufw)
+apt-get "${apt_options[@]}" update -qq
+# An interrupted unpack can leave unconfigured packages even after dpkg
+# has merged its journal. Never delete package manager locks or state.
+audit=$(dpkg --audit)
+if [[ -n $audit ]] || compgen -G '/var/lib/dpkg/updates/[0-9]*' >/dev/null; then
+ echo 'Resuming interrupted package setup'
+ if ! dpkg --configure -a; then
+  # Some dependencies may still be in the part of the batch not unpacked.
+  apt-get "${apt_options[@]}" --fix-broken --no-remove -y --no-install-recommends install "${packages[@]}"
+  dpkg --configure -a
+ fi
 fi
-apt-get -o DPkg::Lock::Timeout=180 -o Acquire::Retries=4 install -y --no-install-recommends ca-certificates curl xz-utils ffmpeg nginx python3-venv ufw
+apt-get "${apt_options[@]}" install -y --no-remove --no-install-recommends "${packages[@]}"
+apt-get "${apt_options[@]}" check
+audit=$(dpkg --audit)
+if [[ -n $audit ]]; then
+ printf '%s\n' "$audit" >&2
+ exit 1
+fi
+# End package setup
 ufw default deny incoming
 ufw allow 80/tcp
 ufw allow 443/tcp

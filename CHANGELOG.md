@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guided setup checks for unfinished Ubuntu package transactions after a reboot, repairs missing dependencies without allowing removals, and verifies package health before starting the stream service.
+
 - Guided setup reuses verified downloads after a reboot and writes replacement files before switching them into place. An interrupted package installation can resume without manual repair.
 
 - Silent publisher stalls now count from the last media progress when reporting recovery time. Channel mode keeps the warning visible during a receiver recheck and after a reconnect until a new sample confirms healthy playback.

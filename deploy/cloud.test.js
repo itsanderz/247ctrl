@@ -83,6 +83,66 @@ test('interrupted setup retries after cloud-final without blocking multi-user st
  assert.match(read('install.sh'),/^systemctl disable install247\.service$/m)
 })
 
+test('package setup repairs interrupted unpacking and blocks startup on unresolved errors',t=>{
+ const root=mkdtempSync(join(tmpdir(),'247-packages-'))
+ t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:5}))
+ const section=read('install.sh').match(/^# Begin package setup\n([\s\S]*?)^# End package setup$/m)
+ assert.ok(section,'expected the installer package section')
+ // Run the actual control flow with only Bash builtins and fake package tools.
+ const input=`set -euo pipefail
+PATH=/nonexistent
+dpkg(){
+ case "$*" in
+  --audit)
+   echo audit >>calls
+   if [[ $mode == warning && ! -e configured || $mode == dirty && -e installed ]]; then
+    echo 'package only partly installed'
+   fi ;;
+  '--configure -a')
+   echo configure >>calls
+   if [[ ( $mode == dependencies || $mode == repairFails ) && ! -e repaired ]]; then return 1; fi
+   : >configured ;;
+  *) exit 90 ;;
+ esac
+}
+apt-get(){
+ case " $* " in
+  *' --fix-broken '*)
+   echo repair >>calls
+   [[ " $* " == *' --no-remove '* ]] || exit 91
+   [[ $mode != repairFails ]] || return 100
+   : >repaired ;;
+  *' update '*) echo update >>calls ;;
+  *' install '*) echo install >>calls; : >installed ;;
+  *' check '*) echo check >>calls; [[ $mode != checkFails ]] || return 100 ;;
+  *) exit 92 ;;
+ esac
+}
+${section[1].replaceAll('/var/lib/dpkg/updates/','./')}
+echo ready >>calls
+`
+ function run(mode,expected=0,journal=false){
+  const cwd=join(root,mode)
+  mkdirSync(cwd)
+  if(journal)writeFileSync(join(cwd,'0001'),'pending')
+  const r=spawnSync(bash,[],{cwd,input,encoding:'utf8',env:{...process.env,mode}})
+  if(r.error)throw r.error
+  assert.equal(r.signal,null)
+  const calls=readFileSync(join(cwd,'calls'),'utf8').trim().split(/\s+/)
+  assert.equal(r.status,expected,mode+' '+calls+' '+r.stderr)
+  assert.equal(calls.includes('ready'),expected===0,mode)
+  return calls
+ }
+ const clean=run('clean')
+ assert.ok(clean.includes('install')&&clean.includes('check')&&clean.includes('audit'))
+ assert.ok(!clean.includes('configure')&&!clean.includes('repair'))
+ assert.ok(run('warning').includes('configure'))
+ assert.deepEqual(run('dependencies',0,true).filter(x=>['configure','repair'].includes(x)),['configure','repair','configure'])
+ assert.equal(run('repairFails',100,true).at(-1),'repair')
+ assert.ok(run('dirty',1).includes('install'))
+ assert.ok(run('checkFails',100).includes('check'))
+})
+
 test('installer reuses verified assets and preserves the previous file until a valid retry',t=>{
  const cwd=mkdtempSync(join(tmpdir(),'247-assets-'))
  t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5}))
