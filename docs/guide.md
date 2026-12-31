@@ -45,21 +45,21 @@ Use **Stop stream** before maintenance. Run `docker compose down` to stop the se
 
 Choose this option for an independent server. You need a Hetzner account and a read/write token for a dedicated project. Use only a trusted copy of the installer.
 
-1. Open **Server setup** in the website footer. Choose **Hetzner Cloud** and select **Use guided installer below**. Paste the project token into the deployment page. Your browser sends it directly to Hetzner. Keep it out of chat and issue reports.
-2. Choose a location and server size. Review the server and IPv4 price. Traffic overages cost extra. The server’s local disk is the only storage included.
-3. Save the generated password in your password manager with username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
-4. Wait for the server address. Bookmark it and revoke the temporary token. At this point installation continues even if you close the browser.
-5. When the dashboard is ready, sign in over HTTPS. If you see a certificate warning, wait and retry. Never bypass it.
+1. Select **Guided server setup** on the homepage, or choose **Server setup → Set up Hetzner**. In Hetzner Console, choose a dedicated project and create a temporary **Read & Write** token under **Security → API tokens**.
+2. Paste the token and select **Check project**. Your browser sends it only to Hetzner. Keep it out of chat and issue reports. This step looks for an existing server before loading prices and creates nothing.
+3. Choose a location and server size. Review the server and IPv4 price. Traffic overages cost extra. Save the generated password under username **247**. Confirm the charge and certificate terms, then select **Deploy to Hetzner** once.
+4. Wait for the server address. Save it and revoke the temporary token. Installation continues even if you close the browser.
+5. Once the HTTPS check passes, select **Open dashboard** and sign in. If you see a certificate warning, wait and retry. Never bypass it.
 
 **A fresh server starts empty.** Upload or import your recordings on that server. After a restart, a broadcast you explicitly started resumes from the beginning of the playlist. **Stop stream** clears that setting.
 
-If creation times out, check the Hetzner Console for `stream-247` before retrying. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
+If creation times out, check the Hetzner Console for `stream-247` before retrying. Select **Find existing server** to check again without placing another order. If you closed the tab, start with **Check project** in the original project. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
 
 **To stop billing**, save the files you need and delete the server in Hetzner Console. Check for remaining IPs and volumes. Turning off the server or stopping playback does not end billing. An incomplete install can still incur charges.
 
 ## Your first stream
 
-With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
+With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. Select **Add your first video** when you’re ready to use your own recording. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
 
 For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in either dashboard mode to play your playlist without sending it to a platform.
 

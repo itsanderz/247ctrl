@@ -20,7 +20,7 @@ Browser clients sending a public start must pass the opaque `review` returned by
 
 ## Deploy from a browser
 
-Open **Deploy to Hetzner** from the homepage or dashboard. Use a trusted HTTPS copy of this page or the local launcher. Paste a read/write token from a dedicated Hetzner project, review live pricing, save the generated password with username 247, and confirm the order. Wait for the server address before closing the browser. Bookmark the HTTPS dashboard, then revoke the temporary project token. Never ignore a certificate warning.
+Select **Guided server setup** on the homepage. Use a trusted HTTPS copy of this page or the local launcher. Paste a read/write token from a dedicated Hetzner project and select **Check project**. If it finds an existing server, use the original password. Otherwise review live prices, save the generated password with username 247 and confirm the order. Wait for the server address before closing the browser. Bookmark the HTTPS dashboard, then revoke the temporary project token. Never ignore a certificate warning.
 
 The browser calls Hetzner directly. The server gets a password verifier, not the project token. The installer provisions one Ubuntu x86 VM named stream-247 with local storage and public IPv4. Your local media, keys and settings are not transferred. A second order in the same project checks for the existing server. Use the original password to sign back in. If creation is interrupted, inspect the Console before retrying. There is no automatic password recovery or cross-server redundancy. Installation failures still incur charges. To stop charges, back up your data and delete the VM and check for any remaining IPs or volumes in Hetzner Console.
 

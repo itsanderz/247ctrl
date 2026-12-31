@@ -75,7 +75,6 @@ export function site(hosted){
  home=home.replace(/<!--cloud-->([\s\S]*?)<!--endcloud-->/g,hosted?'$1':'')
  if(!hosted)home=home.replace('<a class="button light small" href="#launch-wizard">Start free</a>',
   '<a class="button light small" id="openWorkspace" href="/dashboard">Mission Control</a>')
-  .replace('<!--cloudPreview-->','<a class="button cloudCTA" href="#cloud">247ctrl Cloud <span>Coming soon</span></a>')
   .replace('<!--launchUpdates-->','<a class="button" href="https://github.com/itsanderz/247ctrl/releases">Follow releases ↗</a>')
  html.set('/',home)
  html.set('/docs',read('public/docs.html'))

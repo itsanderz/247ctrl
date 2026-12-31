@@ -280,7 +280,9 @@ body.channelMode .dash{width:auto;margin:0 0 0 var(--rail);padding:32px clamp(24
 }
 /* Keep operational views in the same navigation and reuse Studio controls. */
 .channelMode #channelTools,.channelMode #channelTools>h2,
-.channelMode:not([data-view=""]) #channelMode :is(.cmGrid,.cmTransport button:not(#cmStopBtn)){display:none}
+.channelMode:not([data-view=""]) #channelMode :is(.cmGrid,.cmTransport button:not(#cmStopBtn,#cmRetry)){display:none}
+#channelMode .cmUnavailable :is(.cmSetup,#destinations,#playlist){display:none}
+#channelMode #cmConnectStatus{color:var(--warn)}
 .channelMode[data-view=channelTools] #channelTools,.channelMode[data-view=automation] #pilot,
 .channelMode[data-view=events] :is(#history,#samples),.channelMode:is([data-view=protection],[data-view=custom]) .plans{display:block}
 .channelMode[data-view=events] #history,.channelMode[data-view=events] #samples,

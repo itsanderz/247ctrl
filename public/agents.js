@@ -1,4 +1,3 @@
-const modal=document.getElementById('agents')
 const choice=document.getElementById('agentName'),goalChoice=document.getElementById('agentGoal'),promptBox=document.getElementById('instruction'),statusBox=document.getElementById('copied')
 const baseSetupPrompt=promptBox?promptBox.value:''
 const directions={
@@ -31,10 +30,6 @@ function syncPrompt(){
 if(choice)choice.onchange=syncPrompt
 if(goalChoice)goalChoice.onchange=syncPrompt
 syncPrompt()
-for(const b of document.querySelectorAll('[data-open="agents"]'))b.onclick=()=>{
- for(const other of document.querySelectorAll('dialog[open]'))other.close()
- modal?.showModal()
-}
 document.getElementById('copyAgent')?.addEventListener('click',async()=>{
  try{await navigator.clipboard.writeText(promptBox.value);statusBox.textContent='Copied. Paste into '+(choice?.value||'your AI assistant')+' to begin.'}
  catch{promptBox.focus();promptBox.select();statusBox.textContent='Prompt selected. Use Copy on your device.'}

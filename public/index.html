@@ -12,7 +12,7 @@ Twitch</a>
 YouTube</a>
 <a href="#demo" class="platformLink">
 <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#53FC18" d="M3 2h6.5v5.2h2.8V4.6H15V2h6v6.5h-2.8v2.7h-2.8v1.6h2.8v2.7H21V22h-6v-2.6h-2.7v-2.6H9.5V22H3V2z"/></svg>
-Kick</a>
+Kick demo</a>
 <a href="#launch-wizard" data-pick-goal="shield" class="platformLink">
 <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#2A2835" stroke="#fff" stroke-width="1.6"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" d="M11 4.5a4.8 4.8 0 1 0 7.5 5.6M19.5 14.8a4.8 4.8 0 1 0-9.2 3.8M6.5 16.5a4.8 4.8 0 1 0 0-9.2"/></svg>
 OBS</a>
@@ -20,10 +20,10 @@ OBS</a>
 <h1>Turn your videos<br>into a <em>24/7 channel.</em></h1>
 <p class="heroLead">Loop your Twitch replays or MP4s on Twitch and YouTube. Give fans a place to watch together between shows.</p>
 <div class="actions">
-<a class="button primary" href="#launch-wizard" id="heroLaunchBtn">Self-host for free <i data-icon="arrow"></i></a>
-<!--cloud--><button class="cloudCTA" data-open="join">247ctrl Cloud <span>Join waitlist</span></button><!--endcloud--><!--cloudPreview-->
+<a class="button primary" href="#launch-wizard" id="heroLaunchBtn">Set up my channel <i data-icon="arrow"></i></a>
+<a class="button" id="heroServer" href="/deploy#hetzner-installer"><i data-icon="cloud"></i> Guided server setup</a>
 </div>
-<p class="reassure">Preview your playlist privately. Add your stream key when you’re ready to go live.</p>
+<p class="reassure">Free on your computer. Server hosting costs extra. You can test privately without a stream key.</p>
 </div>
 <div class="station" id="heroStation" role="group" aria-label="Live interactive 24/7 channel deck">
 <div class="stationTop">
@@ -57,13 +57,13 @@ OBS</a>
 <section class="wrap block" id="launch-wizard">
 <div class="eyebrow">Quick start</div>
 <h2>Set up your channel</h2>
-<p class="intro">Choose what to stream and where to run it. We’ll show you the steps.</p>
+<p class="intro">Choose a goal and a setup method to see your next steps.</p>
 <div class="wizardShell">
 <div class="wizardControls">
 <div class="wizStep">
 <span class="wizStepNum">1</span>
 <div>
-<h3>What are you putting on air?</h3>
+<h3>What do you want to stream?</h3>
 <div class="wizOptions" role="group" aria-label="Choose channel goal">
 <button type="button" class="wizOpt" data-wgoal="twitch" aria-pressed="true"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg><span><strong>24/7 Twitch Replay</strong><small>Pause replays when you go live</small></span></button>
 <button type="button" class="wizOpt" data-wgoal="youtube" aria-pressed="false"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg><span><strong>24/7 YouTube Live</strong><small>MP4 library + Always on</small></span></button>
@@ -75,12 +75,12 @@ OBS</a>
 <div class="wizStep">
 <span class="wizStepNum">2</span>
 <div>
-<h3>Where should it run?</h3>
-<div class="wizOptions" role="group" aria-label="Choose hosting runtime">
-<button type="button" class="wizOpt" data-wrun="local" aria-pressed="true"><i data-icon="terminal"></i><span><strong>Test on my computer</strong><small>Free · Private demo</small></span></button>
-<button type="button" class="wizOpt" data-wrun="hetzner" aria-pressed="false"><i data-icon="cloud"></i><span><strong>Compare hosts</strong><small>Cloud &amp; VPS options</small></span></button>
-<button type="button" class="wizOpt" data-wrun="vps" aria-pressed="false"><i data-icon="workflow"></i><span><strong>My Linux server</strong><small>Own host · SSH tunnel</small></span></button>
-<button type="button" class="wizOpt" data-wrun="ai" aria-pressed="false"><i data-icon="code"></i><span><strong>With my AI assistant</strong><small>Claude, Codex or Gemini</small></span></button>
+<h3>How will you set it up?</h3>
+<div class="wizOptions" role="group" aria-label="Choose a setup method">
+<button type="button" class="wizOpt" data-wrun="local" aria-pressed="true"><i data-icon="terminal"></i><span><strong>My computer</strong><small>Free · Windows, Mac, Linux</small></span></button>
+<button type="button" class="wizOpt" data-wrun="hetzner" aria-pressed="false"><i data-icon="cloud"></i><span><strong>Guided server setup</strong><small>Paid · Hetzner Cloud</small></span></button>
+<button type="button" class="wizOpt" data-wrun="vps" aria-pressed="false"><i data-icon="workflow"></i><span><strong>My Linux server</strong><small>Docker Compose + SSH</small></span></button>
+<button type="button" class="wizOpt" data-wrun="ai" aria-pressed="false"><i data-icon="code"></i><span><strong>AI assistant</strong><small>Claude, Codex or Gemini</small></span></button>
 </div>
 </div>
 </div>
@@ -90,17 +90,20 @@ OBS</a>
 <div><span class="wizTag" id="wizPlanTag">TWITCH 24/7 · LOCAL QUICK START</span><h3 id="wizPlanTitle">Launch a 24/7 Twitch replay channel on your computer</h3></div>
 <span class="wizEta" id="wizPlanEta">~60 sec to private test</span>
 </div>
+<div class="wizActions">
+<button class="primary" id="wizPrimaryBtn">Choose a download →</button>
+<a id="wizHosts" href="/deploy#providers" hidden>Compare hosts</a>
+</div>
 <ol class="stepList" id="wizPlanSteps">
 <li>Choose your operating system and follow the setup steps.</li>
 <li>Add a Twitch replay or MP4 and select <strong>Test privately</strong>.</li>
 <li>Copy the built-in <code>[Rerun]</code> notice, arm <strong>Encore</strong> for your main Twitch handle, and review your separate replay channel before going live.</li>
 </ol>
 <div class="wizNote" id="wizPlanNote"><strong>Trust check:</strong> Set Twitch’s Rerun checkbox and <code>[Rerun]</code> title prefix before broadcasting. Encore polls your main Twitch every ~30s and pauses replays automatically when you go live.</div>
-<div class="wizActions">
-<button class="primary" id="wizPrimaryBtn">Download &amp; run locally →</button>
-<a class="button" id="wizGuideLink" href="/guides/twitch-vod-playlist">Open Twitch 24/7 playbook</a>
-</div>
+<div class="wizLinks">
+<a id="wizGuideLink" href="/guides/twitch-vod-playlist">Open Twitch 24/7 playbook</a>
 <a hidden id="wizContext"></a>
+</div>
 </div>
 </div>
 </section>
@@ -171,7 +174,7 @@ OBS</a>
 <div class="planHead"><h3 data-icon="cloud">Your server</h3><span class="tag">Laptop off · 24/7</span></div>
 <div class="price">Free <small>+ server costs</small></div>
 <p>Keep your channel running with your laptop closed. Use your own server or set one up with Hetzner.</p>
-<button data-open="server">Deploy on your server ↗</button>
+<button data-open="server">Choose a server →</button>
 </article>
 <article class="planCard cloudPlan" id="cloud">
 <div class="planHead"><h3><img src="/mark.svg" width="23" height="23" alt="">247ctrl Cloud</h3><span class="tag">Coming soon</span></div>
@@ -211,21 +214,13 @@ OBS</a>
 <div class="wrap endLinks"><a class="button primary" href="#launch-wizard">Set up my channel →</a><a href="/guides">Explore guides and tools →</a></div>
 </main>
 <footer class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><a href="/docs">Docs</a><a href="/deploy">Server setup</a><a href="/community">Community &amp; feedback</a><a href="#faq">FAQ</a><a href="/license">License</a><a href="/source">Source ↗</a><a href="https://x.com/itsanderz">Made with ❤️ by @itsanderz</a></footer>
-<dialog id="startHere" aria-labelledby="startTitle"><button class="close icon" aria-label="Close" data-icon="close"></button>
-<div class="eyebrow">Step 1 of 2 · Choose how to start</div>
-<h2 id="startTitle">Start your 24/7 channel</h2>
-<p>Self-host 247ctrl for free. Rehearse privately first—nothing broadcasts until you review and confirm your destinations.</p>
-<button class="route" data-open="install"><strong>1. Try on my computer →</strong><span>Preview your playlist privately. Add your stream key when you’re ready to go live.</span></button>
-<button class="route" data-open="server"><strong>2. Run on a server →</strong><span>Keep streaming with your laptop closed.</span></button>
-<button class="route" data-open="agents"><strong>3. Set up with my AI assistant →</strong><span>Copy a verified prompt for Claude Code, Codex, Gemini CLI, or Antigravity.</span></button>
-<div class="modalFooterLinks"><span>Platform playbooks:</span><a href="/guides/twitch-vod-playlist">Twitch 24/7 →</a><a href="/guides/youtube-24-7">YouTube 24/7 →</a></div>
-</dialog>
 <dialog id="install" aria-labelledby="installTitle">
 <button class="close icon" aria-label="Close" data-icon="close"></button>
 <div class="eyebrow">Local setup</div>
 <h2 id="installTitle">Run 247ctrl on your computer</h2>
 <label for="computerOS">Operating system</label>
 <select id="computerOS">
+<option value="">Choose your computer’s system</option>
 <option value="windows">Windows 10 or 11 · x64</option>
 <option value="debian">Ubuntu or Debian · desktop</option>
 <option value="linux">Other Linux distributions</option>
@@ -235,7 +230,7 @@ OBS</a>
 <ol id="osSteps"></ol>
 <p id="osNote"></p>
 </div>
-<a class="button primary" id="osDownload" href="/source">Download 247ctrl</a>
+<a class="button primary" id="osDownload" hidden>Download 247ctrl</a>
 <p class="packageNotice">Current downloads are unsigned. Keep the launcher window open during native playback.</p>
 <p id="setupStatus">In Mission Control, select <strong>Try private demo</strong> for a sample clip or <strong>Test privately</strong> for your playlist. Add your stream key to go live.</p>
 <div class="row"><a href="/docs#local-setup">Setup help</a><button data-open="agents">Use AI assistant</button><a class="button local" href="/dashboard" hidden>Open dashboard ↗</a></div>
@@ -244,10 +239,10 @@ OBS</a>
 <div class="eyebrow">Self-hosting · Always on</div><h2 id="serverTitle">Choose your server</h2>
 <p>Choose a server you manage or rent one from a provider. You pay the provider directly.</p>
 <a class="route" href="/docs#server-setup"><strong>Use my Linux server →</strong><span>Follow the Docker Compose guide.</span></a>
-<a class="route" href="/deploy"><strong>Set up Hetzner or compare providers →</strong><span>Check pricing before creating a server.</span></a>
-<div class="row"><button data-open="startHere">← Back to options</button></div>
+<a class="route" href="/deploy#hetzner-installer"><strong>Guided Hetzner setup →</strong><span>Review costs before you create a paid server.</span></a>
+<div class="row"><a href="/deploy">Compare hosting options →</a></div>
 </dialog>
-<dialog id="agents" class="agentBox"><button class="close icon" aria-label="Close" data-icon="close"></button><div class="eyebrow">AI-assisted setup</div><h2>Set up 247ctrl with your assistant</h2><!--instructions--><div class="row"><button data-open="startHere">← Back to options</button></div></dialog>
+<dialog id="agents" class="agentBox" aria-labelledby="agentsTitle"><button class="close icon" aria-label="Close" data-icon="close"></button><div class="eyebrow">AI-assisted setup</div><h2 id="agentsTitle">Set up 247ctrl with your assistant</h2><!--instructions--><div class="row"><button id="agentBack">← Back to setup</button></div></dialog>
 <!--cloud--><dialog id="join" aria-labelledby="joinHeading">
 <button class="close icon" aria-label="Close" data-icon="close"></button>
 <div class="eyebrow">247ctrl Cloud · Coming soon</div>

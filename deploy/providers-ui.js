@@ -5,17 +5,22 @@
  const copyOneLine=document.getElementById('copyOneLineBtn')
  const oneLineEl=document.getElementById('oneLineText')
  if(!grid)return
- document.querySelector('.universalCmd').hidden=!installerReady
- document.getElementById('buildNotice').hidden=installerReady
-
- const COPY_LABEL='Copy 1-line install'
+ const status=document.getElementById('providerStatus')
  async function copyText(text,btn){
+  btn.disabled=true
+  const prev=btn.textContent
   try{
    await navigator.clipboard.writeText(text)
-   const prev=btn.textContent
    btn.textContent='Copied'
-   setTimeout(()=>{btn.textContent=prev},1800)
-  }catch{}
+  }catch{
+   document.getElementById('manual').open=true
+   oneLineEl.scrollIntoView({block:'center'})
+   const range=document.createRange()
+   range.selectNodeContents(oneLineEl)
+   window.getSelection().removeAllRanges()
+   window.getSelection().addRange(range)
+   btn.textContent='Copy manually'
+  }finally{setTimeout(()=>{btn.disabled=false;btn.textContent=prev},2400)}
  }
  if(copyOneLine&&oneLineEl){
   copyOneLine.onclick=()=>copyText(oneLineEl.textContent.trim(),copyOneLine)
@@ -25,37 +30,35 @@
   grid.replaceChildren()
   let hasAffiliate=false
   for(const p of providers){
-   if(p.deployType==='builtin'&&!installerReady)continue
+   if(p.deployType==='builtin')continue
    if(p.isAffiliate)hasAffiliate=true
    const card=document.createElement('article')
-   card.className='provCard'+(p.id==='railway'||p.id==='hetzner'?' featured':'')
+   card.className='provCard'
 
    const top=document.createElement('div');top.className='provTop'
    const h3=document.createElement('h3');h3.textContent=p.name
    const badge=document.createElement('span');badge.className='provBadge';badge.textContent=p.badge
    top.append(h3,badge)
 
-   const hl=document.createElement('div');hl.className='provHighlight';hl.textContent=p.id==='hetzner'?'See your account price before deploying':p.highlight
-   const desc=document.createElement('p');desc.textContent=p.id==='hetzner'?'Create a dedicated server with HTTPS in your Hetzner account.':p.summary
+   const desc=document.createElement('p');desc.textContent=p.summary
 
    const acts=document.createElement('div');acts.className='provActions'
    const a=document.createElement('a')
-   a.className='provBtn'+(p.deployType==='oneclick'||p.deployType==='builtin'?' primaryBtn':'')
+   a.className='button'
    a.href=p.deployUrl
    if(/^https:\/\//.test(p.deployUrl)){
     a.target='_blank'
     a.rel=p.isAffiliate?'noopener noreferrer sponsored':'noopener noreferrer'
    }
-   a.textContent=p.cta+(p.deployType==='builtin'?' ↓':' ↗')
+   a.textContent=p.cta+(a.target?' ↗':' →')
    acts.append(a)
 
-   if(p.installCmd&&installerReady){
-    const cb=document.createElement('button');cb.type='button';cb.className='provBtn';cb.textContent=COPY_LABEL
-    cb.onclick=()=>copyText(p.installCmd,cb)
-    acts.append(cb)
+   if(p.installCmd&&!document.getElementById('manual').hidden){
+    const cmd=document.createElement('a');cmd.href='#manual';cmd.textContent='Install command'
+    cmd.onclick=()=>{document.getElementById('manual').open=true}
+    acts.append(cmd)
    }
-
-   card.append(top,hl,desc,acts)
+   card.append(top,desc,acts)
    if(p.isAffiliate&&p.disclosure){
     const tag=document.createElement('small');tag.className='provAffNote';tag.textContent=p.disclosure
     card.append(tag)
@@ -66,7 +69,9 @@
  }
 
  fetch('/api/providers').then(r=>r.ok?r.json():null).then(d=>{
-  if(d?.providers)render(d.providers)
+  if(!d?.providers?.length)throw Error()
+  render(d.providers)
+  status.hidden=true
   if(d?.oneLineInstall&&oneLineEl)oneLineEl.textContent=d.oneLineInstall
- }).catch(()=>{})
+ }).catch(()=>{status.textContent='Couldn’t load the host list. Reload this page to try again.'})
 })()

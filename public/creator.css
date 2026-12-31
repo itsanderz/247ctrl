@@ -160,8 +160,11 @@
 .stepList li:before{content:counter(steps);position:absolute;left:0;top:1px;width:21px;height:21px;border-radius:50%;background:#292140;border:1px solid #574587;color:#e0d3ff;font:600 11px Mono,monospace;display:grid;place-items:center}
 .wizNote{padding:13px 15px;border-radius:11px;background:#13111d;border:1px solid #352e4a;font-size:13px;line-height:1.52;color:#c7c3d8;margin-bottom:22px}
 .wizNote strong{color:#e7dcff}
-.wizActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto}
-.wizActions .textLink{background:none;border:none;height:auto;padding:6px 4px;font-size:13.5px;color:#ccb8ff;text-decoration:underline;text-underline-offset:4px}
+.wizActions,.wizLinks{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;font-size:14px;color:#cdb8ff}
+.wizActions{margin-bottom:20px}
+.wizActions a,.wizLinks a,#server .row a{text-decoration:underline;text-underline-offset:4px}
+.wizLinks{margin-top:auto}
+#wizPrimaryBtn{white-space:normal;height:auto;min-height:46px;padding:10px 16px}
 
 /* Trust Banner + 6-Pillar Grid */
 .trustBanner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:22px 26px;margin-bottom:22px;border-radius:16px;background:linear-gradient(120deg,#1a1628,#121218 60%);border:1px solid #443766}
@@ -200,11 +203,9 @@
 .closingActions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 
 /* Modals */
-#startHere .route,#server .route{display:grid;width:100%;height:auto;white-space:normal;justify-content:start;text-align:left;gap:5px;margin-top:12px;padding:15px 16px;border-radius:12px;background:#1a1a22;border:1px solid #383645}
-#startHere .route span,#server .route span{font-size:13.5px;font-weight:400;line-height:1.48;color:#bcbac9}
-#startHere .route:hover,#server .route:hover{border-color:var(--violet);background:#221d33}
-.modalFooterLinks{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid #ffffff14;font-size:13.5px;color:#aba7bc}
-.modalFooterLinks a{color:#cebaff;font-weight:550;text-decoration:underline;text-underline-offset:3px}
+#server .route{display:grid;width:100%;height:auto;white-space:normal;justify-content:start;text-align:left;gap:5px;margin-top:12px;padding:15px 16px;border-radius:12px;background:#1a1a22;border:1px solid #383645}
+#server .route span{font-size:13.5px;font-weight:400;line-height:1.48;color:#bcbac9}
+#server .route:hover{border-color:var(--violet);background:#221d33}
 .landing :focus-visible{outline:2px solid #d6c7ff;outline-offset:4px}
 
 @media(prefers-reduced-motion:no-preference){
@@ -233,9 +234,21 @@
 .encoreSwitch{flex-direction:column;align-items:stretch;gap:6px}
 .segControl{display:grid;grid-template-columns:1fr 1fr}
 .segControl button{font-size:11px;padding:0 6px;height:34px;white-space:normal;line-height:1.15}
-.wizOptions{grid-template-columns:1fr}
-.wizStep{padding:16px}
-.wizardPlan{padding:20px}
+.wizardShell,.wizardControls{gap:12px}
+.wizStep{display:block;position:relative;padding:12px}
+.wizStepNum{position:absolute;width:22px;height:22px;font-size:11px}
+.wizStep h3{margin:0 0 10px 30px;font-size:15px;line-height:22px}
+.wizOptions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wizOpt{gap:7px;min-height:52px;padding:9px}
+.wizOpt[data-wgoal] small{display:none}
+.wizOpt strong{font-size:13px}
+.wizOpt .ico,.dualIco .ico{width:18px;height:18px}
+.wizardPlan{padding:16px}
+.wizPlanHead{margin-bottom:12px;gap:7px}
+#wizPrimaryBtn{width:100%}
+.wizActions a,.wizLinks a{padding:8px 0}
+.landing #launch-wizard .intro{display:none}
+.landing #launch-wizard h2{margin-bottom:16px}
 .closing{padding:28px 20px}
 .closingActions,.closingActions>*{width:100%}
 }
@@ -282,7 +295,17 @@
 #install #computerOS{margin-top:6px}
 #install .row{flex-wrap:wrap;gap:14px}
 
-.landing .cloudCTA span{font-size:11px;color:#c7afff;background:#382956;border-radius:12px;padding:4px 8px}
+#install #osDownload[hidden]{display:none}
+#install #osDownload[hidden]~:is(.packageNotice,#setupStatus){display:none}
+#install #osNote{margin:16px 0}
+@media(max-width:380px){
+ .landing .topPlatforms{gap:8px}
+ .landing header .brand svg{max-width:78px}
+ .landing header .row{gap:8px}
+ .landing header #openWorkspace{font-size:12px;padding-inline:7px}
+ .wizStep,.wizOpt{padding:7px}
+ .wizOpt[data-wrun]{flex-direction:column;align-items:flex-start;gap:4px}
+}
 
 
 #join small,.packageNotice{font-size:15px;color:#c3bfce;line-height:1.55}
@@ -294,7 +317,12 @@
 #cloudForm a{color:#cfbaff;text-decoration:underline}
 #cloudForm input{margin-bottom:0}
 #join .reply:empty{display:none}
-.landing :is(#demo,#launch-wizard,#cloud,#capacity){scroll-margin-top:116px}
+.landing :is(#demo,#cloud,#capacity){scroll-margin-top:116px}
+.landing #launch-wizard{scroll-margin-top:20px}
+@media(max-width:900px){
+ .landing #launch-wizard{scroll-margin-top:72px}
+ .platformLink{min-height:36px}
+}
 .landing .plans .cloudPlan{border-color:#775ab9;background:radial-gradient(ellipse at top right,#42276a77,transparent 75%),#161322}
 .cloudPlan .button{margin-top:auto}
 .landing .planHead{flex-wrap:wrap}
@@ -317,5 +345,3 @@
 .landing #outage{color:#161022;background:#bca4ff;border-color:#d1bcff}
 .landing #outage:hover{background:#d0beff}
 .landing #outage[aria-pressed=true]{background:#92ecc8;border-color:#b4f6de}
-.landing #wizContext{color:#cdb8ff;font-size:14px;display:inline-flex;margin-top:18px}
-.landing #wizContext[hidden]{display:none}

@@ -131,7 +131,7 @@ const goalMeta={
  twitch:{tag:'TWITCH 24/7',title:'Stream Twitch replays',guide:'/guides/twitch-vod-playlist',guideLabel:'Open Twitch 24/7 playbook',
   step2:'In Channel mode, add a Twitch replay URL or an MP4. Select Test privately to check playback.',
   step3:'Connect Twitch with your replay channel key. Select Review stream and check the destination.',
-  note:'Set Twitch’s Rerun checkbox and [Rerun] title prefix before broadcasting. Encore checks your main Twitch every ~30s and pauses replays automatically when you go live.'},
+  note:'Mark the stream as a rerun and add [Rerun] to the title. To pause replays when you go live, set up Encore with your main channel.'},
  youtube:{tag:'YOUTUBE 24/7',title:'Stream on YouTube Live',guide:'/guides/youtube-24-7',guideLabel:'Open YouTube 24/7 playbook',
   step2:'Add your MP4s and select Test privately to check playback.',
   step3:'Paste your YouTube stream key into Connect YouTube. Review the stream before sending, then check YouTube Studio.',
@@ -146,16 +146,22 @@ const goalMeta={
   note:'Rehearsal rule: Test a disconnect and recovery against a private rehearsal before showtime so keyframes and audio settings match cleanly.'}
 }
 const runMeta={
- local:{tag:'LOCAL QUICK START',eta:'Free private demo',btn:'Download & run locally →',modal:'install',
+ local:{tag:'LOCAL QUICK START',eta:'Free private demo',btn:'Choose a download →',modal:'install',
   step1:'Install 247ctrl and open Mission Control. Select Try private demo to play a sample clip.'},
- hetzner:{tag:'SERVER OPTIONS',eta:'Compare providers',btn:'Compare hosting options ↗',href:'/deploy',
-  step1:'Choose a host with enough space for your playlist and enough monthly transfer for each destination. Follow its setup guide.'},
- vps:{tag:'DOCKER + SSH SERVER',eta:'~3 min · Docker Compose',btn:'Read Docker server setup →',href:'/docs#server-setup',
-  step1:'Extract 247ctrl on your Linux VPS, run docker compose up -d --build --wait, and open Mission Control via SSH tunnel on localhost:3247.'},
- ai:{tag:'AI ASSISTANT SETUP',eta:'~2 min · copy prompt',btn:'Copy AI setup prompt →',modal:'agents',
+ hetzner:{tag:'GUIDED SETUP',eta:'Paid hosting',btn:'Set up with Hetzner →',href:'/deploy#hetzner-installer',
+  step1:'Review the server cost and capacity. If you create a server, follow the connection steps to open Mission Control.'},
+ vps:{tag:'YOUR SERVER',eta:'Docker Compose + SSH',btn:'Open server guide →',href:'/docs#server-setup',
+  step1:'Install 247ctrl on your Linux server with Docker Compose. Follow the guide to connect privately over SSH.'},
+ ai:{tag:'AI ASSISTANT SETUP',eta:'Setup prompt',btn:'Choose an assistant →',modal:'agents',
   step1:'Copy the verified setup prompt into Claude Code, Codex, Gemini CLI, or Antigravity so your assistant installs and verifies a private dashboard.'}
 }
 if($('#openWorkspace')){
+ const launch=$('#heroLaunchBtn')
+ launch.firstChild.textContent='Open Mission Control '
+ launch.href='/dashboard'
+ $('.reassure').textContent='247ctrl is already running. Try a private demo in Mission Control without a stream key.'
+ $('[data-wrun="local"] strong').textContent='This installation'
+ $('[data-wrun="local"] small').textContent='Ready · Private demo'
  runMeta.local={tag:'MISSION CONTROL',eta:'Already installed',btn:'Open Mission Control →',href:'/dashboard',
   step1:'Open Mission Control. Select Try private demo to check picture and sound with a sample clip.'}
 }
@@ -163,16 +169,21 @@ let wGoal='twitch',wRun='local'
 function renderWizard(){
  const g=goalMeta[wGoal],r=runMeta[wRun]
  if(!$('#wizPlanTag'))return
- $('#wizPlanTag').textContent=g.tag+' · '+r.tag
+ $('#wizPlanTag').textContent=r.tag
  $('#wizPlanTitle').textContent=g.title
  $('#wizPlanEta').textContent=r.eta
- $('#wizPlanSteps').innerHTML=[r.step1,g.step2,g.step3].map(s=>'<li>'+s+'</li>').join('')
- $('#wizPlanNote').innerHTML=g.note
+ $('#wizPlanSteps').replaceChildren(...[r.step1,g.step2,g.step3].map(s=>{
+  const li=document.createElement('li')
+  li.textContent=s
+  return li
+ }))
+ $('#wizPlanNote').textContent=g.note
+ $('#wizHosts').hidden=!['hetzner','vps'].includes(wRun)
  const btn=$('#wizPrimaryBtn')
  btn.textContent=r.btn
  btn.onclick=()=>{
   if(r.modal){const d=$('#'+r.modal);if(d)d.showModal()}
-  else if(r.href){location.href=wGoal==='shield'&&r.href==='/dashboard'?'/dashboard#shield':r.href}
+  else if(r.href){location.href=wGoal==='shield'&&r.href==='/dashboard'?'/dashboard#protection':r.href}
  }
  const guide=$('#wizGuideLink')
  guide.href=g.guide;guide.textContent=g.guideLabel
@@ -210,10 +221,10 @@ tick();setInterval(tick,1000)
 
 // Modals
 all('[data-open]').forEach(b=>b.onclick=()=>{
- b.closest('dialog')?.close()
  const target=$('#'+b.dataset.open)
  if(target)target.showModal()
 })
+$('#agentBack').onclick=()=>$('#agents').close()
 all('dialog').forEach(d=>{
  d.querySelector('.close').onclick=()=>d.close()
  d.onclick=e=>{
@@ -314,6 +325,13 @@ const downloads={
 }
 const systemPicker=$('#computerOS')
 function showDownload(){
+ $('#osDownload').hidden=!systemPicker.value
+ if(!systemPicker.value){
+  $('#osDownload').removeAttribute('href')
+  $('#osSteps').replaceChildren()
+  $('#osNote').textContent='247ctrl runs on a desktop or server. Choose the computer you’ll use, then open this page on that computer to install it.'
+  return
+ }
  const [label,file,first,second,third,note]=downloads[systemPicker.value]
  $('#osDownload').textContent='Download '+label
  $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/'+file
@@ -325,6 +343,7 @@ function showDownload(){
  $('#osNote').textContent=note
 }
 const platform=navigator.userAgentData?.platform||navigator.platform||''
-systemPicker.value=/^Win/i.test(platform)?'windows':/Linux/i.test(platform)?'debian':'mac'
+const mobile=navigator.userAgentData?.mobile||/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||(/^Mac/i.test(platform)&&navigator.maxTouchPoints>1)
+systemPicker.value=mobile?'':/^Win/i.test(platform)?'windows':/^Mac/i.test(platform)?'mac':''
 systemPicker.onchange=showDownload
 showDownload()

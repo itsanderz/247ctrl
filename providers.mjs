@@ -47,10 +47,10 @@ export function getHostingProviders(){
    category:'vps',
    badge:'Guided Browser Setup',
    highlight:'~€4.50/mo · 20 TB traffic included',
-   summary:'Zero-terminal guided installer right on this page. Best raw egress economics for 24/7 1080p60 channels.',
+   summary:'Check your project and account pricing before creating a server in the browser.',
    deployType:'builtin',
    deployUrl:'#hetzner-installer',
-   cta:'Use guided installer below',
+   cta:'Set up Hetzner',
    isAffiliate:false,
    disclosure:''
   },

@@ -328,7 +328,10 @@ $('#destination').onsubmit=async e=>{
   monitor.focus()
   return
  }
- if(await action('output',{name:name.value,url:url.value.trim(),monitor:monitor.value.trim(),autoCheck:$('#autoCheck').checked}))$('#destination').reset()
+ if(await action('output',{name:name.value,url:url.value.trim(),monitor:monitor.value.trim(),autoCheck:$('#autoCheck').checked})){
+  $('#destination').reset()
+  if(location.hash==='#custom')document.dispatchEvent(new Event('customsaved'))
+ }
 }
 $('#standby').onclick=async()=>{if(await action('start',{test:true,standby:true}))location.hash='canvas'}
 $('#promote').onclick=()=>{

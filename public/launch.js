@@ -12,7 +12,8 @@ launch.innerHTML=`
 <dialog id="demoPlayer" aria-labelledby="demoLabel">
 <h2 id="demoLabel">Private rehearsal</h2><p id="demoResult" role="status"></p>
 <video controls muted loop playsinline hidden></video>
-<form method="dialog"><button>Done</button></form></dialog>
+<div class="launchActions"><form method="dialog"><button>Done</button></form>
+<button class="primary" id="demoAdd" hidden>Add your first video</button></div></dialog>
 <dialog id="review" aria-labelledby="reviewLabel">
 <h2 id="reviewLabel">Review your broadcast</h2>
 <p id="reviewProgram"></p><p id="replayHint">Showing recorded video on Twitch? Select Rerun and add [Rerun] to your title and Go Live notification before sending.</p><ol id="sendList"></ol><p id="restartRule"></p>
@@ -132,11 +133,16 @@ function launchView(s,uploading){
  $('#start').textContent='Review & go live'
  $('#stop').textContent=s.armed?'Stop & disarm':test?'Stop test':'Stop stream'
 }
+document.querySelector('#demoAdd').onclick=()=>{
+ $('#demoPlayer').close()
+ if(document.body.classList.contains('channelMode'))$('#cmAdd').click()
+ else $('#pickFile').click()
+}
 document.querySelector('#sample').onclick=async()=>{
  const dialog=$('#demoPlayer'),video=dialog.querySelector('video')
- if(trying)return
+ if(trying){dialog.showModal();return}
  trying=true
- $('#sample').disabled=true
+ $('#demoAdd').hidden=true
  $('#demoResult').textContent='Generating a three-second clip and checking two passes…'
  dialog.showModal()
  try{
@@ -146,11 +152,12 @@ document.querySelector('#sample').onclick=async()=>{
   if(!dialog.open)return
   video.src=URL.createObjectURL(new Blob([Uint8Array.from(atob(result.clip),c=>c.charCodeAt(0))],{type:'video/mp4'}))
   video.hidden=false
-  $('#demoResult').textContent='Two passes decoded with picture and a test tone. Unmute to listen. Nothing was published or added to your library.'
+  $('#demoResult').textContent='Your server checked the clip twice. Unmute to hear the test tone. This private demo won’t appear in your playlist.'
+  $('#demoAdd').hidden=false
   video.muted=true
   video.play().catch(()=>{})
  }catch(e){$('#demoResult').textContent=e.message}
- finally{trying=false;$('#sample').disabled=false;refresh()}
+ finally{trying=false;refresh()}
 }
 document.querySelector('#demoPlayer').onclose=()=>{
  const video=$('#demoPlayer video')
@@ -162,6 +169,7 @@ function reviewStart(s){
  const dialog=$('#review'),btn=$('#confirmStart')
  dialog.reviewed=s.review
  $('#reviewProgram').textContent=(s.liveConfigured?'A compatible live feed takes priority. Backup starts with ':'Loop starts with ')+s.videos[0].name+' · '+s.videos.length+' queued.'
+ $('#replayHint').hidden=s.youtubeOnly===true
  $('#sendList').replaceChildren(...s.outputs.map(o=>{const item=document.createElement('li');item.textContent=o.name;return item}))
  $('#restartRule').textContent=(s.resume?'Resumes after a server restart until you stop it.':'Stays offline after a server restart.')+' Sending may put you on air immediately.'
  $('#reviewError').textContent=''

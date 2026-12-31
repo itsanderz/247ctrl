@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The homepage offers guided server setup directly. The setup wizard distinguishes an installed dashboard from a desktop download and lets phone users pick the target computer.
+- Hetzner setup checks for an existing server before quoting a new one, keeps failed checks retryable and verifies HTTPS before offering dashboard access. The standalone installer works from a subfolder.
+- The private demo now leads directly to adding a recording. Mobile setup stays visible after upload, connection failures offer a retry and saving a first destination returns to the control room.
+
 - Studio has separate views for signal routing, playlist editing, destinations, scheduling, backup and activity. Search recordings by title, undo removals and follow the same private test controls across both dashboard modes.
 - Channel setup now explains upload limits and offers a direct route to resumable transfers. Episode edits stay with the selected recording. Shared dialogs, sponsor timing and mobile navigation work from the keyboard or touch.
 - Autopilot opens with editable source and schedule settings, local-time previews and guidance for missing inputs. Dashboard and phone broadcast reviews expire when settings change or the server disconnects.

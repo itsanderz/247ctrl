@@ -886,7 +886,8 @@ const server=http.createServer(async(req,res)=>{
     return json(await checkCoopRoster(state.settings?.coopRoster||[],twitchCreds.id,twitchCreds.secret))
   }
   if(!hosted&&!post&&url==='/api/state'){
-    const hasYouTube=state.outputs.some(o=>/youtube\.com/i.test(o.url||''))
+    const youtubeCount=state.outputs.filter(o=>/^rtmps?:\/\/(?:[\w-]+\.)*youtube\.com(?::\d+)?\//i.test(o.url||'')).length
+    const hasYouTube=youtubeCount>0
     const yt=hasYouTube&&jobs.length&&!testing?youtubeLifecycleStatus(broadcastStartedAt):{warning:false,message:''}
     // The opt-in dashboard clients keep their last complete library. Other
     // callers still receive a standalone snapshot including all EPG slots.
@@ -913,6 +914,7 @@ const server=http.createServer(async(req,res)=>{
      audience:audience.guide(),activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
      pendingApprovals:pairing.pendingApprovals(),requireRemoteApproval:pairing.requireApproval,
      chatVoterStatus,chatHubStatus,
+     youtubeOnly:hasYouTube&&youtubeCount===state.outputs.length,
      libraryRoots:libraryLabels(),youtubeWarning:yt.warning?yt.message:''
     })
   }

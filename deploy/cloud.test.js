@@ -110,42 +110,129 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal((await state()).jobs.length,0)
 })
 
-test('browser clears credentials before the first provider call and submits only a password digest',async()=>{
- const elements={}
- const document={getElementById:id=>elements[id]??={}}
+const found={name:'stream-247',labels:{app:'stream247'},public_net:{ipv4:{ip:'192.0.2.1'}}}
+const prices=[{location:'fsn1',price_monthly:{gross:'2.50'},price_hourly:{gross:'0.004'}}]
+const pricing={currency:'EUR',server_types:[{name:'cx23',prices}],primary_ips:[{type:'ipv4',prices}]}
+
+async function installer(responses,installerReady=true){
+ const elements={},events={},calls=[]
+ const document={body:{dataset:{}},getElementById:id=>elements[id]??={
+  hidden:['deploy','ready','retry','result','recovery'].includes(id),
+  value:({region:'fsn1',plan:'cx23'})[id]||'',
+  focus(){document.activeElement=this},setAttribute(){},removeAttribute(){}
+ }}
  const {webcrypto}=await import('node:crypto')
- const window={isSecureContext:true,addEventListener(){}}
- const context=vm.createContext({window,crypto:webcrypto,document,location:{protocol:'https:'},
-  btoa,TextEncoder,AbortSignal,setTimeout,installerReady:true,cloudInit:'test __DIGEST__',
+ const window={isSecureContext:true,addEventListener(k,fn){events[k]=fn},scrollTo(){}}
+ const location={protocol:'https:',hash:'#hetzner-installer'}
+ const context=vm.createContext({window,crypto:webcrypto,document,location,clearTimeout,
+  btoa,TextEncoder,AbortSignal,setTimeout:()=>0,installerReady,cloudInit:'test __DIGEST__',
   fetch:async(path,opts)=>{
-   assert.equal(elements.password.value,'')
-   assert.equal(elements.token.value,'')
-   if(path.includes('?name='))return {ok:true,json:()=>({servers:[]})}
-   assert.equal(JSON.parse(opts.body).user_data,'test '+expected)
-   submitted=true
-   return {ok:false,status:422}
+   calls.push({path,opts,cleared:!elements.password.value&&!elements.token.value})
+   const next=await responses.shift()
+   if(next instanceof Error)throw next
+   return {ok:typeof next!=='number',status:next,json:async()=>next}
   }})
  vm.runInContext(read('deploy.js'),context)
- const expected=createHash('sha256').update('247:'+elements.password.value).digest('hex')
- let submitted=false
- elements.token.value='fake'
- elements.confirm.checked=true
- vm.runInContext('quoted=true',context)
- await elements.deploy.onsubmit({preventDefault(){}})
- assert.ok(submitted)
+ const submit=id=>elements[id].onsubmit({preventDefault(){}})
+ const check=()=>{elements.token.value='t'.repeat(64);return submit('project')}
+ const order=()=>{elements.confirm.checked=true;return submit('deploy')}
+ return {elements,calls,check,order,location,events}
+}
+
+test('guided setup clears credentials and submits only a password digest after explicit price review',async()=>{
+ const {elements:e,calls,check,order}=await installer([{servers:[]},{pricing},{servers:[]},422])
+ await check()
+ assert.match(e.price.textContent,/EUR 5.00/)
+ assert.equal(e.launch.disabled,true)
+ assert.equal(e.password.value.length,32)
+ const expected=createHash('sha256').update('247:'+e.password.value).digest('hex')
+ e.confirm.checked=true
+ e.plan.value='cx33'
+ e.plan.onchange()
+ assert.equal(e.confirm.checked,false)
+ await order()
+ assert.equal(calls.length,2)
+ e.plan.value='cx23'
+ e.plan.onchange()
+ await Promise.all([order(),order()])
+ assert.deepEqual(calls.map(c=>c.opts.method),['GET','GET','GET','POST'])
+ assert.ok(calls.every(c=>c.cleared&&c.opts.credentials==='omit'&&c.opts.redirect==='error'))
+ assert.equal(JSON.parse(calls.at(-1).opts.body).user_data,'test '+expected)
+ assert.equal(e.recovery.hidden,false)
+})
+
+test('project and pricing errors remain retryable without submitting an order',async()=>{
+ const {check,order,elements:e,calls}=await installer([403,{servers:[{name:'stream-247'}]},{servers:[]},{},{servers:[]},{pricing},new Error('offline')])
+ for(const message of [/permissions/,/taken/,/incomplete prices/]){
+  await check()
+  assert.match(e.feedback.textContent,message)
+  assert.equal(e.token.disabled,false)
+  assert.equal(e.deploy.hidden,true)
+ }
+ await check()
+ await order()
+ assert.equal(e.token.disabled,false)
+ assert.match(e.feedback.textContent,/new password/)
+ assert.ok(calls.every(c=>c.opts.method==='GET'))
+})
+
+test('leaving guided setup discards pending lookups and generated credentials',async()=>{
+ let release
+ const stale=new Promise(resolve=>{release=resolve})
+ const {events,location,elements:e,check,calls}=await installer([stale,{servers:[]},{pricing}])
+ const pending=check()
+ location.hash='#choices';events.hashchange()
+ location.hash='#hetzner-installer';events.hashchange()
+ await check()
+ release({servers:[found]})
+ await pending
+ assert.equal(calls.length,3)
+ assert.equal(e.deploy.hidden,false)
+ assert.equal(e.result.hidden,true)
+ location.hash='#choices';events.hashchange()
+ assert.equal(e.password.value,'')
+ assert.equal(e.deploy.hidden,true)
+})
+
+test('existing, new and concurrently created servers require HTTPS readiness before dashboard access',async()=>{
+ for(const mode of ['existing','new','concurrent']){
+  const responses=mode==='existing'?[{servers:[found]}]:[{servers:[]},{pricing},
+   ...mode==='new'?[{servers:[]},{server:found}]:[{servers:[found]}]]
+  const {calls,elements:e,check,order}=await installer([...responses,{ready:false},{ready:true}])
+  await check()
+  if(mode!=='existing')await order()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(calls.filter(c=>c.opts.method==='POST').length,Number(mode==='new'))
+  assert.equal(calls.at(-1).path,'https://192.0.2.1/_ready')
+  assert.equal(calls.at(-1).opts.headers,undefined)
+  assert.equal(e.dashboard?.href,undefined)
+  assert.equal(e.retry.hidden,false)
+  if(mode!=='new')assert.match(e.account.textContent,/original password/)
+  await e.retry.onclick()
+  assert.equal(e.dashboard.href,'https://192.0.2.1/dashboard')
+  assert.equal(e.ready.hidden,false)
+ }
+})
+
+test('after an uncertain order recovery can only look up a server',async()=>{
+ const {elements:e,calls,check,order}=await installer([{servers:[]},{pricing},{servers:[]},new Error('lost reply'),{servers:[]},{servers:[found]},{ready:true}])
+ await check()
+ await order()
+ e.find.onclick()
+ await check()
+ assert.match(e.feedback.textContent,/No server found/)
+ await order()
+ await check()
+ assert.equal(calls.filter(c=>c.opts.method==='POST').length,1)
+ assert.equal(e.result.hidden,false)
 })
 
 test('a missing installer pin blocks credential entry and provisioning',async()=>{
- const elements={}
- const document={getElementById:id=>elements[id]??={}}
- let calls=0
- const context=vm.createContext({document,window:{addEventListener(){}},installerReady:false,
-  fetch:async()=>{calls++}})
- vm.runInContext(read('deploy.js'),context)
- assert.equal(elements.token.disabled,true)
- assert.equal(elements.deploy.hidden,true)
- elements.confirm.checked=true
- vm.runInContext('quoted=true',context)
- await elements.deploy.onsubmit({preventDefault(){}})
- assert.equal(calls,0)
+ const {elements:e,calls,check,order}=await installer([],false)
+ assert.equal(e.token.disabled,true)
+ assert.equal(e.deploy.hidden,true)
+ assert.equal(e.guided.hidden,true)
+ await check()
+ await order()
+ assert.equal(calls.length,0)
 })

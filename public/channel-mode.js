@@ -75,6 +75,7 @@
  <div id="room" class="cmHeading">
   <div><h1 tabindex="-1">Control room</h1><span id="cmAir">Connecting</span></div>
   <div class="cmTransport">
+   <button id="cmRetry" hidden>Retry connection</button>
    <button id="cmSampleBtn" hidden>${svg('play',16)} Try private demo</button>
    <button id="cmLocalTestBtn" hidden>${svg('play',16)} Test privately</button>
    <button id="cmGoLiveBtn" class="primary" hidden>${svg('signal',17)} Review stream</button>
@@ -83,7 +84,7 @@
   </div>
  </div>
  <p id="cmNotice" class="cmStatus" role="status"></p>
- <div class="cmGrid">
+ <div class="cmGrid cmUnavailable">
   <div class="cmColumn">
    <section class="cmCard cmMonitor" aria-label="Channel preview">
     <button id="cmScreen" disabled>
@@ -94,7 +95,7 @@
      <span id="cmTime" hidden></span>
      <progress id="cmProgress" aria-label="Playback progress" hidden></progress>
     </button>
-    <div class="cmCaption"><h2 id="cmLiveHeadline">Connecting to your channel</h2><p class="cmSub" id="cmLiveSub">Checking server status…</p></div>
+    <div class="cmCaption" role="status"><h2 id="cmLiveHeadline">Connecting to your channel</h2><p class="cmSub" id="cmLiveSub">Checking server status…</p></div>
    </section>
    <section class="cmCard" id="playlist" tabindex="-1">
     <div class="cmTitle"><h2>Playlist <span id="cmCount"></span></h2>
@@ -198,7 +199,7 @@
     </div>
   <p class="cmSub" id="cmKeyHelp"></p>
   <p class="cmSub">Your key stays on this server. Saving a destination does not start a stream.</p>
-  <p id="cmConnectStatus" role="status"></p>
+  <p id="cmConnectStatus" role="alert"></p>
  </dialog>
  <dialog id="cmActions" aria-labelledby="cmActionsTitle">
   <button class="close icon" aria-label="Close" data-dismiss>${svg('close',18)}</button><h2 id="cmActionsTitle">Recording</h2><p id="cmFileInfo" class="cmSub"></p>
@@ -424,6 +425,24 @@
  </div>`
 
  const $=id=>document.getElementById(id)
+ // HTTPS dashboards have a private PUBLIC_ORIGIN. They don't serve the
+ // marketing site, local feedback endpoint or documentation bundle.
+ if(location.protocol==='https:'){
+  const docs='https://github.com/itsanderz/247ctrl/blob/main/'
+  const guide=host.querySelector('a[href="/docs"]')
+  guide.href=docs+'docs/guide.md'
+  guide.target='_blank'
+  guide.rel='noreferrer'
+  const support=$('cmFeedbackDialog')
+  support.querySelector('.cmSub').textContent='Review diagnostics before sharing. Leave out stream keys, passwords and private filenames from GitHub issues.'
+  $('cmFbForm').replaceWith($('cmCopyCrash').parentElement)
+  const issues=support.querySelector('a[href="/community"]')
+  issues.href=docs+'docs/KNOWN_ISSUES.md'
+  issues.textContent='Known issues ↗'
+  support.querySelector('a[href="/openapi.json"]').href=docs+'openapi.json'
+  support.querySelector('a[href="/llms.txt"]').remove()
+  support.querySelectorAll('a').forEach(a=>a.rel='noreferrer')
+ }
  const roomLinks=host.querySelectorAll('#cmNav a[href^="#"]')
  const header=document.querySelector('body>header .wrap')
  const bar=$('cmBar')
@@ -529,7 +548,7 @@
    $('cmOutHint').textContent=outputLimit
   }
   host.querySelector('.cmGrid').classList.toggle('cmSessionActive',running)
-  host.querySelector('.cmGrid').classList.toggle('cmGettingStarted',!running&&!n)
+  host.querySelector('.cmGrid').classList.toggle('cmGettingStarted',!running&&(!n||!out))
   $('cmAdd').hidden=!!n||running
   $('cmAdd').disabled=$('cmMoreMedia').disabled=$('cmChoose').disabled=!online||roomUpload||!!s.importing||!s.tools
   $('cmFilePick').disabled=$('cmAdd').disabled
@@ -1044,10 +1063,13 @@
    JSON.stringify(previous?.pendingApprovals)!==JSON.stringify(latest.pendingApprovals)||
    JSON.stringify(previous?.pairedRemotes)!==JSON.stringify(latest.pairedRemotes)))renderPairingState()
   online=true
+  $('cmRetry').hidden=true
+  host.querySelector('.cmGrid').classList.remove('cmUnavailable')
   renderPlayback(e.detail)
   renderImport(e.detail)
   const {jobs,outputs,mode,serverTime}=e.detail
   const health=$('cmOutputHealth'),local=mode==='test',running=jobs.length>0
+  if(running&&!previous?.jobs.length)$('cmOutMsg').textContent=''
   const sending=roomView(e.detail)
   if(running)$('cmConnectors').hidden=true
   $('cmOutputs').hidden=running
@@ -1071,7 +1093,14 @@
   })
  })
 
+ function destinationSaved(){
+  $('cmOutMsg').textContent=latest?.videos.length?'Destination saved. Review before going live.':'Destination saved. Add a video to continue.'
+  if(location.hash==='#room')route()
+  else location.hash='room'
+ }
+ document.addEventListener('customsaved',destinationSaved)
  host.querySelectorAll('[data-preset-form]').forEach(form=>{
+  form.oninput=()=>$('cmConnectStatus').textContent=''
   form.onsubmit=async e=>{
    e.preventDefault()
    const platform=form.dataset.presetForm
@@ -1083,12 +1112,15 @@
     const streamKey=input.value.trim()
     if(/^\w+:\/\//.test(streamKey))throw Error('Paste only your stream key here. For a full stream URL, use Custom RTMP / SRT.')
     if(/\s/.test(streamKey)||streamKey.length<6||streamKey.length>200)throw Error('Check your stream key and paste it again without spaces.')
+    const first=!latest.outputs.length
     await api('output/preset',{platform,streamKey})
     input.value=''
+    const returnToRoom=first&&connectDialog.open
     connectDialog.close()
-    $('cmOutMsg').textContent='Destination saved. Review before going live.'
     await sync()
-   }catch(err){$('cmConnectStatus').textContent=err.message}
+    if(returnToRoom)destinationSaved()
+    else $('cmOutMsg').textContent='Destination saved. Review before going live.'
+   }catch(err){$('cmConnectStatus').textContent=err.message;input.focus()}
    finally{save.disabled=false}
   }
  })
@@ -1158,7 +1190,7 @@
    $('cmFbStatus').textContent='Diagnostics copied. Review them before sharing.'
   }catch{$('cmFbStatus').textContent='Could not copy crash bundle.'}
  }
- $('cmFbForm').onsubmit=async e=>{
+ if($('cmFbForm'))$('cmFbForm').onsubmit=async e=>{
   e.preventDefault()
   try{
    let msg=$('cmFbMsg').value.trim()
@@ -1629,23 +1661,37 @@
   $('cmLiveHeadline').textContent=running?(failed?'Playback needs attention':testing?'Private test in progress':$('step').textContent):
    s.armed?'Autopilot armed':!s.tools?'FFmpeg required':s.importing?'Importing video':!hasVideo?'Your preview will appear here':!s.outputs?.length?'Ready for a private test':'Review your channel'
   $('cmLiveSub').textContent=s.youtubeWarning||((running&&!testing)||failed||!s.tools||s.armed?$('why').textContent:
-   running?'Playback is private. Nothing is being sent to your destinations.':
+   running?'Playing privately on this server. Stop the test to edit destinations or go live.':
    !hasVideo?'Add a video or try a private demo. No stream key needed.':
-   !s.outputs?.length?'Preview the file or test your playlist privately.':'Check your playlist and destinations before going live.')
+   !s.outputs?.length?'Test your playlist privately or connect a destination to go live.':'Check your playlist and destinations before going live.')
  }
 
 
  async function sync(){await pollState()}
  document.addEventListener('channelstate',e=>render(e.detail))
+ $('cmRetry').onclick=async()=>{
+  $('cmRetry').disabled=true
+  $('cmRetry').textContent='Connecting…'
+  try{await sync()}finally{$('cmRetry').disabled=false;$('cmRetry').textContent='Retry connection'}
+ }
  document.addEventListener('channeloffline',()=>{
   online=false
+  $('cmRetry').hidden=false
+  host.querySelector('.cmGrid').classList.add('cmUnavailable')
   if(latest)roomView(latest)
+  else{
+   $('cmServer').textContent='Reconnecting'
+   $('cmServer').dataset.online='false'
+   $('cmAir').textContent='Disconnected'
+   $('cmAir').dataset.tone='warn'
+  }
+  const sending=latest?.mode==='broadcast'
   $('cmOutputHealth').hidden=true
   $('cmOutHint').hidden=false
   $('cmConnectors').hidden=true
-  $('cmOutHint').textContent='Connection lost. Check delivery in each platform preview.'
-  $('cmLiveHeadline').textContent='Connection lost'
-  $('cmLiveSub').textContent='Checking the server again automatically. Check your platform preview for delivery.'
+  $('cmOutHint').textContent=sending?'Connection lost. Check delivery in each platform preview.':'Waiting for the server to reconnect.'
+  $('cmLiveHeadline').textContent=latest?'Connection lost':'Server unavailable'
+  $('cmLiveSub').textContent='Retrying automatically. '+(sending?'Check your platform preview for delivery.':'Check that 247ctrl is running and you can reach the server.')
   $('cmLocalTestBtn').disabled=$('cmGoLiveBtn').disabled=$('cmSampleBtn').disabled=true
  })
  new MutationObserver(()=>{$('cmNotice').textContent=$('info').textContent}).observe($('info'),{childList:true})

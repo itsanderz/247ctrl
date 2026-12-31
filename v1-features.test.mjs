@@ -284,8 +284,15 @@ test('Live server end-to-end: encrypted preset output, Auto-Conform upload, Stin
   assert.equal((await get(p)).status,200,p)
  }
 
+ // The replay reminder follows the actual destination, even with custom labels.
+ assert.equal((await post('/api/output/preset',{platform:'youtube',name:'My channel',streamKey:'example_key_1234567'})).status,200)
+ const yt=await (await get('/api/state')).json()
+ assert.equal(yt.youtubeOnly,true)
+ assert.equal((await post('/api/drop',{id:yt.outputs[0].id})).status,200)
+
  // Save Twitch preset destination -> verify encrypted at rest on disk
  assert.equal((await post('/api/output/preset',{platform:'twitch',streamKey:'live_secret_987654'})).status,200)
+ assert.equal((await (await get('/api/state')).json()).youtubeOnly,false)
  const diskJson=fs.readFileSync(path.join(dir,'state.json'),'utf8')
  assert.ok(!diskJson.includes('live_secret_987654'),'stream key must not be plaintext on disk')
  assert.ok(diskJson.includes('enc:v1:'))

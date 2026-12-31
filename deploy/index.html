@@ -5,52 +5,93 @@
 <body>
 <header><a href="/" aria-label="247ctrl home"><svg xmlns="http://www.w3.org/2000/svg" width="139" height="30" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><span>SELF-HOSTING</span></header>
 
-<section class="hubSection" aria-label="Choose your cloud or VPS provider">
-<div class="hubHead">
-<div>
-<div class="eyebrow">SERVER SETUP</div>
-<h2 class="hubTitle">Choose your host.</h2>
-<p class="hubLead">Use an always-on server to keep streaming when your computer sleeps. Check storage, outbound traffic and pricing before you deploy.</p>
+<main>
+<section id="choices" aria-labelledby="choose">
+<div class="eyebrow">Server setup</div>
+<h1 id="choose" tabindex="-1">Where will your channel run?</h1>
+<p class="lead">A server keeps your channel running when your computer sleeps. You pay the host directly. 247ctrl is free.</p>
+<noscript>Enable JavaScript for guided setup or use the <a href="/docs#server-setup">server guide</a>.</noscript>
+<p id="buildNotice" hidden>Guided setup is unavailable for this build. <a href="/docs#server-setup">Use the Docker setup guide →</a></p>
+<div class="paths">
+<article class="card featured" id="guided" hidden>
+<div class="eyebrow">Guided setup · Experimental</div>
+<h2>Hetzner Cloud</h2>
+<p>Start with a Hetzner account. Check your price, save your login and create a server from this browser. No terminal needed.</p>
+<a class="primary" href="#hetzner-installer">Set up Hetzner →</a>
+</article>
+<article class="card">
+<div class="eyebrow">Manual setup</div>
+<h2>Use your own server</h2>
+<p>Already have a Linux server with SSH access? Install with Docker Compose and connect privately from your computer.</p>
+<a class="button" href="/docs#server-setup">Follow the server guide →</a>
+</article>
 </div>
-<div class="universalCmd" hidden>
-<span class="cmdLabel">Universal 1-line VPS installer (Ubuntu / Debian / macOS)</span>
-<div class="cmdRow"><code id="oneLineText">curl -fsSL https://raw.githubusercontent.com/itsanderz/247ctrl/main/install.sh | bash</code><button type="button" id="copyOneLineBtn">Copy</button><a href="/install.sh" target="_blank" rel="noopener">Audit ↗</a></div>
-</div>
-</div>
-<p id="buildNotice" hidden>Guided Hetzner setup is unavailable for this build. <a href="/docs#server-setup">Use the Docker setup guide →</a></p>
+<details id="providers">
+<summary>Compare other hosts</summary>
+<p>Provider links open in a new tab. Check storage, outbound traffic and current prices before ordering.</p>
+<p id="affiliateBanner" hidden>Partner links marked #ad help fund 247ctrl at no extra cost to you.</p>
+<p id="providerStatus" role="status">Loading providers…</p>
 <div class="providerGrid" id="providerGrid"></div>
-<p class="affBanner" id="affiliateBanner" hidden>Disclosure: Links marked <strong>#ad · Partner referral link</strong> are affiliate links that help fund open-source 247ctrl development at no extra cost to you.</p>
+</details>
+<details class="universalCmd" id="manual" hidden>
+<summary>Install from a terminal</summary>
+<p>Review the <a href="/install.sh" target="_blank" rel="noopener">installer script ↗</a> before running it on your server. Keep the dashboard private.</p>
+<div class="cmdRow"><code id="oneLineText">curl -fsSL https://raw.githubusercontent.com/itsanderz/247ctrl/main/install.sh | bash</code><button type="button" id="copyOneLineBtn">Copy command</button></div>
+</details>
 </section>
 
-<main id="hetzner-installer"><section>
-<div class="eyebrow">247 &nbsp; / &nbsp; HETZNER CLOUD GUIDED INSTALLER</div>
-<h1>Always on.<br><em>Even when<br> you’re offline.</em></h1>
-<p>Launch a dedicated 247 installation in your own Hetzner account. No terminal, GitHub account or domain needed.</p>
-<ul><li>Private login over HTTPS</li><li>Twitch import and up to five outputs</li><li>Resume broadcasts after a server restart</li></ul>
-<details><summary>What gets created?</summary><p>One Ubuntu server with a public IPv4 and local disk. The installer restricts incoming traffic to web ports. Remote SSH is blocked. No external storage, backups or managed hosting are included. Your existing playlist and stream keys stay on this device.</p></details>
-<details><summary>How do I stop billing?</summary><p>Export any files you need and delete the server in the Hetzner Console. Check for any remaining IPs or volumes. Powering off the server or stopping a stream does not end billing. Check the Console even if installation fails.</p></details>
-</section>
-<section class="card">
-<h2>Deploy 247 to Hetzner</h2>
-<form id="deploy" autocomplete="off">
-<label for="token">Hetzner API token</label>
-<input id="token" type="password" autocomplete="off" required spellcheck="false" placeholder="Paste a read/write project token">
-<p class="hint">In <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a>, create a separate project, then open Security → API tokens. Your browser sends the token only to Hetzner.</p>
-<div class="grid"><div><label for="region">Location</label><select id="region"><option value="fsn1">Falkenstein, DE</option><option value="nbg1">Nuremberg, DE</option><option value="hel1">Helsinki, FI</option></select></div>
-<div><label for="plan">Server</label><select id="plan"><option value="cx23">CX23</option><option value="cx33">CX33</option><option value="cx43">CX43</option></select></div></div>
-<div class="price" aria-live="polite" id="price">Enter your token to see the server and IPv4 price.</div>
-<label for="password">Dashboard password · username 247</label>
-<div class="secret"><input id="password" type="password" readonly autocomplete="off"><button type="button" id="copy">Copy</button></div>
-<p class="hint">Save this generated password in your password manager. You’ll need it to sign in. It can’t be recovered here.</p>
-<label class="agree"><input type="checkbox" id="confirm" required><span>I saved the password, accept the <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Let’s Encrypt subscriber agreement</a> and authorize the displayed Hetzner charges plus any traffic overage.</span></label>
-<button id="launch" type="submit" disabled>Deploy to Hetzner ↗</button>
+<section id="hetzner-installer" hidden>
+<a class="back" href="#choices">← Server options</a>
+<div class="layout">
+<aside>
+<div class="eyebrow">Guided setup · Experimental</div>
+<h1>Hetzner Cloud</h1>
+<ol id="steps"><li id="step1">Project</li><li id="step2">Review</li><li id="step3">Dashboard</li></ol>
+</aside>
+<section class="card" id="installer">
+<form id="project" autocomplete="off">
+<h2 tabindex="-1" id="connectTitle">Check your project</h2>
+<p>Open <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a> and choose a dedicated project. Under <strong>Security → API tokens</strong>, create a temporary <strong>Read &amp; Write</strong> token.</p>
+<label for="token">Project API token</label>
+<input id="token" type="password" disabled autocomplete="off" required spellcheck="false" placeholder="Paste your 64-character token" aria-describedby="privacy">
+<p id="privacy" class="hint">Your browser sends this only to Hetzner to look for an existing server and check prices. This step is free.</p>
+<button class="primary" id="check" type="submit" disabled>Check project →</button>
 </form>
-<div id="feedback" role="status" aria-live="polite"></div>
+<form id="deploy" hidden autocomplete="off">
+<h2 tabindex="-1" id="reviewTitle">Review your server</h2>
+<p>Choose a location near your streaming destination. Start with CX23 for a simple playlist. Larger plans offer more capacity.</p>
+<div class="grid"><div><label for="region">Location</label><select id="region"><option value="fsn1">Falkenstein, DE</option><option value="nbg1">Nuremberg, DE</option><option value="hel1">Helsinki, FI</option></select></div>
+<div><label for="plan">Server size</label><select id="plan"><option value="cx23">CX23</option><option value="cx33">CX33</option><option value="cx43">CX43</option></select></div></div>
+<div class="price" aria-live="polite" id="price"></div>
+<label for="password">Dashboard password · username 247</label>
+<div class="secret"><input id="password" type="password" readonly autocomplete="off"><button type="button" id="reveal">Show</button><button type="button" id="copy">Copy</button></div>
+<p class="hint" id="save">Save this password now. You’ll need it to sign in and can’t recover it here.</p>
+<label class="agree"><input type="checkbox" id="confirm" required><span>I saved the password, accept the <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Let’s Encrypt subscriber agreement</a> and authorize the displayed Hetzner charges plus any traffic overage. Billing continues until I delete the server.</span></label>
+<button class="primary" id="launch" type="submit" disabled>Deploy to Hetzner</button>
+<button id="change" class="plain" type="button">Change project</button>
+</form>
 <div id="result" hidden>
+<h2 tabindex="-1" id="resultTitle">Connecting to your server</h2>
+<p id="account"></p>
+<p>Bookmark <strong id="address"></strong>. Revoke the temporary API token in <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a>.</p>
+</div>
+<div id="feedback" role="status" aria-live="polite"></div>
+<div id="recovery" hidden><a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Check Hetzner Console ↗</a><button id="find" type="button">Find existing server</button></div>
+<button id="retry" type="button" hidden>Check HTTPS now</button>
+<div id="ready" hidden>
 <a id="dashboard" class="primary" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a>
-<p>Bookmark this URL. Sign in with username <b>247</b> and the password you saved. Never bypass a certificate warning.</p>
-<p>Revoke the temporary API token in <a href="https://console.hetzner.com/" target="_blank" rel="noopener noreferrer">Hetzner Console ↗</a>. Billing continues until you delete the server, including if setup fails.</p>
-</div></section></main>
+<p>Add a video and test privately before connecting a destination. Never bypass a certificate warning.</p>
+</div>
+</section>
+<div class="help">
+<details><summary>What gets created?</summary><p>One paid Ubuntu server named <strong>stream-247</strong> with a public IPv4 address, local disk and a private HTTPS login. SSH is blocked. Use Hetzner’s web console for recovery. You manage updates and backups.</p></details>
+<details><summary>Will my videos transfer?</summary><p>A new server starts empty. Your local media and stream keys stay on this device. Upload your recordings in the new dashboard.</p></details>
+<details><summary>How do I stop billing?</summary><p>Save any files you need, then delete the server in Hetzner Console. Check for remaining IPs and volumes. Stopping playback or powering off the server doesn’t end billing. An incomplete installation can still incur charges.</p></details>
+<details><summary>Already started setup?</summary><p>Check the original project with a fresh token to find <strong>stream-247</strong>. Use the original dashboard password. If you saved the dashboard address, open it directly once HTTPS is ready.</p></details>
+</div>
+</div>
+</section>
+</main>
 
 <footer class="deployFoot">
 <span>247ctrl is free &amp; open source (AGPL-3.0).</span>
@@ -61,3 +102,4 @@
 </div>
 </footer>
 </body></html>
+<h2 id="requestTitle" tabindex="-1" hidden>Creating your server</h2>
