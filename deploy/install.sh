@@ -65,7 +65,7 @@ fdceb5454965a5d6576844a6359502c468b9f6e5b7f65167302527e2736e3ea8  public/remote.
 7bb7cc01b2775d502e62b0d2cfa2f8af6290a82b808afff7c4d66cbea941d3ec  public/state.js
 c740b4abce26d9dde8cde8f0f54d2a27173f9a002c46450fec66ea05ac821939  public/remote.css
 e14cec833ca61e4fc9207e49a13bcf9cffb5fcd1d871c5ec442d20f6ca2b0d5b  public/pair.js
-cc32bbae29367a63ee1384cdf32ae191b24848b4eaaa01190c926ef9e438738d  public/channel-mode.js
+3855bfd23645e72645d5fe4f4fa4a23893201f3f1afb1cbf36a2a9257f6d6204  public/channel-mode.js
 030685ed0e078a2291ac30472d89de8f7ad174c1808102c5f30695d2eafd62d6  public/channel-mode.css
 3f5085f6089858c194a10bcb014912b7b156e4a1d07d8a75d0d7f0e732fb5df2  workflow.mjs
 564e367fc8b60ce454e884e3d1277f173320a07c887c6feb7528b829ad526c13  public/workflow.js
@@ -90,7 +90,7 @@ f336a584e176f34a9133ba1758a983fdf5ca630f8d782a3106af1af395e5fbf9  public/sw.js
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/c1b6a3128cf27484c1ecb42b224610b3a6dad887/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/74ab4edb44b08ec392f57d706e22f0d356e28131/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247

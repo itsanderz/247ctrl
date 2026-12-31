@@ -751,10 +751,7 @@
    scanVideo.src='/video/'+v.id
    function trimCopy(range){
     scanVideo.pause()
-    const player=$('clipPlayer')
-    player.querySelector('video').src='/video/'+v.id
-    setupTrim(v.id,v.duration,false,range)
-    player.showModal()
+    previewClip(v,range)
    }
    function section(range,keep){
     const row=document.createElement('div');row.className='cmClip'

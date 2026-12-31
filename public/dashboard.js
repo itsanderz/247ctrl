@@ -82,10 +82,10 @@ rules.onsubmit=async e=>{
 function el(tag,label,fn){const e=document.createElement(tag);e.textContent=label;if(fn)e.onclick=fn;return e}
 function row(...items){const r=el('div','');r.className='row';r.append(...items);return r}
 const showVideos=playlistRows($('#videos'))
-function previewClip({id,duration,name}){
+function previewClip({id,duration,name},range){
  $('#clipTitle').textContent=name||'File preview'
  $('#clipPlayer video').src='/video/'+id
- setupTrim(id,duration,data.jobs.length||data.importing||uploading||data.armed)
+ setupTrim(id,duration,studioLocks(data,uploading).locked,range)
  $('#clipPlayer').showModal()
 }
 function videoRow(video,i,locks){
@@ -224,7 +224,11 @@ async function refreshState(){
  $('#clear').hidden=!data.liveConfigured
  if(data.mode==='test'&&healthy===1)$('#state').textContent=data.standby?(data.standby.ready?'Standby ready':'Checking standby'):'Local rehearsal'
  if(data.mode==='broadcast'&&jobs.length&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
- if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed'))$('#state').textContent='Check outputs'
+ if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed')){
+  const fault=jobs.some(j=>j.status==='failed'||j.status==='retrying')
+  $('#state').textContent=fault?(data.mode==='test'?'Check playback':'Check outputs'):
+   data.mode!=='test'?'Starting outputs':data.standby?'Preparing standby':'Starting private test'
+ }
  $('#jobs').replaceChildren(...jobs.map((j,i)=>{
   const age=Math.max(0,Math.floor((data.serverTime-j.updated)/1000))
   const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+(j.rate??j.fps)+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':

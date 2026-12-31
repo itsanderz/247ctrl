@@ -1011,6 +1011,23 @@ test('Browser entry points parse and Mission Control targets exist',()=>{
  }
 })
 
+test('Scanned ranges open with their own recording title and respect the current playback lock',()=>{
+ const js=fs.readFileSync('public/dashboard.js','utf8')
+ const fields={'#clipPlayer':{showModal(){}},'#clipPlayer video':{},'#clipTitle':{textContent:'Earlier preview'}}
+ let trim
+ const data={videos:[],jobs:[],tools:true}
+ const preview=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n'+js.slice(js.indexOf('function previewClip('),js.indexOf('function videoRow('))+'\n;previewClip',
+  {data,uploading:false,$:id=>fields[id],setupTrim:(...args)=>{trim=args}})
+ const range={start:2,end:10},video={id:'second',duration:20,name:'Next recording'}
+ preview(video,range)
+ assert.equal(fields['#clipTitle'].textContent,video.name)
+ assert.equal(fields['#clipPlayer video'].src,'/video/second')
+ assert.deepEqual(trim,['second',20,false,range])
+ data.jobs.push({status:'running'})
+ preview(video,range)
+ assert.equal(trim[2],true)
+})
+
 test('extended publisher outage stays recoverable and Stop cancels the slow retry',{timeout:20000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-retry-'))
  const {supervise}=await import('./supervisor.js')
