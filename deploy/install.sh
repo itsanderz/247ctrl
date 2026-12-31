@@ -64,7 +64,8 @@ f1696bfb9546b0361577024e7b3974135b00fd7df948a9bb9c34cdee86d16f51  public/workflo
 41c0b436f0583dd625c4b79067d13ecb91d60137c847e75259609515d9f360cf  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-663f8b609ec7b9cc63ebda230ff7249c6711bc1a36525d752c1a9e30103a4479  server.js
+7e5a2b6908e846e4e8ca809e07d415ca5a2403fc8c91511e819b489db8b77956  server.js
+3b79720f05d3ee799c6b62c2078668f91bc912f97df0fee74fd37286b203295d  playlists.mjs
 1a86821a028f097e3a85c0dfe7ee692b2e1283a9facd8b533d6de5ecb213b83f  assistant.mjs
 44419c796ab2b035b3816ac270d2cf48c23886ae5da07edbf82c280d80988b7a  public/remote.html
 150c7d6e5f206f659de34dbf5a2e2ddd4bff65467d2131a8d10c879a9639de1e  supervisor.js
@@ -78,7 +79,7 @@ d87ae3b6a05f4aabc95114a8107f9ed69577b37c6992135ed472717de69371f0  captions.mjs
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/a7c9f5ddd68f1a29f495d49c74dd87d2b8027c04/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/8c2fef10cbb11a43b398bbda09f3cb1ce7ca61b3/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
