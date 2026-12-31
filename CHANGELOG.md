@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Regression checks now exercise installer interruptions and streaming recovery locally. A single manually confirmed major-release workflow covers the paid two-server test.
+
 - After a reboot, guided setup restores a pending certificate retry before downloading packages. Waiting for the issuer no longer uses up the installer's restart allowance.
 
 - Prepared qualities now switch together for edits, votes and scheduled blocks. Combined chat supports optional TikFinity and confirmed replies to one room at a time. YouTube outputs can manage one-off, daily or weekly events with a matching reusable stream.

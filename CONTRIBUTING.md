@@ -19,11 +19,15 @@ npm start                     # Launch Mission Control on http://127.0.0.1:3247/
 node bin/247.mjs start --lan  # Launch with zero-trust Wi-Fi/Tailscale phone pairing
 node bin/247.mjs doctor       # Verify runtime dependencies & disk headroom
 npm test                      # Run full automated test suite (localhost only, no stream keys)
+npm run test:failures         # Replay installer, restart, outage and recovery scenarios locally
+npm run test:major            # Offline release preflight, including synthetic clips and payload size
 npm run build:docs            # Rebuild searchable HTML docs from docs/guide.md
 npm run build:deploy          # Rebuild compact Hetzner cloud-init payload (<32 KB limit)
 ```
 
 ---
+
+The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git Bash. Set `MEDIAMTX` to the path of the MediaMTX 1.23.0 executable for live switching and frozen-input recovery. Linux CI installs the checksum-verified receiver and runs the same suite through nginx. See [release testing](docs/operations.md#release-testing) for the optional major-release drill.
 
 ## Codebase Navigation
 

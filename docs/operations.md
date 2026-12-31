@@ -104,7 +104,22 @@ After editing C++ sources, run `npm run build:wasm` and commit the rebuilt `bin/
 
 247 code is licensed under AGPL-3.0-only. See LICENSE. Geist and Geist Mono are distributed under the included SIL Open Font Licenses. The example landscape is AI-generated. Platform names and marks belong to their respective owners. FFmpeg is an external program with its own build-dependent licensing. This project is independent of the streaming platforms.
 
-For the receiver-level live outage test, set MEDIAMTX to the executable path for MediaMTX 1.23.0 when running npm test. The test temporarily listens on loopback only and verifies the received picture after disconnect and reconnect.
+## Release testing
+
+Pull requests, pushes to main and candidate packaging run `npm test`. The Ubuntu runner verifies the MediaMTX 1.23.0 archive checksum and exercises real FFmpeg, loopback RTMP and nginx. Locally, set `MEDIAMTX` to the executable path for the live outage tests and `TEST_NGINX` to the nginx binary for proxy checks on Linux. Run one suite at a time because the receivers share fixed loopback ports.
+
+- `npm run test:failures` exercises interrupted downloads, dpkg repair, a lost certificate retry timer, HTTPS readiness, publisher restart, Stop persistence and media failures. The installer runs in temporary directories with substituted package, certificate and service commands. An in-memory provider also exercises the release drill and its cleanup paths.
+- `npm run test:major` is an offline preflight. It packs the checked-in installer with the test observer, checks the shell scripts and byte limits, and generates two synthetic FFmpeg clips. Neither command reads local.env or orders infrastructure.
+
+### Optional paid drill for a major release
+
+Leave the `hetzner-major` GitHub environment unconfigured until a paid test is approved. Before first use, restrict that environment to trusted release tags, require reviewer approval and put a dedicated test project's Read & Write `HCLOUD_TOKEN` in that environment only. Keep the token out of repository secrets. Check the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/) before authorizing certificate issuance.
+
+Manually dispatch **Major release streaming drill** on the reviewed stable tag `vX.0.0` with X at least 1 and matching package.json. Enter the exact tag as confirmation. For example, a maintainer releasing version 1.0.0 would use `gh workflow run major-release.yml --ref v1.0.0 -f confirm=v1.0.0`. Tag creation alone does nothing. Reruns, branches, prereleases, minor and patch versions are ineligible.
+
+After local validation, one fresh pair in Germany and Finland runs the pinned installer, authenticated rehearsal, private RTMP delivery, audio and video loop checks, receiver outage, sender restart and a final reboot after Stop. The drill checks the combined gross hourly quote including both IPv4 addresses is below US$0.05. It limits active testing to 35 minutes and never retries an ambiguous order.
+
+The workflow logs a random `qa-247-` run ID. Teardown checks the run label and resource names, removes the servers, firewall and network, and verifies automatic IP deletion. A second cleanup step runs even on failure. If the runner is lost or cleanup fails, check the dedicated project immediately for that exact `testrun` label and associated primary IPs. Billing can continue until removal.
 
 ## Import from Twitch
 

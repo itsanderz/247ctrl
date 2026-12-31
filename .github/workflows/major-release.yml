@@ -1,0 +1,56 @@
+name: Major release streaming drill
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Enter the selected vX.0.0 tag to authorize a paid test under US$0.05 and accept the Let's Encrypt subscriber agreement"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hetzner-major
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node deploy/major-release.mjs --validate
+        env:
+          CONFIRM_MAJOR: ${{ inputs.confirm }}
+      - uses: ./.github/actions/regression
+  drill:
+    needs: validate
+    if: github.run_attempt == 1 && github.ref_type == 'tag' && github.ref_name == inputs.confirm
+    runs-on: ubuntu-24.04
+    environment: hetzner-major
+    timeout-minutes: 52
+    env:
+      CONFIRM_MAJOR: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        timeout-minutes: 4
+      - name: Exercise one disposable pair
+        timeout-minutes: 40
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+        run: node deploy/major-release.mjs --live
+      - name: Verify teardown even after interruption
+        if: always()
+        timeout-minutes: 5
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+        run: node deploy/major-release.mjs --cleanup
