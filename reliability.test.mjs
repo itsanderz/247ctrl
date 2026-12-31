@@ -5,6 +5,7 @@ import os from 'node:os'
 import {createHash} from 'node:crypto'
 import {audit,journal} from './reliability.mjs'
 import {parser} from './relay.js'
+import {linkFixture} from './test-support/link.mjs'
 
 function temp(t){
  const dir=fs.mkdtempSync(os.tmpdir()+'/check-')
@@ -14,9 +15,14 @@ function temp(t){
 
 test('Media audit checks each hard link against its expected digest, refuses symlinks',async t=>{
  const dir=temp(t)
- fs.writeFileSync(dir+'/a.mp4','original')
- fs.linkSync(dir+'/a.mp4',dir+'/b.mp4')
- fs.symlinkSync(dir+'/a.mp4',dir+'/c.mp4')
+ fs.mkdirSync(dir+'/source')
+ const original=dir+'/source/original.mp4'
+ fs.writeFileSync(original,'original')
+ fs.linkSync(original,dir+'/a.mp4')
+ fs.linkSync(original,dir+'/b.mp4')
+ const linked=linkFixture(original,dir+'/c.mp4')
+ assert.ok(fs.lstatSync(dir+'/c.mp4').isSymbolicLink())
+ assert.equal(fs.readFileSync(linked,'utf8'),'original')
  const digest=createHash('sha256').update('original').digest('hex')
  const videos=[{id:'a',digest},{id:'b',digest:'incorrect'},{id:'c',digest},{id:'missing'},{id:'../a'}]
  const result=await audit(dir,videos)

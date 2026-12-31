@@ -1,5 +1,6 @@
 [
   ".dockerignore",
+  ".gitattributes",
   ".github/FUNDING.yml",
   ".github/ISSUE_TEMPLATE/bug.yml",
   ".github/ISSUE_TEMPLATE/crash.yml",
@@ -95,6 +96,8 @@
   "docs/KNOWN_ISSUES.md",
   "supervisor.js",
   "test.js",
+  "test-support/link.mjs",
+  "test-support/media.mjs",
   "twitch.js",
   "workflow.mjs",
   "workflow.test.mjs",

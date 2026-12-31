@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import {constants,copyFileSync,unlink} from 'node:fs'
 import {guard} from './continuity.mjs'
 import {spawn} from 'node:child_process'
 import {quiet,playlist,copy,retryDelay} from './supervisor.js'
@@ -302,10 +303,30 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    child.stdin.write(packet)
   }
  }
+ function failed(s,failures){
+  if(pending?.candidate===s)return reject(s)
+  s.a=s.v=0
+  if(s===vod&&pending&&(pending.when!=='time'||pending.started))reject(pending.candidate)
+  if(s===live){state.live='offline';detector?.disconnect()}
+  else state.backup='offline'
+  if(active===s){active=null;state.source='waiting'}
+  const timer=setTimeout(()=>{timers.delete(timer);launch(s,failures+1)},Math.min(5000,retryDelay(failures+1)))
+  timers.add(timer)
+ }
  function launch(s,failures=0,path){
   if(stopped||s.retired)return
   Object.assign(s,{index:0,left:null,clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
   const input=s!==live?(path?[...playlist(dir).slice(0,-1),path]:playlist(dir)):['-rw_timeout','5000000','-i',url]
+  // Windows FFmpeg locks an open concat list against rename. Give each reader
+  // a private list beside the clips so next-*.txt can still replace queue.txt
+  // atomically while both readers are playing. Never copy the video files.
+  let snapshot
+  if(process.platform==='win32'&&s!==live){
+   snapshot=dir+(path?'/next-reader-':'/reader-')+randomUUID()+'.txt'
+   try{copyFileSync(input.at(-1),snapshot,constants.COPYFILE_EXCL)}
+   catch{return failed(s,failures)}
+   input[input.length-1]=snapshot
+  }
   // Prevent repeated launches from accumulating accelerated catch-up.
   // Older builds predate the option and use their native -re pacing.
   const paced=s!==live&&pace
@@ -333,21 +354,16 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    try{parse(chunk);if(s.buffer&&!s.wake)drain(s)}finally{for(const p of clients.keys())p.stdin.uncork()}
   })
   p.once('close',()=>{
+   if(snapshot)unlink(snapshot,error=>{
+    if(error&&error.code!=='ENOENT')note('Could not remove a temporary playlist.','warning')
+   })
    clearInterval(watch);children.delete(p);clearTimeout(s.wake);s.wake=null;s.buffer=null
    if(stopped||s.retired)return
    if(paced&&!s.video&&diagnostic.includes('readrate_catchup')){
     pace=false
     return launch(s,failures,path)
    }
-   if(pending?.candidate===s)return reject(s)
-   s.a=s.v=0
-   if(s===vod&&pending&&(pending.when!=='time'||pending.started))reject(pending.candidate)
-   if(s===live){state.live='offline';detector?.disconnect()}
-   else state.backup='offline'
-   if(active===s){active=null;state.source='waiting'}
-   if(performance.now()-started>30000&&s.video)failures=0
-   const timer=setTimeout(()=>{timers.delete(timer);launch(s,failures+1)},Math.min(5000,retryDelay(failures+1)))
-   timers.add(timer)
+   failed(s,performance.now()-started>30000&&s.video?0:failures)
   })
  }
  launch(vod);if(url)launch(live)

@@ -22,6 +22,7 @@ import {parseCaptions,toWebVtt,activeCaptionAt} from './captions.mjs'
 import {createClient} from './sdk/client.mjs'
 import {validateHotspot,interpolateHotspot,trackHotspot} from './hotspots.mjs'
 import {createRemotePairing} from './pairing.mjs'
+import {linkFixture} from './test-support/link.mjs'
 
 test('AES-256-GCM vault seals, opens, upgrades legacy plaintext, and rejects tampering',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-vault-'))
@@ -90,13 +91,14 @@ test('Dead-Air Pruner detects silence pauses and computes active kept ranges',{t
 test('Read-only library blocks path traversal and edge cache enforces LRU eviction',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-lib-'))
  const root=path.join(dir,'vault')
- const outside=path.join(dir,'outside.mp4')
- fs.mkdirSync(root)
- fs.writeFileSync(outside,'secret')
- fs.symlinkSync(outside,path.join(root,'escape.mp4'))
+ const outside=path.join(dir,'other','outside.mp4')
  try{
-  assert.throws(()=>resolveSafeLibraryFile(root,'../outside.mp4'),/escapes/)
-  assert.throws(()=>resolveSafeLibraryFile(root,'escape.mp4'),/escapes/)
+  fs.mkdirSync(root)
+  fs.mkdirSync(path.dirname(outside))
+  fs.writeFileSync(outside,'secret')
+  const escape=linkFixture(outside,path.join(root,'escape.mp4'))
+  assert.throws(()=>resolveSafeLibraryFile(root,'../other/outside.mp4'),/escapes/)
+  assert.throws(()=>resolveSafeLibraryFile(root,path.relative(root,escape)),/escapes/)
   const scan=await scanLibraryRoot(root)
   assert.equal(scan.count,0)
 
@@ -544,12 +546,13 @@ test('QR generator, EPG projection/XMLTV, Timed Cues, !rate IRC commands, and 1-
  }finally{fs.rmSync(pDir,{recursive:true,force:true})}
 })
 
-test('Zero-trust LAN mode (BIND=0.0.0.0) blocks unpaired Wi-Fi devices and allows paired phones',{timeout:25000},async t=>{
+test('Zero-trust LAN mode blocks unpaired Wi-Fi devices and allows paired phones',{timeout:25000},async t=>{
  const http=await import('node:http')
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-lan-'))
  const port=33421
  const svr=spawn(process.execPath,['server.js'],{
-  env:{...process.env,PORT:String(port),BIND:'0.0.0.0',SITE_ONLY:'0',DATA_DIR:dir},
+  // Exercise the LAN policy with a mapped loopback address, never a public listener.
+  env:{...process.env,PORT:String(port),BIND:'::ffff:127.0.0.1',SITE_ONLY:'0',DATA_DIR:dir},
   stdio:['ignore','pipe','inherit']
  })
  t.after(async()=>{svr.kill();if(svr.exitCode===null)await once(svr,'exit');fs.rmSync(dir,{recursive:true,force:true})})

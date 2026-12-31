@@ -40,10 +40,16 @@ test('Shield holds on a frozen live source, then safely returns without losing t
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'signal-quality-'))
  const children=[]
  let relay
- t.after(()=>{
+ t.after(async()=>{
   relay?.stop()
-  for(const p of children)p.kill('SIGKILL')
-  fs.rmSync(dir,{recursive:true,force:true})
+  await Promise.all(children.map(async p=>{
+   if(p.exitCode===null&&p.signalCode===null){
+    p.kill('SIGKILL')
+    await once(p,'exit')
+   }
+  }))
+  // The relay's own FFmpeg child may still be releasing its Windows handles.
+  await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:5})
  })
  function child(bin,args){
   const p=spawn(bin,args,{stdio:['pipe','pipe','ignore']})

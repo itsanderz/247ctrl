@@ -1,0 +1,5 @@
+# Keep scripts, generated docs and the SHA-256 pinned deployment assets reproducible.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.woff2 binary

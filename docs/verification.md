@@ -10,6 +10,17 @@ Without MEDIAMTX, the standard suite still checks publisher recovery but skips l
 
 The recovery test generates 1920×1080 video at 60 fps with solid colors and silent audio. It interrupts a local receiver, checks the second publisher remains independent, then kills and restarts the live input. The receiver checks decoded picture brightness, connection survival and publisher retry count. Times include polling and buffering. The test does not measure audio quality or end-to-end platform availability.
 
+## Windows
+
+The installer checks use Bash from Git for Windows and Python 3 with the `lzma` module. Make sure `git`, `python3`, `ffmpeg` and `ffprobe` are on your PATH. Run the suite from a normal PowerShell session. If Windows denies file symlink creation, the tests use directory junctions.
+
+For the optional live switching checks, set `MEDIAMTX` to your extracted executable for the current session.
+
+```powershell
+$env:MEDIAMTX = 'C:\Tools\mediamtx.exe'
+npm test
+```
+
 ## Local checks for 0.9.0
 
 A simulated day with five-second scheduler ticks and mocked Twitch responses exercised 2,880 status checks, three private replay starts and two stops. Workflow tests also cover missing credentials, malformed responses, scheduling gaps, API errors and late responses after disarming. These checks do not measure Twitch latency.

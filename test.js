@@ -6,6 +6,29 @@ import {setTimeout as pause} from 'node:timers/promises'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+// Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
+const listen=['-listen','1','-timeout','30']
+
+test('Documentation builds identically from CRLF and LF and detects stale output',t=>{
+ const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'247-docs-'))
+ t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}))
+ for(const dir of ['docs','public'])fs.mkdirSync(path.join(cwd,dir))
+ fs.copyFileSync('docs/build.mjs',path.join(cwd,'docs/build.mjs'))
+ const output=path.join(cwd,'public/docs.html')
+ const read=file=>fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
+ const run=(...args)=>execFileSync(process.execPath,['docs/build.mjs',...args],{cwd,stdio:'pipe'})
+ for(const eol of ['\n','\r\n']){
+  for(const file of ['docs/guide.md','public/index.html','public/docs.html']){
+   fs.writeFileSync(path.join(cwd,file),read(file).replaceAll('\n',eol))
+  }
+  run('--check')
+  run()
+  assert.equal(fs.readFileSync(output,'utf8'),read('public/docs.html'))
+ }
+ fs.appendFileSync(output,'stale')
+ assert.throws(()=>run('--check'),/Run npm run build:docs/)
+})
+
 for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hosted playlist and RTMP delivery',{timeout:45000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-')),port=hosted?33249:33248
  const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir,SITE_URL:hosted?'https://preview.example.org':''}
@@ -57,7 +80,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  for(const path of ['/api/workflow','/workflow.css','/workflow.js'])assert.equal((await get(path)).status,hosted?404:200)
  assert.equal((await get('/api/logs')).status,hosted?404:200)
  const src=Buffer.from(await (await get('/source')).arrayBuffer())
- const list=execFileSync('tar',['tzf','-'],{input:src}).toString()
+ const list=execFileSync('tar',['tzf','-'],{input:src,encoding:'utf8'}).replaceAll('\r\n','\n')
  assert.deepEqual(list.trim().split('\n').sort(),JSON.parse(fs.readFileSync('docs/source.json')).sort())
  assert.match(list,/public\/index.html/);assert.doesNotMatch(list,/feedback.jsonl|activity.json|state.json|waitlist.jsonl|\.fonts|\.hetzner-token/)
  for(const member of ['Start 247.command','Start 247.cmd','Start 247.sh','bin/desktop.mjs','desktop/build-deb.sh','SETUP.txt','skills/setup-247/SKILL.md','healthcheck.js'])assert.ok(list.split('\n').includes(member))
@@ -145,7 +168,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
  assert.equal((await (await get('/api/workflow')).json()).enabled,false)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
- const sink=spawn('ffmpeg',['-v','error','-listen','1','-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
+ const sink=spawn('ffmpeg',['-v','error',...listen,'-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
  t.after(()=>sink.kill('SIGKILL'));await pause(650)
  await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
  await assert.rejects(post('rehearse'),/Local test/)
@@ -188,7 +211,7 @@ test('active handoff keeps the first receiver connected and rejects stale sessio
  const frames=[0,0]
  const receivers=outputs.map((o,i)=>{
   // Count decoded pixels. Stream-copy progress can omit frame counters.
-  const p=start('ffmpeg',['-v','error','-listen','1','-analyzeduration','200000','-i',o.url,
+  const p=start('ffmpeg',['-v','error',...listen,'-analyzeduration','200000','-i',o.url,
    '-map','0:v:0','-vf','scale=2:2,format=gray','-threads','1','-f','rawvideo','pipe:1'])
   p.stdout.on('data',b=>{frames[i]+=b.length/4})
   return p
@@ -263,7 +286,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await api('output',{name:'test',url:out})
  await assert.rejects(api('output',{name:'another',url:out}),/unique/)
  const secondURL='rtmp://127.0.0.1:33257/live/private-second'
- const second=spawn('ffmpeg',['-nostdin','-v','error','-listen','1','-analyzeduration','200000','-i',secondURL,'-map','0:v:0','-map','0:a:0','-progress','pipe:1','-f','null','-'])
+ const second=spawn('ffmpeg',['-nostdin','-v','error',...listen,'-analyzeduration','200000','-i',secondURL,'-map','0:v:0','-map','0:a:0','-progress','pipe:1','-f','null','-'])
  children.push(second)
  let timestampError=false
  second.stderr.on('data',b=>{if(/non.?monoton|invalid.*dts/i.test(b.toString()))timestampError=true})
@@ -281,7 +304,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await until(s=>s.jobs[0]?.status==='retrying')
  let frames=0,bright=false
  function receiver(){
-  const sink=ff('-listen','1','-analyzeduration','200000','-i',out,'-vf','scale=2:2,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1')
+  const sink=ff(...listen,'-analyzeduration','200000','-i',out,'-vf','scale=2:2,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1')
   sink.stdout.on('data',b=>{frames+=b.length/4;bright=b.at(-1)>120})
   return sink
  }
@@ -331,7 +354,9 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await until(s=>s.jobs[0]?.status==='retrying')
  await until(s=>received>prior+20&&s.jobs[1].retries===0)
  assert.equal(timestampError,false,'Receiver timestamps must advance during queue changes')
- await api('stop',{});await until(s=>!s.jobs.length)
+ await api('stop',{})
+ // A stopped or rejected reader must release its private concat list.
+ await until(s=>!s.jobs.length&&!fs.readdirSync(dir).some(f=>/^(?:next-)?reader-.*\.txt$/.test(f)))
  await api('remove',{id:white.id})
  await api('drop',{id:(await api('state')).outputs[1].id})
  if(!process.env.MEDIAMTX){t.diagnostic('Set MEDIAMTX for live switching checks');return}
@@ -423,13 +448,10 @@ test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-vod-'))
  const file=dir+'/fixture.ts'
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',file])
- fs.writeFileSync(dir+'/yt-dlp',`#!/usr/bin/env node
-const url=process.argv.at(-1)
-if(url==='https://www.twitch.tv/videos/124')setInterval(()=>{},1000)
-else if(url==='https://www.twitch.tv/videos/123')require('fs').createReadStream(process.env.DATA_DIR+'/fixture.ts').pipe(process.stdout)
-else process.exit(1)
-`,{mode:0o700})
- const server=spawn(process.execPath,['server.js'],{env:{...process.env,SITE_ONLY:'0',PORT:'33258',DATA_DIR:dir,PATH:dir+':'+process.env.PATH},stdio:['ignore','pipe','inherit']})
+ // Satisfy installed() without ever invoking the machine's real downloader.
+ fs.writeFileSync(path.join(dir,process.platform==='win32'?'yt-dlp.exe':'yt-dlp'),'',{mode:0o700})
+ const env={...process.env,SITE_ONLY:'0',PORT:'33258',DATA_DIR:dir,PATH:dir+path.delimiter+process.env.PATH}
+ const server=spawn(process.execPath,['--import','./test-support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
  t.after(async()=>{server.kill();if(server.exitCode===null)await once(server,'exit');fs.rmSync(dir,{recursive:true,force:true})})
  await once(server.stdout,'data')
  const api=(path,body)=>fetch('http://127.0.0.1:33258/api/'+path,body?{method:'POST',headers:{'x-247':'1'},body:JSON.stringify(body)}:{})
@@ -495,10 +517,15 @@ test('SRT caller publishes decodable MPEG-TS to a local listener',{timeout:24000
  const listener=spawn('ffmpeg',['-v','error','-i',port+'?mode=listener','-map','0:v','-map','0:a','-t','1','-f','framecrc','pipe:1'])
  let job,records=''
  listener.stdout.on('data',c=>records+=c)
- t.after(()=>{job?.stop();listener.kill('SIGKILL');fs.rmSync(dir,{recursive:true,force:true})})
+ const stopped=Promise.withResolvers()
+ t.after(async()=>{
+  listener.kill('SIGKILL')
+  if(job){job.stop();await stopped.promise}
+  fs.rmSync(dir,{recursive:true,force:true})
+ })
  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','3','-c:v','libx264','-c:a','aac',dir+'/sample.mp4'])
  fs.writeFileSync(dir+'/queue.txt','file sample.mp4\n')
- job=supervise({name:'local',url:port+'?mode=caller&latency=200000'},dir,null,()=>{},()=>{})
+ job=supervise({name:'local',url:port+'?mode=caller&latency=200000'},dir,null,()=>{},stopped.resolve)
  const [code]=await once(listener,'close',{signal:AbortSignal.timeout(15000)})
  assert.equal(code,0)
  for(const stream of ['0,','1,'])assert.ok(records.split('\n').filter(x=>x.startsWith(stream)).length>15)
@@ -600,20 +627,10 @@ test('Webhook backoff survives restart and preserves incident order',async t=>{
 
 test('Always on restores the old queue until the scheduled time', {timeout:30000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'planned-'))
- // Stall exactly one replacement reader without touching the original reader.
- fs.writeFileSync(dir+'/ffmpeg',`#!/bin/sh
-case "$*" in
- *next-*.txt*) if [ -f "$DATA_DIR/delay" ]; then
-   rm "$DATA_DIR/delay"
-   exec sleep 10
- fi ;;
-esac
-PATH="$ORIGINAL_PATH" exec ffmpeg "$@"
-`,{mode:0o700})
- const env={...process.env,PATH:dir+path.delimiter+process.env.PATH,ORIGINAL_PATH:process.env.PATH,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
+ const env={...process.env,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
  let child
  async function start(){
-  child=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
+  child=spawn(process.execPath,['--import','./test-support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
   await once(child.stdout,'data')
  }
  async function close(){if(child?.exitCode===null&&child.kill())await once(child,'exit')}

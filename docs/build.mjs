@@ -1,8 +1,10 @@
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
-const guide=fs.readFileSync('docs/guide.md','utf8')
-const logo=fs.readFileSync('public/index.html','utf8').match(/<svg .*?<\/svg>/)[0]
+// Existing Windows checkouts may still use CRLF after pulling .gitattributes.
+const read=file=>fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
+const guide=read('docs/guide.md')
+const logo=read('public/index.html').match(/<svg .*?<\/svg>/)[0]
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 // The guide uses only H2 headings, paragraphs, flat lists, bold and inline code.
 const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>')
@@ -42,5 +44,5 @@ const html=`<!doctype html>
 ${content}
 <div class="bottom"><a href="#query">Back to search ↑</a><a href="/setup-prompt">AI setup prompt ↗</a></div></main></div></body></html>\n`
 if(process.argv.includes('--check')){
- if(fs.readFileSync('public/docs.html','utf8')!==html)throw Error('Run npm run build:docs')
+ if(read('public/docs.html')!==html)throw Error('Run npm run build:docs')
 }else fs.writeFileSync('public/docs.html',html)

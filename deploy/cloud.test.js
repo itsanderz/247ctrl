@@ -3,27 +3,30 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {spawn,execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
-import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
-const read=f=>readFileSync(new URL(f,here),'utf8')
+const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
 test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
  assert.ok(Buffer.byteLength(script)<=32768)
- execFileSync('bash',['-n'],{input:script})
- execFileSync('bash',['-n'],{input:read('install.sh')})
+ // Windows' system bash.exe is a WSL launcher, which may have no running VM.
+ const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
+ const bash=gitBash&&existsSync(gitBash)?gitBash:'bash'
+ execFileSync(bash,['-n'],{input:script})
+ execFileSync(bash,['-n'],{input:read('install.sh')})
  const blob=script.match(/b85decode\('([^']+)'/)[1]
  const files=JSON.parse(execFileSync('python3',['-c','import sys,lzma,base64;sys.stdout.buffer.write(lzma.decompress(base64.b85decode(sys.stdin.buffer.read())))'],{input:blob}))
- for(const path of ['assistant.mjs','diagnostic-tools.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
+ for(const path of ['relay.js','stinger.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
  const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
- for(const path of ['server.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+ for(const path of ['server.js','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
  for(const [,digest,path] of manifest){

@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process'
+import {existsSync} from 'node:fs'
 import {promisify} from 'node:util'
 import {unlink,link,stat} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
@@ -7,6 +8,15 @@ import {parseProfile,probeAny} from './conform.mjs'
 
 const run=promisify(execFile)
 let hasDrawtext=null
+
+// Standalone Windows FFmpeg builds may ship drawtext without a Fontconfig
+// installation. Give FreeType a system font directly, escaping the drive colon.
+function drawtextFont(){
+ if(process.platform!=='win32')return ''
+ const fonts=resolve(process.env.SystemRoot||'C:/Windows','Fonts')
+ const file=['segoeui.ttf','arial.ttf'].map(name=>resolve(fonts,name)).find(existsSync)
+ return file?`fontfile='${file.replaceAll('\\','/').replace(':','\\:')}':`:''
+}
 
 async function checkDrawtext(){
  if(hasDrawtext!==null)return hasDrawtext
@@ -64,14 +74,15 @@ export async function generateStinger(output,{
  ]
 
  if(draw){
+  const font=drawtextFont()
   const sTop=Math.max(16,Math.round(height*0.032))
   const sMain=Math.max(24,Math.round(height*0.068))
   const sSub=Math.max(14,Math.round(height*0.028))
   const tx=padX+Math.round(width*0.04)
   vfParts.push(
-   `drawtext=text='${escapeDrawtext(channelName+'  ·  '+headline)}':fontcolor=0xcab7ff:fontsize=${sTop}:x=${tx}:y=${cardY+Math.round(cardH*0.16)}`,
-   `drawtext=text='${escapeDrawtext(title)}':fontcolor=0xffffff:fontsize=${sMain}:x=${tx}:y=${cardY+Math.round(cardH*0.40)}`,
-   `drawtext=text='${escapeDrawtext(subtitle)}':fontcolor=0xb9b6c9:fontsize=${sSub}:x=${tx}:y=${cardY+Math.round(cardH*0.72)}`
+   `drawtext=${font}text='${escapeDrawtext(channelName+'  ·  '+headline)}':fontcolor=0xcab7ff:fontsize=${sTop}:x=${tx}:y=${cardY+Math.round(cardH*0.16)}`,
+   `drawtext=${font}text='${escapeDrawtext(title)}':fontcolor=0xffffff:fontsize=${sMain}:x=${tx}:y=${cardY+Math.round(cardH*0.40)}`,
+   `drawtext=${font}text='${escapeDrawtext(subtitle)}':fontcolor=0xb9b6c9:fontsize=${sSub}:x=${tx}:y=${cardY+Math.round(cardH*0.72)}`
   )
  }
 

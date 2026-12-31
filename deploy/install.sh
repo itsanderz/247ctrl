@@ -37,7 +37,7 @@ aa5721c5c243c086a5714a9fa6a99b39ee3159c3905adfa8475fe6ae51a48bb3  reliability.mj
 075d8a1d4e4cc8bc989fc3dd9d2650c78af3db6277c4aa48a2462d009c6e042e  vault.mjs
 3ac99d6d2212a039e4ae4f6dc403af5296432184d3f16c4c7d8b722358842c8b  conform.mjs
 6eba402787047ce765ef3b203e5d271acfc46da57702511a6a0a22a167b8e991  bus.mjs
-502f43f6353cb62053782256709cf558489379ea3ee4d8559324dcf1638c06fb  stinger.mjs
+72b0e96d2aba5782a2f7d0bbf56cb77117cf373b1f1c64470df6d4a6a6150195  diagnostic-tools.mjs
 211390330f6b98bf90c828e7063d0150e8dceb781e3bc3ee85119deddfb1f648  audience.mjs
 01dc1b1c1775c8871c632e445c550e15202b3a3ee7dbf51ddc182bdb929e8b23  platforms.mjs
 c2a34b0c2651b6210a18aec326f46d636d38c4d28713cad468efe060f6f26968  library.mjs
@@ -65,7 +65,8 @@ f1696bfb9546b0361577024e7b3974135b00fd7df948a9bb9c34cdee86d16f51  public/workflo
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
 663f8b609ec7b9cc63ebda230ff7249c6711bc1a36525d752c1a9e30103a4479  server.js
-4375decd5a4071a96d6495ebab7d6b22a5b879d021ed26a8f0021188139304d5  relay.js
+1a86821a028f097e3a85c0dfe7ee692b2e1283a9facd8b533d6de5ecb213b83f  assistant.mjs
+44419c796ab2b035b3816ac270d2cf48c23886ae5da07edbf82c280d80988b7a  public/remote.html
 150c7d6e5f206f659de34dbf5a2e2ddd4bff65467d2131a8d10c879a9639de1e  supervisor.js
 d27d0dc8eea4fa8380870eec22af9184cedd794d29d0f67ed116177dec7103e1  affiliate.mjs
 7aaf17f53d67c0cbf4036cb9906989ed6e66a7d8fc2bb16afcf0c95fc33ac0de  public/icons.js
@@ -77,7 +78,7 @@ d87ae3b6a05f4aabc95114a8107f9ed69577b37c6992135ed472717de69371f0  captions.mjs
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/8f343160717630fc89868a7b4e86ce3d865c87cf/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/a7c9f5ddd68f1a29f495d49c74dd87d2b8027c04/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
