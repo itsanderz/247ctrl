@@ -747,7 +747,9 @@ test('Dashboard library deltas reconstruct missed edits and recover after a fail
   assert.equal(responses.length,1,'a valid update should not trigger a second fetch')
   const wire=responses[0]
   assert.doesNotMatch(JSON.stringify(wire),/"digest"/)
-  for(const key of ['videos','ratings','cues','review'])assert.deepEqual(structuredClone(merged[key]),full[key],key)
+  for(const key of ['videos','ratings','cues','review','outputs','settings','qualityPolicy','rotator','amazonStorefronts'])
+   assert.deepEqual(structuredClone(merged[key]),full[key],key)
+  assert.deepEqual(structuredClone(merged.epg.blocks),full.epg.blocks)
   if(wire.libraryDelta)for(const key of ['videos','ratings','cues'])assert.ok(!(key in wire))
   return wire
  }
@@ -755,6 +757,25 @@ test('Dashboard library deltas reconstruct missed edits and recover after a fail
  assert.equal(initial.videos.length,3)
  assert.deepEqual(legacy.videos,initial.videos)
  assert.equal((await state(legacy.libraryRevision)).videos,undefined)
+ // The existing delta protocol sends configuration on every read. Only
+ // clients that acknowledge the current state revision can reuse it.
+ const staticKeys=['outputs','settings','qualityPolicy','rotator','amazonStorefronts','epg']
+ const readWire=async({libraryRevision,stateRevision})=>(await fetch(base+'/api/state',{headers:{
+  'X-247-Delta':'1','X-247-Library':libraryRevision,...stateRevision?{'X-247-State':stateRevision}:{}
+ }})).json()
+ const oldClient=await readWire({libraryRevision:initial.libraryRevision})
+ for(const key of staticKeys)assert.deepEqual(oldClient[key],initial[key],key)
+ await post('public/react',{kind:'fire'})
+ const same=await poll()
+ for(const key of [...staticKeys,'videos','libraryDelta'])assert.ok(!(key in same),key)
+ for(const key of ['jobs','events','alerts','serverTime','review','queueChanged','queueEditable','pairedRemotes'])
+  assert.ok(key in same,key)
+ assert.equal(same.audience.reactions.fire,1)
+ assert.equal(same.pausedUpload,false)
+ await post('transfer',{action:'begin',name:'test.mp4',size:4,preset:'original'})
+ assert.equal((await readWire(initial)).pausedUpload,true)
+ await post('transfer',{action:'discard'})
+ assert.equal((await readWire(initial)).pausedUpload,false)
  await post('settings',{channelName:'Archive'})
  const channel=await poll()
  assert.equal(channel.settings.channelName,'Archive')
@@ -762,6 +783,19 @@ test('Dashboard library deltas reconstruct missed edits and recover after a fail
  assert.equal(channel.libraryRevision,initial.libraryRevision)
  for(const key of ['videos','ratings','cues','libraryDelta'])assert.ok(!(key in channel))
  assert.deepEqual((await state(legacy.libraryRevision)).videos,initial.videos)
+ const stale=await readWire(initial)
+ for(const key of staticKeys)assert.deepEqual(stale[key],channel[key],key)
+ const {slot}=await post('sponsors/slot',{title:'Test sponsor'})
+ await post('sponsors/trigger',{slotId:slot.id})
+ const active=await readWire(channel)
+ assert.equal(active.rotator.slots[0].impressions,1)
+ assert.equal(active.activeSponsor.slotId,slot.id)
+ await post('sponsors/clear',{})
+ const cleared=await readWire(active)
+ assert.equal(cleared.stateRevision,active.stateRevision)
+ assert.equal(cleared.rotator,undefined)
+ assert.equal(cleared.activeSponsor,null)
+ assert.equal(cleared.audience.activeCue,null)
 
  await post('public/rate',{videoId:'b',stars:2})
  await post('public/rate',{videoId:'b',stars:5})

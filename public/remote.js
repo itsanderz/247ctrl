@@ -199,35 +199,21 @@ function queueRow(v,i,isNow,editable,cueCount,rating){
 }
 
 let lastQueue,lastDrops
+const showQueue=playlistRows($('qList'))
 function renderQueue(s,running,editable,nowClip){
  const {libraryRevision:revision,libraryDelta:delta,videos=[]}=s
  const current=running&&nowClip?.id
  const mode=JSON.stringify([running,editable,current])
  const sameMode=revision&&lastQueue?.mode===mode
  if(sameMode&&revision===lastQueue.revision)return
- const list=$('qList')
- const makeRow=(v,i)=>queueRow(v,i,v.id===current,editable,s.cues?.[v.id]?.length,s.ratings?.[v.id])
- // Positions remain valid only for a delta based on the last successful paint.
- if(sameMode&&delta&&delta.base===lastQueue.revision&&!delta.order.length){
-  const changed=new Set([...delta.videos.map(v=>v.id),...Object.keys(delta.ratings),...Object.keys(delta.cues)])
-  for(const id of changed){
-   const i=lastQueue.positions.get(id)
-   if(i!==undefined)list.children[i].replaceWith(makeRow(videos[i],i))
-  }
-  lastQueue.revision=revision
-  return
- }
- const positions=new Map()
- list.replaceChildren()
- if(!videos.length){
+ const partial=sameMode&&delta&&delta.base===lastQueue.revision&&!delta.order.length
+ const {ratings,cues}=s
+ showQueue(videos,(v,i)=>queueRow(v,i,v.id===current,editable,cues?.[v.id]?.length,ratings?.[v.id]),partial?delta:null)
+ if(!videos.length&&!partial){
   const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
-  list.append(p)
+  $('qList').append(p)
  }
- videos.forEach((v,i)=>{
-  positions.set(v.id,i)
-  list.append(makeRow(v,i))
- })
- lastQueue={revision,mode,positions}
+ lastQueue={revision,mode}
 }
 
 function renderDrops(cues,activeId){

@@ -1,5 +1,13 @@
 # Playback verification
 
+## Five local receivers
+
+Run `node scripts/benchmark-playout.mjs --seconds 120` with Node 22+, FFmpeg and ffprobe on the path and a temporary directory that supports hard links. The benchmark creates its own temporary state, binds to loopback and generates a four-second 720p30 test pattern with a 2 Mbps H.264 target and AAC audio. It queues 10,000 entries backed by hard links to copies of that pattern, streams to five local RTMP receivers, adds viewer reactions and ratings and delays dashboard reads by 500 ms.
+
+The JSON report lists CPU as a percentage of one logical core, resident memory in MiB, refresh gaps, and decoded frame and audio rates per receiver. Worker totals use operating system counters on Windows and Linux when available. The checks require healthy publishers, advancing playback, gaps under two seconds, at least 27 fps and 38 audio packets per second per receiver, and less than 128 MiB of peak server memory growth during the sample. Use a longer run to investigate long-term growth. Results describe this local workload only.
+
+## Recovery suite
+
 Run with Node.js 22+, FFmpeg with libx264, ffprobe and MediaMTX 1.23.0. Use a machine with free local test ports. From the repository root run:
 
 ```sh

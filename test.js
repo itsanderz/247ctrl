@@ -45,10 +45,80 @@ test('Slow dashboard and phone reads make progress during a burst and queue only
  assert.equal(peak,1)
 })
 
+test('Large playlists keep controls bounded across scrolling, offscreen edits and list shrinkage',()=>{
+ const listeners=new Map()
+ let next
+ function element(){
+  return {
+   style:{},children:[],attrs:{},scrollTop:0,clientHeight:500,scrollHeight:800000,
+   setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},
+   addEventListener(k,v){listeners.set(k,v)},removeEventListener(k){listeners.delete(k)},
+   append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node)}},
+   replaceChildren(){this.children=[]},
+   insertBefore(node,before){node.parent=this;this.children.splice(this.children.indexOf(before),0,node)},
+   remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)},
+   replaceWith(node){node.parent=this.parent;this.parent.children[this.parent.children.indexOf(this)]=node},
+   getBoundingClientRect(){return {top:0}}
+  }
+ }
+ const list=element()
+ const update=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;playlistRows(list)',{
+  list,document:{createElement:element},requestAnimationFrame(task){next=task;return 1}
+ })
+ const videos=Array.from({length:10000},(_,i)=>({id:String(i)}))
+ const draw=(v,i)=>Object.assign(element(),{id:v.id,title:v.title,index:i})
+ const rows=()=>list.children.flatMap(block=>block.children)
+ const jump=y=>{list.scrollTop=y;listeners.get('scroll')();next()}
+ update(videos,draw)
+ assert.equal(rows()[0].id,'0')
+ assert.equal(rows()[0].attrs['aria-setsize'],10000)
+ const first=rows()[0]
+ const changed=videos.with(9999,{id:'9999',title:'updated'})
+ update(changed,draw,{videos:[changed.at(-1)],cues:{},ratings:{}})
+ assert.equal(rows()[0],first)
+ for(const y of [400000,398720,396160,0,799500]){
+  jump(y)
+  const mounted=rows()
+  assert.ok(mounted.length<=48)
+  assert.ok(mounted.some(r=>r.index===Math.floor(y/80)))
+  assert.ok(mounted.every((r,i)=>r.index===mounted[0].index+i))
+ }
+ assert.equal(rows().at(-1).title,'updated')
+ assert.equal(rows().at(-1).attrs['aria-posinset'],10000)
+ update(videos.slice(0,3),draw)
+ assert.deepEqual(list.children.map(r=>r.id),['0','1','2'])
+ assert.equal(listeners.size,0)
+ assert.equal(list.style.maxHeight,'')
+})
+
+test('Versioned settings reuse only complete matches and never mask new live status',async()=>{
+ const config={outputs:[],rotator:{},epg:{blocks:[]},amazonStorefronts:[],qualityPolicy:[],settings:{channelName:'A'}}
+ const first={libraryRevision:'a',videos:[],ratings:{},cues:{},stateRevision:'1',review:'old',...config}
+ const updates=[first,{libraryRevision:'a',stateRevision:'1',review:'new',jobs:[{}]},
+  {libraryRevision:'a',stateRevision:'2',settings:{channelName:'partial'}},
+  {...first,stateRevision:'2',settings:{channelName:'B'}},
+  {libraryRevision:'a',stateRevision:'2',settings:{channelName:'mixed'}},first]
+ const sent=[]
+ const read=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;()=>readState(++stateRequest)',{
+  fetch:async(url,{headers})=>{
+   sent.push([headers['X-247-Library'],headers['X-247-State']])
+   return {ok:true,json:async()=>updates.shift()}
+  }
+ })
+ await read()
+ const fresh=await read()
+ assert.equal(fresh.settings,config.settings)
+ assert.equal(fresh.review,'new')
+ assert.equal(fresh.jobs.length,1)
+ assert.equal((await read()).settings.channelName,'B')
+ assert.equal((await read()).settings.channelName,'A')
+ assert.deepEqual(sent,[['initial',undefined],['a','1'],['a','1'],['initial',undefined],['a','2'],['initial',undefined]])
+})
+
 test('Phone queue upgrades from full snapshots and replaces only rows affected by edits',()=>{
  const source=fs.readFileSync('public/remote.js','utf8')
  const list={children:[],replaceChildren(){this.children=[]},append(row){this.children.push(row)}}
- const render=vm.runInNewContext(source.slice(source.indexOf('let lastQueue,'),source.indexOf('function renderDrops('))+'\n;renderQueue',{
+ const render=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n'+source.slice(source.indexOf('let lastQueue,'),source.indexOf('function renderDrops('))+'\n;renderQueue',{
   $:()=>list,
   queueRow:(v,i,current,editable,cues,rating)=>({id:v.id,cues,rating,editable,replaceWith(row){list.children[i]=row}})
  })

@@ -251,5 +251,5 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   try{play(w.target==='rehearsal',playlist);status='Running · '+w.target}
   catch{pause();note('Autopilot could not start. Check media and destinations.','error')}
  }
- return {configure,view,tick,pause,enabled}
+ return {configure,view,tick,pause,enabled,get encoreLive(){return status.includes('Creator live')}}
 }

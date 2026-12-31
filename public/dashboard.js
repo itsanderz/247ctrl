@@ -37,7 +37,20 @@ rules.onsubmit=async e=>{
  if(await action('quality',{policy}))$('#ruleStatus').textContent='Saved for the next start'
 }
 function el(tag,label,fn){const e=document.createElement(tag);e.textContent=label;if(fn)e.onclick=fn;return e}
-function row(parent,...items){let r=el('div','');r.className='row';r.append(...items);$(parent).append(r)}
+function row(...items){const r=el('div','');r.className='row';r.append(...items);return r}
+const showVideos=playlistRows($('#videos'))
+function previewClip({id,duration}){
+ $('#clipPlayer video').src='/video/'+id
+ setupTrim(id,duration,data.jobs.length||data.importing||uploading||data.armed)
+ $('#clipPlayer').showModal()
+}
+function videoRow({id,name,duration,size},i){
+ const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>previewClip({id,duration}))
+ const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
+ up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===data.videos.length-1;up.title='Move up';down.title='Move down'
+ const busy=data.jobs.length||data.importing||uploading
+ return row(preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
+}
 async function action(path,body={},upload=false){
  try{
  const r=await fetch('/api/'+path,{method:'POST',headers:{'X-247':'1',...(upload?{'X-Name':encodeURIComponent(body.name),'X-Prepare':$('#quality').value}:{})},body:upload?body:JSON.stringify(body)})
@@ -76,7 +89,7 @@ async function refreshState(){
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
  const r=data.relay
  renderRules(r?.quality,busy)
- const seconds=videos.reduce((sum,v)=>sum+(v.duration||0),0)
+ const {seconds}=playlistTotals(videos)
  const healthy=jobs.filter(j=>j.status==='running'&&data.serverTime-j.updated<5000).length
  $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
  $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
@@ -143,14 +156,9 @@ async function refreshState(){
  if(controls===rowControls&&(videos===previous?.videos||
     delta&&delta.base===previous?.libraryRevision&&!delta.order.length))return
  rowControls=controls
- $('#videos').replaceChildren();$('#outputs').replaceChildren()
- videos.forEach(({id,name,duration,size},i)=>{
- const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;setupTrim(id,duration,busy||data.armed);$('#clipPlayer').showModal()})
- const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
- up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===videos.length-1;up.title='Move up';down.title='Move down'
- row('#videos',preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
- })
- outputs.forEach(({id,name})=>row('#outputs',el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))]))
+ showVideos(videos,videoRow)
+ $('#outputs').replaceChildren()
+ outputs.forEach(({id,name})=>$('#outputs').append(row(el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))])))
  }catch{
   if(request!==stateRequest)return
   last=rowControls=''
@@ -337,7 +345,7 @@ $('#help247').onclick=async()=>{
 }
 $('#cover').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
- if(data?.videos.length)$('#videos button')?.click()
+ if(data?.videos.length)previewClip(data.videos[0])
  else $('#upload').click()
 }
 for(let i=0;i<54;i++){

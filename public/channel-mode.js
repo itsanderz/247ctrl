@@ -1012,7 +1012,7 @@
 
 
  let savedSettings,savedTiming,clipRevision,clipControls
- const clipRows=new Map()
+ const showClips=playlistRows($('cmClips'))
  function clipRow(v,busy){
    const item=document.createElement('div');item.className='cmClip'
    const meta=document.createElement('div')
@@ -1050,7 +1050,6 @@
    }
    acts.append(enhBtn,scanBtn,delBtn)
    item.append(meta,acts)
-   clipRows.set(v.id,{item,video:v})
    return item
  }
 
@@ -1127,21 +1126,10 @@
   const rebuild=!partial&&(!s.libraryRevision||clipRevision!==s.libraryRevision||controls!==clipControls)
   if(rebuild||partial&&delta.videos.length){
    $('cmRotation').hidden=!s.videos?.length
-   const unplayed=(s.videos||[]).filter(v=>!v.lastAiredAt).length
+   const {unplayed}=playlistTotals(s.videos||[])
    $('cmRotation').textContent=unplayed?unplayed+(unplayed===1?' entry has':' entries have')+' no broadcast history. Choose Least recently aired in Autopilot to play these first.':'Every playlist entry has broadcast history.'
   }
-  if(rebuild){
-   const clips=$('cmClips')
-   clips.replaceChildren()
-   clipRows.clear()
-   for(const v of s.videos||[])clips.append(clipRow(v,busy))
-  }else if(partial){
-   const changed=new Map(delta.videos.map(v=>[v.id,v]))
-   for(const id of new Set([...changed.keys(),...Object.keys(delta.ratings),...Object.keys(delta.cues)])){
-    const row=clipRows.get(id)
-    if(row)row.item.replaceWith(clipRow(changed.get(id)||row.video,busy))
-   }
-  }
+  if(rebuild||partial)showClips(s.videos||[],v=>clipRow(v,busy),partial?delta:null)
   clipRevision=s.libraryRevision
   clipControls=controls
 

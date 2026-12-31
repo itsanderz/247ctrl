@@ -140,6 +140,7 @@
   "public/remote.html",
   "public/remote.js",
   "public/state.js",
+  "scripts/benchmark-playout.mjs",
   "public/channel-mode.js",
   "public/channel-mode.css",
   "deploy/coolify.yaml",

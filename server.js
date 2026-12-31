@@ -78,7 +78,9 @@ state.epgBlocks??=DEFAULT_BLOCKS
 state.rotator??=defaultRotatorState()
 const pairing=hosted?null:createRemotePairing({dir,vault})
 const library=libraryChanges(state)
-let stateRevision=randomUUID(),pollReview
+// Only GET polls reuse these results. Any save or committed queue switch
+// drops the cache. Mutating endpoints always check the current queue directly.
+let stateRevision=randomUUID(),pollCache={}
 let broadcastStartedAt=0
 let chatHub=null,chatHubStatus={twitch:'',kick:'',youtube:''},chatVoterStatus=''
 const rotator=hosted?null:createSponsorRotator({
@@ -96,7 +98,7 @@ const audience=hosted?null:createAudience({
   settings:state.settings,
   shortBase:origin||'',
   mode:jobs.length?(testing?'test':'broadcast'):'idle',
-  encoreLive:Boolean(pilot?.view?.()?.status?.includes('Creator live')),
+  encoreLive:Boolean(pilot?.encoreLive),
   ...playback(),
   // The guide summary also depends on settings and sponsor slots.
   libraryRevision:stateRevision,
@@ -166,7 +168,7 @@ function syncChatVoter(){
 const save=change=>{
  // Invalidate in-memory views even if writing the new state fails.
  stateRevision=randomUUID()
- pollReview=undefined
+ pollCache={}
  try{
   const payload=vault?vault.encryptState(state):state
   fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
@@ -252,7 +254,7 @@ function releaseIfFailed(){
 const uploads=intake(dir)
 if(!hosted){
  const sweep=()=>{
-  if(!busy)try{uploads.expire()}catch{note('Could not clear expired upload. Check storage permissions.','warning')}
+  if(!busy)try{pollCache.storage=undefined;uploads.expire()}catch{note('Could not clear expired upload. Check storage permissions.','warning')}
  }
  sweep()
  setInterval(sweep,3600000).unref()
@@ -452,9 +454,9 @@ function queueFile(list){
   return "file '"+v.id+".mp4'"
  }).join('\n')+'\n'
 }
-function canUpdate(){
+function canUpdate(cache={}){
  return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&
-  (activeList.length!==state.videos.length||activeList.some((v,i)=>v.id!==state.videos[i].id)))
+  (cache.changed??=activeList.length!==state.videos.length||activeList.some((v,i)=>v.id!==state.videos[i].id)))
 }
 function updateQueue(d,restore=false){
  check(!busy&&(restore||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
@@ -480,7 +482,7 @@ function updateQueue(d,restore=false){
    if(ok){
     activeList=list;lastPlay='';positionStore=nextPosition
     currentQueue=key
-    pollReview=undefined
+    pollCache={}
     lastGuide=undefined
     if(!state.switchPlan&&bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
    }
@@ -538,6 +540,16 @@ function review(){
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
 }
+// Disk metadata can block the server on slow storage. Share one display
+// sample for up to a second between polling clients, never for admission,
+// during active transfers, or across transfer state changes.
+function storageStatus(share){
+ const now=performance.now()
+ if(share&&pollCache.storage?.until>now)return pollCache.storage.fields
+ const fields={freeBytes:diskFree(),pausedUpload:fs.existsSync(dir+'/.upload.json')}
+ if(share)pollCache.storage={fields,until:now+1000}
+ return fields
+}
 // Only cache display labels. Scan and attachment authorize against fresh roots.
 let rootLabels=[],labelsExpire=0
 function libraryLabels(){
@@ -563,12 +575,12 @@ async function rehearsal(){
 function snapshot(){
  return JSON.stringify([state.videos.map(v=>v.id),state.outputs.map(o=>o.id),state.live,state.qualityPolicy])
 }
-function promotionReady(){
+function promotionReady(cache={}){
  const r=relay?.state,now=Date.now()
  return Boolean(standby&&jobs.length===(standby.active||1)&&testing===!standby.active&&
   jobs.every(j=>advancing(j,now)&&!j.degraded&&now-j.updated<2500)&&r?.backup==='ready'&&
   (r.source==='playlist'||r.source==='live'&&r.live==='healthy'&&!r.quality?.holding)&&
-  !pilot.enabled()&&standby.snapshot===snapshot())
+  !pilot.enabled()&&(cache.matchesStandby??=standby.snapshot===snapshot()))
 }
 function promote(d){
  check(d.confirm===true&&standby&&d.session===standby.session,'Confirm this standby session first.')
@@ -613,7 +625,7 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     const first=saved?(saved.index+(saved.frame?1:0))%playlist.length:0
     fs.writeFileSync(dir+'/queue.txt',queueFile(first?playlist.slice(first).concat(playlist.slice(0,first)):playlist))
     if(saved)note('Resuming recording '+(saved.index+1)+' near '+Math.floor(saved.frame/expected)+'s.')
-    currentQueue=ids(playlist);runId=randomUUID();pollReview=undefined
+    currentQueue=ids(playlist);runId=randomUUID();pollCache={}
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
@@ -871,21 +883,26 @@ const server=http.createServer(async(req,res)=>{
     const revision=req.headers['x-247-library']
     const deltas=revision&&req.headers['x-247-delta']==='1'
     const fields=deltas?library.snapshot(revision):revision===stateRevision?{}:library.snapshot()
+    // Older delta clients know only the library revision. Omit configuration
+    // solely when the caller confirms it has this exact saved state as well.
+    const settings=deltas&&req.headers['x-247-state']===stateRevision?{}:{
+     settings:state.settings,epg:revision?{blocks:state.epgBlocks}:audience.epg(),
+     rotator:state.rotator,outputs:state.outputs.map(({name,id})=>({name,id})),
+     qualityPolicy:state.qualityPolicy||[],amazonStorefronts:Object.keys(AMAZON_STOREFRONTS)
+    }
     return json({
-     ...fields,libraryRevision:deltas?library.revision:revision?stateRevision:undefined,
+     ...fields,...settings,libraryRevision:deltas?library.revision:revision?stateRevision:undefined,
      stateRevision:deltas?stateRevision:undefined,
-     alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),
+     alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(pollCache),serverTime:Date.now(),
      queueEditable:!!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&!busy&&relay.state.backup==='ready'),
-     review:pollReview??=review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),
-     standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,
-     pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',
+     review:pollCache.review??=review(),...storageStatus(deltas&&!busy),resume,armed:pilot.enabled(),
+     standby:standby?{active:standby.active,session:standby.session,ready:promotionReady(pollCache)}:null,
+     localOBS:!origin&&bind==='127.0.0.1',
      mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,lastTwitchImport,canBrowseTwitch:!!twitchCreds,
-     liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,
-     outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools,
-     settings:state.settings,audience:audience.guide(),epg:revision?{blocks:state.epgBlocks}:audience.epg(),
-     rotator:state.rotator,activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
+     liveConfigured:Boolean(state.live),relay:relay?.state,jobs,events:events.slice(0,40),logSaved,tools,
+     audience:audience.guide(),activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
      pendingApprovals:pairing.pendingApprovals(),requireRemoteApproval:pairing.requireApproval,
-     chatVoterStatus,chatHubStatus,amazonStorefronts:Object.keys(AMAZON_STOREFRONTS),
+     chatVoterStatus,chatHubStatus,
      libraryRoots:libraryLabels(),youtubeWarning:yt.warning?yt.message:''
     })
   }
@@ -893,6 +910,7 @@ const server=http.createServer(async(req,res)=>{
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
+  if(url==='/api/chunk'||url==='/api/upload')pollCache.storage=undefined
   if(state.switchPlan&&['/api/chunk','/api/upload'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/chunk'){
     check(!busy,'Wait for the active transfer.')
@@ -953,6 +971,7 @@ const server=http.createServer(async(req,res)=>{
   if(state.switchPlan&&['/api/transfer','/api/move','/api/repeat','/api/twitch'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/transfer'){
     check(!busy,'Wait for the active transfer.')
+    pollCache.storage=undefined
     if(d.action==='discard'){uploads.discard();return json({ok:true})}
     if(d.action==='begin')return json(uploads.begin(d))
     check(d.action==='finish','Unknown transfer action.')

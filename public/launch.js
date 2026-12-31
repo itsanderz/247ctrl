@@ -89,10 +89,10 @@ function shieldGuide(s,uploading){
 }
 function launchView(s,uploading){
  shieldGuide(s,uploading)
- const running=s.jobs.length>0,empty=!s.videos.length,blocked=s.videos.some(v=>v.quarantined)
+ const running=s.jobs.length>0,empty=!s.videos.length
  const busy=uploading||!!s.importing||trying
  const free=s.freeBytes
- const bytes=s.videos.reduce((n,v)=>n+v.size,0),seconds=s.videos.reduce((n,v)=>n+v.duration,0)
+ const {bytes,seconds,blocked}=playlistTotals(s.videos)
  const rate=seconds&&bytes?bytes/seconds:750000
  space.textContent=free==null?'Storage estimate unavailable.':(free/1e9).toFixed(1)+' GB free · about '+(Math.max(0,free-1e9)/rate/3600).toFixed(1)+' h '+(seconds?'at this playlist’s bitrate':'at 6 Mbps')+' with 1 GB reserved. Conversion needs extra space.'
  const update=s.relay?.update

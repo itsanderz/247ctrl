@@ -62,31 +62,168 @@ function applyLibraryDelta(cached,delta){
   cues:Object.keys(cues).length?{...cached.cues,...cues}:cached.cues}
 }
 
+// Keep small lists in normal page flow. Long lists mount the current block
+// plus one on either side. Only offscreen blocks use estimated heights, so
+// a wrapped title or an extra line of buttons never overlaps another row.
+function playlistRows(list){
+ const size=16,estimate=size*80,blocks=new Map()
+ let videos=[],draw,top,bottom,frame
+ const row=i=>{
+  const node=draw(videos[i],i)
+  if(top){
+   node.setAttribute('role','listitem')
+   node.setAttribute('aria-posinset',i+1)
+   node.setAttribute('aria-setsize',videos.length)
+  }
+  return node
+ }
+ function paint(){
+  frame=null
+  if(!top)return
+  const count=Math.ceil(videos.length/size)
+  const scroll=list.scrollTop
+  const end=scroll>0&&scroll+list.clientHeight>=list.scrollHeight-1
+  // Find the block covering the viewport using actual mounted heights.
+  let index=0,y=0,visible
+  for(const [i,block] of [...blocks].sort(([a],[b])=>a-b)){
+   y+=(i-index)*estimate
+   index=i
+   if(scroll<y)break
+   const height=block.offsetHeight||estimate
+   if(scroll<y+height){visible=i;break}
+   y+=height
+   index++
+  }
+  const at=end?count-1:visible??Math.max(0,Math.min(count-1,index+Math.floor((scroll-y)/estimate)))
+  const first=Math.max(0,at-1),last=Math.min(count,at+2)
+  if(blocks.size===last-first&&blocks.has(first)&&blocks.has(last-1))return
+  const anchor=blocks.get(at)
+  const oldY=anchor?.getBoundingClientRect().top
+  for(const [i,block] of blocks)if(i<first||i>=last){
+   block.remove()
+   blocks.delete(i)
+  }
+  top.style.height=first*estimate+'px'
+  bottom.style.height=(count-last)*estimate+'px'
+  for(let i=last-1;i>=first;i--){
+   if(blocks.has(i))continue
+   const block=document.createElement('div')
+   block.setAttribute('role','presentation')
+   block.style.display='grid'
+   block.style.gap='8px'
+   block.style.paddingBottom='8px'
+   for(let j=i*size;j<Math.min(videos.length,(i+1)*size);j++)block.append(row(j))
+   list.insertBefore(block,blocks.get(i+1)||bottom)
+   blocks.set(i,block)
+  }
+  // Preserve the same visible item when earlier blocks mount or unmount.
+  if(end)list.scrollTop=list.scrollHeight
+  else if(anchor)list.scrollTop+=anchor.getBoundingClientRect().top-oldY
+  else if(scroll){
+   // A scrollbar jump can skip the mounted range entirely. Convert the
+   // estimated fraction of the target block to its measured height.
+   const fraction=(scroll-y)/estimate-(at-index)
+   const before=at===first?0:blocks.get(first).offsetHeight||estimate
+   list.scrollTop=first*estimate+before+Math.max(0,Math.min(1,fraction))*(blocks.get(at).offsetHeight||estimate)
+  }
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
+ return function update(items,make,delta){
+  videos=items
+  draw=make
+  if(delta){
+   const changed=new Set([...delta.videos.map(v=>v.id),...Object.keys(delta.ratings),...Object.keys(delta.cues)])
+   function patch(parent,start){
+    for(let i=0;i<parent.children.length;i++){
+     const j=start+i
+     if(changed.has(videos[j].id))parent.children[i].replaceWith(row(j))
+    }
+   }
+   if(top)for(const [i,block] of blocks)patch(block,i*size)
+   else if(videos.length)patch(list,0)
+   return
+  }
+  const scroll=list.scrollTop
+  list.replaceChildren()
+  blocks.clear()
+  if(videos.length<=80){
+   if(top){
+    list.removeEventListener('scroll',schedule)
+    list.removeAttribute('role')
+    list.style.maxHeight=list.style.overflowY=list.style.overflowAnchor=list.style.display=''
+    top=bottom=null
+   }
+   videos.forEach((v,i)=>list.append(row(i)))
+   return
+  }
+  list.style.maxHeight='min(60vh, 680px)'
+  list.style.overflowY='auto'
+  list.style.overflowAnchor='none'
+  list.style.display='block'
+  list.setAttribute('role','list')
+  list.addEventListener('scroll',schedule,{passive:true})
+  top=document.createElement('div')
+  bottom=document.createElement('div')
+  bottom.style.height=Math.ceil(videos.length/size)*estimate+'px'
+  list.append(top,bottom)
+  list.scrollTop=scroll
+  paint()
+ }
+}
+
+// Share playlist totals between Studio and Channel mode. Unchanged polls,
+// settings saves, ratings and cue edits reuse the same videos array.
+let totals
+function playlistTotals(videos){
+ if(totals?.videos===videos)return totals
+ let bytes=0,seconds=0,unplayed=0,blocked=false
+ for(const v of videos){
+  bytes+=v.size||0
+  seconds+=v.duration||0
+  if(!v.lastAiredAt)unplayed++
+  if(v.quarantined)blocked=true
+ }
+ return totals={videos,bytes,seconds,unplayed,blocked}
+}
+
 // Keep only the versioned fields. Never merge old jobs, review tokens or clocks.
+const configKeys=['settings','epg','rotator','outputs','qualityPolicy','amazonStorefronts']
 async function readState(request,cached=library){
- const response=await fetch('/api/state',{headers:{'X-247-Library':cached?.libraryRevision||'initial','X-247-Delta':'1'},
+ const headers={'X-247-Library':cached?.libraryRevision||'initial','X-247-Delta':'1'}
+ if(cached?.config)headers['X-247-State']=cached.stateRevision
+ const response=await fetch('/api/state',{headers,
   signal:globalThis.AbortSignal?.timeout?.(15000)})
  if(request!==stateRequest)return
  if(!response.ok)throw Error('State unavailable')
  const snapshot=await response.json()
  if(request!==stateRequest)return
- const {libraryRevision,libraryDelta,videos,ratings,cues}=snapshot
+ const {libraryRevision,libraryDelta,videos,ratings,cues,stateRevision}=snapshot
+ let config
+ if(typeof stateRevision==='string'&&stateRevision){
+  if(configKeys.every(key=>Object.hasOwn(snapshot,key))){
+   config=Object.fromEntries(configKeys.map(key=>[key,snapshot[key]]))
+  }else if(cached?.config&&stateRevision===cached.stateRevision&&configKeys.every(key=>!Object.hasOwn(snapshot,key))){
+   config=cached.config
+   Object.assign(snapshot,config)
+  }else{
+   if(cached)return readState(request,null)
+   throw Error('Incomplete settings')
+  }
+ }
+ let fields
  if(libraryDelta!==undefined){
-  const merged=typeof libraryRevision==='string'&&libraryRevision&&libraryRevision!==cached?.libraryRevision&&
+  fields=typeof libraryRevision==='string'&&libraryRevision&&libraryRevision!==cached?.libraryRevision&&
    applyLibraryDelta(cached,libraryDelta)
-  if(!merged){
+  if(!fields){
    if(cached)return readState(request,null)
    throw Error('Invalid library update')
   }
-  library={libraryRevision,...merged}
-  return Object.assign(snapshot,merged)
- }
- if(cached&&libraryRevision===cached.libraryRevision&&videos===undefined&&ratings===undefined&&cues===undefined)
-  return Object.assign(snapshot,cached)
- if(!Array.isArray(videos)||libraryRevision&&(!ratings||!cues)){
+ }else if(cached&&libraryRevision===cached.libraryRevision&&videos===undefined&&ratings===undefined&&cues===undefined){
+  fields={videos:cached.videos,ratings:cached.ratings,cues:cached.cues}
+ }else if(!Array.isArray(videos)||libraryRevision&&(!ratings||!cues)){
   if(cached)return readState(request,null)
   throw Error('Incomplete library')
- }
- library=typeof libraryRevision==='string'&&libraryRevision?{libraryRevision,videos,ratings,cues}:null
- return snapshot
+ }else fields={videos,ratings,cues}
+ library=typeof libraryRevision==='string'&&libraryRevision?{libraryRevision,...fields,stateRevision,config}:null
+ return videos===undefined?Object.assign(snapshot,fields):snapshot
 }
