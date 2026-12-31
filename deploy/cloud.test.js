@@ -140,6 +140,8 @@ async function installer(responses,installerReady=true){
 }
 
 test('guided setup clears credentials and submits only a password digest after explicit price review',async()=>{
+ const installerCard=read('index.html').split('id="installer"')[1].split('</section>')[0]
+ assert.match(installerCard,/id="requestTitle"[\s\S]*id="feedback"/)
  const {elements:e,calls,check,order}=await installer([{servers:[]},{pricing},{servers:[]},422])
  await check()
  assert.match(e.price.textContent,/EUR 5.00/)
