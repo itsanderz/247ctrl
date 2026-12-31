@@ -35,6 +35,8 @@ export function validateCue(input,settings={}){
  }
 }
 
+// Public cue artwork only. Keep a single SVG across repeated viewer polls.
+let lastQrUrl='',lastQr=''
 export function attachQr(cue,settings={},opts={}){
  if(!cue)return null
  const affiliate=cue.url||cue.affiliate?.isAffiliate?analyzeAffiliateCue(cue,settings):cue.affiliate||null
@@ -42,7 +44,11 @@ export function attachQr(cue,settings={},opts={}){
  const qrUrl=opts.shortBase&&cue.id&&targetUrl?`${opts.shortBase.replace(/\/$/,'')}/go/${encodeURIComponent(cue.id)}`:targetUrl
  let qr=''
  if(qrUrl){
-  try{qr=qrSvg(qrUrl,{fg:'#100e1b',bg:'#ffffff',quiet:2,pixel:4})}catch{}
+  if(qrUrl===lastQrUrl)qr=lastQr
+  else try{
+   qr=qrSvg(qrUrl,{fg:'#100e1b',bg:'#ffffff',quiet:2,pixel:4})
+   lastQrUrl=qrUrl;lastQr=qr
+  }catch{}
  }
  return {
   ...cue,

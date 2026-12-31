@@ -21,6 +21,11 @@ export function removePlaylist(file,note,attempt=0){
 
 const temporary=/^(reader|next-reader|next)-(?:([1-9]\d{0,9})-)?[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.txt$/
 
+export function isLegacyPending(name){
+ const match=temporary.exec(name)
+ return match?.[1]==='next'&&!match[2]
+}
+
 // Legacy Windows copies had no owner. Check the first generated concat
 // entry without reading an entire file on the strength of its name alone.
 function legacyReader(file){

@@ -83,7 +83,7 @@ const rotator=hosted?null:createSponsorRotator({
  getSettings:()=>state.settings,
  getShortBase:()=>origin||'',
  onSave:()=>save(),
- onChange:()=>{if(audience)bus?.emit('public','guide',audience.guide());bus?.emit('admin','state',{at:Date.now()})}
+ onChange:()=>{if(bus?.count('public'))bus.emit('public','guide',audience.guide());bus?.emit('admin','state',{at:Date.now()})}
 })
 const audience=hosted?null:createAudience({
  getState:()=>({
@@ -152,7 +152,7 @@ const save=()=>{
  fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
  fs.renameSync(file+'.tmp',file)
  bus?.emit('admin','state',{at:Date.now()})
- if(audience)bus?.emit('public','guide',audience.guide())
+ if(bus?.count('public'))bus.emit('public','guide',audience.guide())
 }
 syncChatVoter()
 let jobs=[],events=[],busy=false
@@ -488,7 +488,9 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     const plan=state.switchPlan
     if(plan&&plan.at>Date.now()){
      check(plan.auto===scheduled&&plan.test===test&&plan.after===ids(playlist)&&process.env.SHARED_READER!=='0','Scheduled playlist changed. Stop and review the queue.')
-     playlist=plan.before.map(id=>state.videos.find(v=>v.id===id))
+     const byId=new Map()
+     for(const video of state.videos)if(!byId.has(video.id))byId.set(video.id,video)
+     playlist=plan.before.map(id=>byId.get(id))
      check(playlist.length&&playlist.every(Boolean),'Check the scheduled recordings.')
     }else forgetPlan()
     fs.writeFileSync(dir+'/queue.txt',queueFile(playlist))
@@ -510,7 +512,7 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
     broadcastStartedAt=test?0:Date.now()
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
     bus?.emit('admin','state',{at:Date.now()})
-    if(audience)bus?.emit('public','guide',audience.guide())
+    if(bus?.count('public'))bus.emit('public','guide',audience.guide())
     uncache?.()
     if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }

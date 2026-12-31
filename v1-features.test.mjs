@@ -24,6 +24,48 @@ import {validateHotspot,interpolateHotspot,trackHotspot} from './hotspots.mjs'
 import {createRemotePairing} from './pairing.mjs'
 import {linkFixture} from './test-support/link.mjs'
 
+test('Guide projections reuse rule ordering within one request and reflect changes on the next',()=>{
+ const videos=Array.from('abcdefg',id=>({id,name:id,duration:60}))
+ const ratings={a:{avg:4,count:2},b:{avg:5,count:1},c:{avg:5,count:1},d:{avg:5,count:4},
+  e:{avg:4,count:3},f:{avg:4,count:2},g:{avg:4,count:2}}
+ const cues={b:[{type:'product'},{type:'chapter'}],f:[{type:'product'}]}
+ const blocks=[{id:'all',rule:'top-rated',startHour:0,endHour:24}]
+ const options={videos,blocks,ratings,cuesByVideo:cues,clipPosition:2,remainingMs:3500}
+ const ids=()=>buildEpg(options).slots.slice(0,8).map(s=>s.videoId).join('')
+ const audience=createAudience({getState:()=>({videos,ratings,cues})})
+ assert.equal(ids(),'bceafgdb')
+ assert.deepEqual(audience.guide().topRated.map(r=>r.id),['d','b','c','e','a'])
+ ratings.g={avg:5,count:6}
+ assert.equal(ids(),'bbceafgd')
+ assert.equal(audience.guide().topRated[0].id,'g')
+ blocks[0].rule='shoppable'
+ const {slots}=buildEpg(options)
+ assert.equal(slots[0].endMs-slots[0].startMs,3500)
+ assert.equal(slots[0].productCount,1)
+ assert.equal(slots[0].chapterCount,1)
+ assert.equal(ids(),'bbfbfbfb')
+ cues.b.length=0
+ assert.equal(ids(),'bfffffff')
+ assert.equal(videos.map(v=>v.id).join(''),'abcdefg')
+})
+
+test('Cue QR reuse follows the target and guide disclosures include sponsors and active cues',()=>{
+ const cue={id:'demo',type:'product',url:'https://example.com/a',title:'First'}
+ const qr=attachQr(cue).qr
+ assert.ok(qr)
+ assert.equal(attachQr({...cue,title:'Updated'}).qr,qr)
+ assert.notEqual(attachQr({...cue,url:'https://example.com/b'}).qr,qr)
+ assert.equal(attachQr({...cue,url:''}).qr,'')
+ const state={videos:[],cues:{a:[{affiliate:{isAffiliate:true}}]},rotatorSlots:[]}
+ const guide=createAudience({getState:()=>state}).guide
+ assert.equal(guide().hasAffiliate,true)
+ assert.equal(guide().hasAmazonAffiliate,false)
+ state.rotatorSlots.push({affiliate:{network:'amazon'}})
+ assert.equal(guide().hasAmazonAffiliate,true)
+ state.cues={};state.rotatorSlots=[]
+ assert.equal(guide().hasAffiliate,false)
+})
+
 test('AES-256-GCM vault seals, opens, upgrades legacy plaintext, and rejects tampering',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-vault-'))
  try{

@@ -34,12 +34,20 @@ For guide changes run `npm run build:docs`. For release builds with Python 3 and
 
 Start with the [desktop setup guide](guide.md#local-setup). New Windows and Linux installations use the current user's application data directory. Preserve that folder, including the vault key, across upgrades. Use the same launcher on every start.
 
-After a forced shutdown, restart the private server normally. It checks for abandoned temporary playlists before resuming playback and rebuilds scheduled switches from saved state. Cleanup checks process IDs on the local machine, so use a separate data directory for each host. Older pending files named `next-<UUID>.txt` have no recorded owner and are left alone.
+After a forced shutdown, restart the private server normally. It checks for abandoned temporary playlists before resuming playback and rebuilds scheduled switches from saved state. Cleanup checks process IDs on the local machine, so use a separate data directory for each host. Startup leaves older pending files without an owner ID alone.
 
 - On a machine with a Docker library, keep the same project directory name. Start Docker before launching 247ctrl. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Do not delete the media volume.
 - Use SETUP_MODE=native or SETUP_MODE=docker to select a runtime explicitly. These runtimes have separate storage. Linux packages install the application under /usr/lib/247ctrl. Docker users should continue starting Compose from their original project directory.
 - For AI assistance, attach the extracted package and paste SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.
 - Verify readiness with `curl -fsS http://127.0.0.1:3247/api/health`. Twitch readiness is separate and optional. This checks local tools and HTTP service only.
+
+## Clean up legacy pending queues
+
+Run `node bin/247.mjs cleanup-queues` from a source checkout or unpacked release to preview eligible files and their total size. The command prints counts without revealing paths or recording names. It defaults to the project's `data` directory. Set `DATA_DIR` to the library your server uses and `PORT` to its dashboard port (default 3247). Native desktop installations typically use `%LOCALAPPDATA%\247ctrl\data` on Windows or `$XDG_DATA_HOME/247ctrl/data` on Linux, where `XDG_DATA_HOME` defaults to `~/.local/share`.
+
+Only regular files with one link named `next-<UUIDv4>.txt` qualify. A file must be older than eight days, at most 1 MiB, and contain only complete entries in the original queue format. The extra day allows for clock differences beyond the seven-day scheduling window.
+
+**Stop every server using this library before applying cleanup.** A switch waiting for the end of a clip has no fixed deadline. Run `node bin/247.mjs cleanup-queues --apply` to rescan and remove eligible files. The command reserves the configured loopback address and port during removal. It cannot detect servers on other ports, hosts, or containers. Files that change during inspection are skipped. Preview again if a file was locked.
 
 ## Manual setup
 
@@ -67,6 +75,8 @@ Use `SITE_ONLY=1 npm start` for a separate instance with admin endpoints disable
 ## Development
 
 Run `npm test` with FFmpeg installed. The suite generates a short synthetic video, uses temporary storage and binds only to localhost. The /source endpoint packages a fixed list of project files and excludes operator data. Keep the archive up to date if adding files.
+
+The cleanup command ships with a C++ queue validator compiled to WebAssembly. After editing `bin/queue-format.cpp`, rebuild with `node bin/build-queue.mjs` using Clang with the wasm32 target and wasm-ld. Set `CXX` to the clang++ executable if needed. Commit the generated `bin/queue-format.wasm` alongside its source. Node runs the shipped module with a fixed 64 KiB of linear memory.
 
 247 code is licensed under AGPL-3.0-only. See LICENSE. Geist and Geist Mono are distributed under the included SIL Open Font Licenses. The example landscape is AI-generated. Platform names and marks belong to their respective owners. FFmpeg is an external program with its own build-dependent licensing. This project is independent of the streaming platforms.
 

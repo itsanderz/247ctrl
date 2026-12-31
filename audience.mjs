@@ -2,6 +2,23 @@ import {randomUUID} from 'node:crypto'
 import {buildEpg,DEFAULT_BLOCKS} from './epg.mjs'
 import {attachQr,activeCueAt} from './cues.mjs'
 
+// Keep the first five in rating order. Exact ties retain playlist order.
+function topFive(videos,ratings){
+ const best=[]
+ if(!ratings)return best
+ for(const video of videos){
+  const rating=ratings[video.id]
+  if(!(rating?.count>0))continue
+  const avg=rating.avg||0,count=rating.count
+  let i=best.length
+  while(i>0&&(avg>best[i-1].avg||avg===best[i-1].avg&&count>best[i-1].count))i--
+  if(i===5)continue
+  if(best.length===5)best.pop()
+  best.splice(i,0,{id:video.id,name:video.name,avg,count})
+ }
+ return best
+}
+
 // Public /watch TV Guide + Interactive Viewer Poll (!vote 1/2) + Live Content Ratings (!rate 1-5)
 // + Timed Live Shopping / Callout Cues (with QR) + 24-Hour EPG Projection.
 // Exposes zero stream keys, file paths, or admin controls.
@@ -177,18 +194,22 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    const elapsedSec=s.remainingMs!=null&&durSec>0?Math.max(0,durSec-(s.remainingMs/1000)):0
    activeCue=activeCueAt(clipCues,elapsedSec,settings,qrOpts)
   }
-  const allCues=[...Object.values(s.cues||{}).flat(),...(s.rotatorSlots||[]),...(activeCue?[activeCue]:[])]
-  const hasAmazonAffiliate=Boolean(settings.amazonTag)||Object.keys(settings.amazonGeoTags||{}).length>0||allCues.some(c=>c?.affiliate?.network==='amazon')
-  const hasAffiliate=hasAmazonAffiliate||allCues.some(c=>c?.affiliate?.isAffiliate)
+  let hasAmazonAffiliate=Boolean(settings.amazonTag)||Object.keys(settings.amazonGeoTags||{}).length>0||activeCue?.affiliate?.network==='amazon'
+  let hasAffiliate=Boolean(activeCue?.affiliate?.isAffiliate)
+  if(!hasAmazonAffiliate){
+   const groups=Object.values(s.cues||{})
+   if(s.rotatorSlots)groups.push(s.rotatorSlots)
+   outer:for(const group of groups)for(const c of Array.isArray(group)?group:[group]){
+    if(c?.affiliate?.network==='amazon'){hasAmazonAffiliate=true;break outer}
+    if(c?.affiliate?.isAffiliate)hasAffiliate=true
+   }
+  }
+  hasAffiliate=hasAffiliate||hasAmazonAffiliate
   const affiliateDisclosure=hasAmazonAffiliate
    ?'As an Amazon Associate I earn from qualifying purchases.'
    :(hasAffiliate?'Some featured links are paid affiliate links; this channel may earn a commission on qualifying purchases.':'')
   const nowRating=nowClip&&s.ratings?.[nowClip.id]?{avg:s.ratings[nowClip.id].avg,count:s.ratings[nowClip.id].count}:null
-  const topRated=list
-   .map(v=>({id:v.id,name:v.name,avg:s.ratings?.[v.id]?.avg||0,count:s.ratings?.[v.id]?.count||0}))
-   .filter(x=>x.count>0)
-   .sort((a,b)=>b.avg-a.avg||b.count-a.count)
-   .slice(0,5)
+  const topRated=topFive(list,s.ratings)
 
   return {
    channelName:s.channelName||'247ctrl Channel',

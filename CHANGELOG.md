@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview older pending queue files with `247 cleanup-queues`. Stop all servers using the library and add `--apply` to remove verified files older than eight days.
+- Large playlists build their TV guide faster. Repeated dashboard updates reuse unchanged activity logs and shopping QR codes, and uploads and streaming need fewer temporary buffers.
 - After a forced shutdown, the private server clears abandoned temporary playlists on restart and restores scheduled changes from saved state.
 - On Windows, scheduled and manual playlist changes can finish while FFmpeg is still reading the current queue.
 - Windows bumpers use an installed system font when FFmpeg lacks a default font configuration.

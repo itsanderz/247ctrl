@@ -224,8 +224,12 @@ $('#twitch').onsubmit=async e=>{
 }
 $('#cancel').onclick=()=>action('twitch/cancel')
 
+let lastLog=''
 function paintLog(events){
- const rows=events.filter(e=>!$('#problems').checked||e.level!=='info')
+ const rows=$('#problems').checked?events.filter(e=>e.level!=='info'):events
+ const key=JSON.stringify(rows)
+ if(key===lastLog)return
+ lastLog=key
  $('#activity').replaceChildren(...(rows.length?rows.map(e=>el('div',new Date(e.at).toLocaleString()+'  '+e.level+' · '+e.message)):[el('div','No matching events.')]))
 }
 $('#problems').onchange=()=>paintLog(data?.events||[])

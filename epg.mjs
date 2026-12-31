@@ -28,20 +28,17 @@ export function validateBlocks(blocks){
 }
 
 function orderForRule(videos,rule,ratings={},cuesByVideo={}){
- const list=videos.slice()
- if(rule==='recent')return list.reverse()
+ if(rule==='recent')return videos.slice().reverse()
  if(rule==='top-rated'){
-  return list.sort((a,b)=>{
-   const ra=ratings[a.id]?.avg||0,rb=ratings[b.id]?.avg||0
-   if(rb!==ra)return rb-ra
-   return (ratings[b.id]?.count||0)-(ratings[a.id]?.count||0)
-  })
+  return videos.map(video=>({video,rating:ratings[video.id]}))
+   .sort((a,b)=>(b.rating?.avg||0)-(a.rating?.avg||0)||(b.rating?.count||0)-(a.rating?.count||0))
+   .map(row=>row.video)
  }
  if(rule==='shoppable'){
-  const withDrops=list.filter(v=>(cuesByVideo[v.id]||[]).some(c=>c.type==='product'))
-  return withDrops.length?withDrops:list
+  const withDrops=videos.filter(v=>cuesByVideo[v.id]?.some(c=>c.type==='product'))
+  return withDrops.length?withDrops:videos
  }
- return list
+ return videos
 }
 
 function blockForHour(blocks,hour){
@@ -66,6 +63,8 @@ export function buildEpg({
  }
  const startIdx=Math.max(0,(clipPosition||1)-1)%videos.length
  const slots=[]
+ // Ratings and cues are stable for this projection, but can change between polls.
+ const orders=new Map()
  const endHorizon=now+horizonHours*3600000
  let cursor=now
  let step=0
@@ -77,13 +76,18 @@ export function buildEpg({
   if(step===0){
    video=videos[startIdx]
   }else{
-   const ordered=orderForRule(videos,block.rule,ratings,cuesByVideo)
+   if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo))
+   const ordered=orders.get(block.rule)
    video=ordered[(startIdx+step)%ordered.length]
   }
   const durMs=step===0&&remainingMs!=null&&remainingMs>1000?remainingMs:Math.max(15000,Math.round((video.duration||60)*1000))
   const r=ratings[video.id]
   const cues=cuesByVideo[video.id]||[]
-  const productCount=cues.filter(c=>c.type==='product').length
+  let productCount=0,chapterCount=0
+  for(const cue of cues){
+   if(cue.type==='product')productCount++
+   else if(cue.type==='chapter')chapterCount++
+  }
   slots.push({
    index:step,
    live:step===0,
@@ -97,7 +101,7 @@ export function buildEpg({
    durationSec:Math.round(durMs/1000),
    rating:r?{avg:r.avg,count:r.count}:null,
    productCount,
-   chapterCount:cues.filter(c=>c.type==='chapter').length
+   chapterCount
   })
   cursor+=durMs
   step++

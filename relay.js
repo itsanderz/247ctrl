@@ -300,7 +300,12 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    }
    if(child.stdin.writableLength>4*1024*1024){child.kill('SIGKILL');continue}
    // Destinations that joined on the same keyframe share an immutable packet.
-   if(origin!==c.start){origin=c.start;packet=stamp(t,last-origin)}
+   if(origin!==c.start){
+    origin=c.start
+    const time=last-origin
+    // Reuse the immutable input when its 32-bit FLV timestamp already fits.
+    packet=(time>>>0)===raw?t:stamp(t,time)
+   }
    child.stdin.write(packet)
   }
  }

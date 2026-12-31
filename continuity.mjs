@@ -26,7 +26,7 @@ export function meter(){
   const base=line.match(/^#tb ([01]): (\d+)\/(\d+)/)
   if(base){tracks[base[1]].unit=+base[2]/+base[3];return}
   if(!/^[01],/.test(line))return
-  const [id,,pts,duration]=line.split(',',4).map(Number),t=tracks[id]
+  const fields=line.split(',',4),id=+fields[0],pts=+fields[2],duration=+fields[3],t=tracks[id]
   if(!(t.unit>0)||!Number.isFinite(pts)||!(duration>0))return
   t.first??=pts;t.last=pts;t.updated=now
   if(id!==1)return

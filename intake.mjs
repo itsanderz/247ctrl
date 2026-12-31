@@ -52,14 +52,14 @@ export function intake(dir){
  async function append(id,offset,digest,stream){
   const m=current(id),length=Math.min(block,m.size-m.offset)
   ensure(offset===m.offset&&length>0,'Offset changed. Reselect the file.')
-  const chunks=[]
+  // Copy each network fragment once without retaining the whole input stream.
+  const data=Buffer.allocUnsafe(length)
   let bytes=0
   for await(const c of stream){
+   ensure(bytes+c.length<=length,'Chunk too large.')
+   data.set(c,bytes)
    bytes+=c.length
-   ensure(bytes<=length,'Chunk too large.')
-   chunks.push(c)
   }
-  const data=Buffer.concat(chunks)
   ensure(bytes===length&&hash(data)===digest,'Chunk failed verification. Reselect the file.')
   const disk=fs.statfsSync(dir)
   ensure(disk.bavail*disk.bsize>=length+1e9,'Keep at least 1 GB free.')

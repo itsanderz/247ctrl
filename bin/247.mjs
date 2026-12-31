@@ -79,6 +79,9 @@ async function approveCli(code){
 
 if(cmd==='doctor'){
  doctor()
+}else if(cmd==='cleanup-queues'){
+ const {cleanupQueues}=await import('./cleanup-queues.mjs')
+ await cleanupQueues(path.resolve(root,process.env.DATA_DIR||'data'),port,args.slice(1))
 }else if(cmd==='pair'){
  await pairCli()
 }else if(cmd==='approve'){
@@ -102,6 +105,8 @@ Usage:
   247 pair [--lan|--tailscale]   Print a scannable terminal QR code for Pocket Remote
   247 approve <code>     Approve a pending device in Stream-Safe Mode
   247 doctor             Check Node, FFmpeg, yt-dlp, Tailscale, and remote routes
+  247 cleanup-queues     Preview legacy pending queues older than eight days
+  247 cleanup-queues --apply   Remove eligible files while the server is stopped
   247 rehearse           Run local automated verification suite
 `)
 }
