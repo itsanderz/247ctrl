@@ -110,9 +110,12 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const headers={Authorization:'Basic '+Buffer.from(login).toString('base64'),'X-247':'1',Origin:issuer}
  const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:'33273',BIND:'127.0.0.1',SITE_ONLY:'0',
   DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:createHash('sha256').update(login).digest('hex')}})
- t.after(async()=>{if(app.exitCode===null){app.kill();await once(app,'exit')}rmSync(cwd,{recursive:true,force:true})})
+ t.after(async()=>{if(app.exitCode===null){app.kill();await once(app,'exit')}})
  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Packaged app exited before startup')})])
- const send=process.env.TEST_NGINX?await proxyFixture(t,cwd,files['deploy/install.sh']):(path,opts)=>fetch(base+path,opts)
+ let send
+ try{
+  send=process.env.TEST_NGINX?await proxyFixture(t,cwd,files['deploy/install.sh']):(path,opts)=>fetch(base+path,opts)
+ }finally{t.after(()=>rmSync(cwd,{recursive:true,force:true}))}
  assert.equal((await send('/dashboard')).status,401)
  assert.equal((await send('/dashboard',{headers})).status,200)
  assert.equal((await send('/mcp')).status,401)
@@ -134,14 +137,23 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.equal((await post('upload',mp4,{'X-Name':'First.mp4','X-Prepare':'conform'})).status,200)
  assert.equal((await state()).videos.length,1)
  assert.equal((await post('start',JSON.stringify({test:true}))).status,200)
- let playing
+ // Ubuntu's stream-copy mode can report out_time_us without frame counters.
+ // Require progress across samples, including a full pass through the demo.
+ let playing,advanced=false
+ const samples=[]
  for(let i=0;i<40;i++){
   playing=await state()
-  if(playing.jobs[0]?.frame>0)break
+  const job=playing.jobs[0]
+  const sample={frame:job?.frame||0,us:job?.outputUs||0}
+  if(sample.frame||sample.us)samples.push(sample)
+  if(samples.length>1&&(sample.frame-samples[0].frame>72||sample.us-samples[0].us>3e6)){
+   advanced=true
+   break
+  }
   await new Promise(resolve=>setTimeout(resolve,250))
  }
  assert.equal(playing.outputs.length,0)
- assert.ok(playing.jobs[0]?.frame>0,'private playout must advance')
+ assert.ok(advanced,'private playout must advance, last progress '+JSON.stringify(samples.at(-1))+' status '+playing.jobs[0]?.status)
  assert.equal((await post('stop')).status,200)
  // Stop acknowledges the signal before the FFmpeg child exits.
  for(let i=0;i<40&&(await state()).jobs.length;i++)await new Promise(resolve=>setTimeout(resolve,125))
