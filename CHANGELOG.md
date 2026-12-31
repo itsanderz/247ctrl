@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Studio has separate views for signal routing, playlist editing, destinations, scheduling, backup and activity. Search recordings by title, undo removals and follow the same private test controls across both dashboard modes.
+- Channel setup now explains upload limits and offers a direct route to resumable transfers. Episode edits stay with the selected recording. Shared dialogs, sponsor timing and mobile navigation work from the keyboard or touch.
+- Autopilot opens with editable source and schedule settings, local-time previews and guidance for missing inputs. Dashboard and phone broadcast reviews expire when settings change or the server disconnects.
+
 - Recording review now reads silence and freeze markers directly from FFmpeg filters so overlapping log messages cannot hide a break.
 - Large top-rated TV guides now rank only the entries they can show. QR generation and legacy queue validation use faster, fixed-memory C++ routines shipped with the app.
 - Large Studio, Channel mode and phone playlists now load rows as you scroll. Unchanged polls reuse settings and playlist totals while live status continues to refresh.

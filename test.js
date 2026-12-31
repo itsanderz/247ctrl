@@ -12,6 +12,57 @@ import {libraryChanges} from './library.mjs'
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
 
+test('Studio and Channel search preserve absolute order and duration for short loops',()=>{
+ const {studioDuration,studioPlaylist}=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;({studioDuration,studioPlaylist})')
+ assert.equal(studioDuration(52.9),'00:53')
+ assert.equal(studioDuration(3599.8),'1:00:00')
+ assert.equal(studioDuration(90061),'25:01:01')
+ const videos=Array.from({length:1203},(_,id)=>({id:String(id),name:id===1111||id===17?'Alder Lake':'Sample'}))
+ assert.equal(studioPlaylist(videos,' ').items,videos)
+ const result=studioPlaylist(videos,'  LAKE ')
+ assert.deepEqual(result.items,[videos[17],videos[1111]])
+ assert.equal(result.positions.get('1111'),1111)
+ assert.equal(studioPlaylist(videos,'missing').items.length,0)
+})
+
+test('Studio controls distinguish queue staging, preparation, schedules and unusable files',()=>{
+ const locks=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;studioLocks')
+ const ready={videos:[{duration:12}],jobs:[],tools:true,armed:false}
+ assert.equal(locks(ready,false).manual,true)
+ for(const state of [{armed:true},{importing:{}},{jobs:[{}]}]){
+  const result=locks({...ready,...state},false)
+  assert.ok(result.locked&&result.reason&&!result.manual)
+ }
+ for(const state of [{videos:[]},{tools:false},{videos:[{quarantined:true}]}])assert.equal(locks({...ready,...state},false).manual,false)
+ assert.equal(locks({...ready,jobs:[{}]},false).queueLocked,false)
+ assert.equal(locks({...ready,relay:{pending:{}}},false).queueLocked,true)
+ assert.equal(locks(ready,true).queueLocked,true)
+ const html=fs.readFileSync('public/dashboard.html','utf8')
+ const quality=html.match(/<select id="quality">([\s\S]*?)<\/select>/)[1]
+ assert.deepEqual([...quality.matchAll(/value="(.*?)"/g)].map(m=>m[1]),['original','auto','1080','720'])
+})
+
+test('A changed or disconnected dashboard cannot submit an open broadcast review',async()=>{
+ const launch=fs.readFileSync('public/launch.js','utf8'),dashboard=fs.readFileSync('public/dashboard.js','utf8')
+ const nodes=new Map(),calls=[]
+ const $=key=>{
+  if(!nodes.has(key))nodes.set(key,{showModal(){this.open=true},close(){this.open=false},replaceChildren(){}})
+  return nodes.get(key)
+ }
+ const context={$,document:{createElement:()=>({}),body:{classList:{contains:()=>true}}},action:async(path,{review})=>calls.push([path,review])}
+ const {reviewStart,expireReview}=vm.runInNewContext(launch.slice(launch.indexOf('function reviewStart('),launch.indexOf('const alertButton='))+
+  dashboard.slice(dashboard.indexOf('function expireReview('),dashboard.indexOf('async function refreshState('))+'\n;({reviewStart,expireReview})',context)
+ const s={review:'old',videos:[{name:'Clip'}],outputs:[{name:'Screen'}]}
+ reviewStart(s)
+ expireReview('Connection lost.')
+ assert.equal($('#confirmStart').disabled,true)
+ await $('#confirmStart').onclick()
+ assert.equal(calls.length,0)
+ reviewStart({...s,review:'fresh'})
+ await $('#confirmStart').onclick()
+ assert.deepEqual(calls,[['start','fresh']])
+})
+
 test('channel preview follows the committed programme and clears on stale progress, live input or lost contact',()=>{
  const program=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;channelProgram')
  const s={videos:[{id:'draft'}],jobs:[],mode:'idle',serverTime:10000,audience:{nowPlaying:{id:'committed'}}}

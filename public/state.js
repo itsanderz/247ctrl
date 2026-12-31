@@ -1,5 +1,34 @@
 let stateRequest=0,library
 
+// The displayed duration includes seconds even for loops under a minute.
+function studioDuration(seconds){
+ const total=Math.round(seconds)
+ const time=[Math.floor(total/60)%60,total%60].map(n=>String(n).padStart(2,'0')).join(':')
+ return total>=3600?Math.floor(total/3600)+':'+time:time
+}
+
+// Preserve absolute order and move boundaries when the list is filtered.
+function studioPlaylist(videos,query){
+ const term=query.trim().toLowerCase()
+ if(!term)return {items:videos}
+ const positions=new Map()
+ const items=videos.filter((v,i)=>{
+  if(!v.name.toLowerCase().includes(term))return false
+  positions.set(v.id,i)
+  return true
+ })
+ return {items,positions}
+}
+
+function studioLocks(s,uploading){
+ const running=!!s.jobs.length,preparing=!!s.importing||uploading
+ const locked=running||s.armed||preparing
+ return {locked,queueLocked:preparing||!!s.relay?.pending,
+  manual:!locked&&!!s.tools&&!!s.videos.length&&!playlistTotals(s.videos).blocked,
+  reason:running?'Stop playback before making changes.':s.armed?'Pause Autopilot before making changes.':
+   preparing?'Wait for media preparation to finish.':''}
+}
+
 // Never substitute the draft playlist for an unknown on-air position.
 // Sender progress and a receiver confirmation are independent observations.
 function channelProgram(s,online){

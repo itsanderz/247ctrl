@@ -1,27 +1,28 @@
 ;(()=>{
  const root=document.querySelector('#pilot')
- root.innerHTML=`<div class="wfBar"><div><strong>Autopilot</strong> <span id="wfBadge">Connecting</span></div><button id="wfPause" hidden>Pause Autopilot</button><button id="wfEdit" aria-expanded="false" aria-controls="wfPanel">Edit workflow</button></div>
+ root.innerHTML=`<div class="wfBar"><div><strong>Playback schedule</strong> <span id="wfBadge">Connecting</span></div><button id="wfPause" hidden>Pause Autopilot</button><button id="wfEdit" aria-expanded="false" aria-controls="wfPanel">Edit workflow</button></div>
  <p id="wfSummary"></p>
  <div id="wfArchive" hidden><p id="wfArchiveStatus"></p><button id="wfReview" hidden>Review VOD</button></div>
  <div id="wfPanel" hidden>
- <div class="wfBar"><strong>Playback workflow</strong><select aria-label="Workflow template" id="wfPreset"><option value="">Load a template…</option><option value="encore">Encore · while I’m offline</option><option value="always">Always on</option><option value="demo">5 min daily from now</option><option value="morning">Morning replays</option><option value="shuffle">All-day shuffle</option></select></div>
- <fieldset id="wfFields"><legend>Follow the path from source to output</legend>
+ <div class="wfBar"><label for="wfPreset">Workflow template</label><select id="wfPreset" disabled><option value="">Load a template…</option><option value="demo">5 min daily from now</option><option value="always">Always on</option><option value="morning">Morning replays</option><option value="shuffle">All-day shuffle</option><option value="encore">Encore · while I’m offline</option></select></div>
+ <fieldset id="wfFields" aria-label="Playback workflow" disabled>
  <div class="wfPath">
- <section><b>01 &nbsp; Source</b><label><span id="wfPrompt">Twitch login · optional</span><input maxlength="25" id="wfChannel" placeholder="Playlist only" autocomplete="off"></label><label class="always"><input id="wfEncore" type="checkbox"> Pause replays when I go live</label><small id="wfDiscovery"></small></section>
- <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option><option value="rotation">Least recently aired</option></select></label><small id="wfRotation" hidden>Unplayed first, then oldest air time. Identical recordings count once. Use a daily schedule to rotate a limited selection.</small><label>Max clips · 0 for all<input type="number" min="0" max="500" id="wfLimit"></label><label class="always"><input type="checkbox" id="wfResume"> Resume interrupted recordings</label></section>
- <section><b>03 &nbsp; Schedule</b><label class="always"><input type="checkbox" id="wfAlways"> Always on</label><small id="wfLoop">Starts now. Loops until stopped.</small><details id="wfDays"><summary>Every day</summary><div class="week"></div></details><label>Start · UTC<input type="time" id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" id="wfMinutes"></label></section>
- <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small></section>
+ <section><b>01 &nbsp; Source</b><label>Play from<select id="wfSource"><option value="playlist">Current playlist</option><option value="archives">Twitch archives</option><option value="encore">Encore</option></select></label><label hidden><span id="wfPrompt">Twitch login</span><input maxlength="25" pattern="[a-zA-Z0-9_]{1,25}" title="Enter a Twitch username without @ or a link." id="wfChannel" autocomplete="off" autocapitalize="none" spellcheck="false"></label><small id="wfDiscovery"></small><a id="wfLibrary" href="#library">View playlist</a></section>
+ <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option><option value="rotation">Least recently aired</option></select></label><small id="wfRotation" hidden>Unplayed first, then oldest air time. Identical recordings count once. Use a daily schedule to rotate a limited selection.</small><label>Max clips · 0 for all<input type="number" min="0" max="500" required id="wfLimit"></label><label class="always"><input type="checkbox" id="wfResume"> Resume interrupted recordings</label></section>
+ <section><b>03 &nbsp; Schedule</b><label class="always"><input type="checkbox" id="wfAlways"> Always on</label><small id="wfLoop">Starts when armed. Loops until stopped.</small><details id="wfDays"><summary>Every day</summary><div class="week"></div></details><label>Start · UTC<input type="time" required id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" required id="wfMinutes"></label></section>
+ <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small><a id="wfRoutes" href="#routes" hidden>Review destinations</a></section>
  </div></fieldset>
  <div id="wfDisclosure" hidden><strong>Encore · replay channel</strong>
  <p>Use a separate channel. Twitch status is checked about every 30 seconds. Playback starts after two offline checks. Live or unknown status stops it. No videos are imported.</p>
  <p id="wfCopy"></p><button id="wfCopyButton">Copy replay notice</button> <button id="wfBadgeFile">Download OBS badge</button><p>Add the PNG as an image source in OBS. Direct playlist output has no overlay.</p>
  <p>On Twitch, tick Rerun and prefix both your title and Go Live notification with [Rerun]. Apply these yourself before broadcasting.</p></div>
- <p id="wfTrace"></p><div class="wfBar"><button id="wfPreview">Preview run</button><button id="wfSave">Save draft</button><button id="wfExport">Export JSON</button><button id="wfImport">Import JSON</button><input hidden type="file" accept=".json" id="wfFile"><button class="primary" id="wfArm">Arm Autopilot</button></div>
- <p>Armed workflows resume after restart. Always on starts immediately and loops until stopped. Pause stops scheduled playback. Switch queues during eligible runs or leave changes for the next start. Export includes the Twitch login but no keys or destinations.</p></div><div id="wfNotice" role="status"></div>`
+ <p id="wfTrace" role="status"></p><div class="wfBar"><button id="wfPreview" disabled>Preview run</button><button id="wfSave" disabled>Save draft</button><button class="primary" id="wfArm" disabled>Arm Autopilot</button></div>
+ </div><div id="wfNotice" role="status"></div><details id="wfFiles"><summary>Workflow files</summary><p>Exports include the Twitch login when used. Keys and destinations stay on this server.</p>
+ <div class="wfBar"><button id="wfExport" disabled>Export JSON</button><button id="wfImport" disabled>Import JSON</button><input hidden type="file" accept=".json" id="wfFile"></div></details>`
  const $=id=>root.querySelector('#wf'+id)
  let canWatch=false,canDiscover=false
- let loaded=false,armed=false,working=false,generation=0
- const time=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+ let loaded=false,armed=false,working=false,generation=0,armedRecipe=''
+ const time=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' local time'
  const week=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
  const selectedDays=()=>[...$('Days').querySelectorAll('input:checked')].map(x=>Number(x.value))
  for(const n of [1,2,3,4,5,6,0]){
@@ -32,23 +33,34 @@
  function fill(w){
   for(const box of $('Days').querySelectorAll('input'))box.checked=!w.days||w.days.includes(Number(box.value))
   for(const key of ['Channel','Order','Limit','Start','Minutes','Target'])$(key).value=w[key.toLowerCase()]
-  $('Encore').checked=!!w.creator
+  $('Source').value=w.creator?'encore':w.channel?'archives':'playlist'
   if(w.creator)$('Channel').value=w.creator
   $('Always').checked=!!w.continuous
   $('Resume').checked=!!w.resumePosition
   changed()
  }
  function recipe(){
-  const days=selectedDays()
-  return {version:1,...($('Resume').checked?{resumePosition:true}:{}),...($('Always').checked?{continuous:true}:days.length===7?{}:{days}),channel:$('Encore').checked?'':$('Channel').value.trim().toLowerCase(),...($('Encore').checked?{creator:$('Channel').value.trim().toLowerCase()}:{}),order:$('Order').value,limit:$('Limit').valueAsNumber,start:$('Start').value,minutes:$('Minutes').valueAsNumber,target:$('Target').value}
+  for(const input of $('Fields').querySelectorAll('input'))if(!input.reportValidity())throw Error('Check the highlighted field.')
+  const days=selectedDays(),source=$('Source').value,login=$('Channel').value.trim().toLowerCase()
+  const continuous=$('Always').checked,minutes=$('Minutes').valueAsNumber
+  if(!continuous&&!days.length){
+   $('Days').open=true;$('Days').querySelector('input').focus()
+   throw Error('Select at least one day for playback.')
+  }
+  return {version:1,...($('Resume').checked?{resumePosition:true}:{}),...(continuous?{continuous:true}:days.length===7?{}:{days}),
+   channel:source==='archives'?login:'',...(source==='encore'?{creator:login}:{}),
+   order:$('Order').value,limit:$('Limit').valueAsNumber,start:$('Start').value||'00:00',
+   minutes:continuous&&(!Number.isInteger(minutes)||minutes<1||minutes>1440)?1440:minutes,target:$('Target').value}
  }
  function sourceHint(){
-  const encore=$('Encore').checked
-  $('Prompt').textContent=encore?'Main Twitch login':'Twitch login · optional'
+  const encore=$('Source').value==='encore',local=$('Source').value==='playlist'
+  $('Channel').closest('label').hidden=$('Channel').disabled=local
+  $('Channel').required=!local
+  $('Prompt').textContent=encore?'Main Twitch login':'Twitch login'
   $('Disclosure').hidden=!encore
   const login=$('Channel').value.trim().toLowerCase()
   $('Copy').textContent='[Rerun] Recorded earlier · This is a replay.'+(/^[a-z0-9_]{1,25}$/.test(login)?' Live shows at twitch.tv/'+login:'')
-  $('Discovery').textContent=encore?(canWatch?'Status only. Uses your playlist.':'Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET on the server, then restart.'):(canDiscover?'Optional archive import every 15 minutes.':'Archive import requires yt-dlp and Twitch app credentials.')
+  $('Discovery').textContent=local?'Use videos already in your playlist.':encore?'Pause replays while your main channel is live.'+(canWatch?'':' Requires Twitch app credentials on the server.'):'Check for new public archives every 15 minutes, even outside scheduled hours.'+(canDiscover?'':' Requires yt-dlp and Twitch app credentials.')
  }
  $('BadgeFile').onclick=()=>{
   const canvas=document.createElement('canvas')
@@ -68,8 +80,10 @@
  }
  function changed(){
   sourceHint()
-  const loop=$('Always').checked
-  $('Loop').hidden=!loop||$('Encore').checked
+  const loop=$('Always').checked,encore=$('Source').value==='encore'
+  const fixed=$('Source').value!=='archives'&&$('Order').value!=='shuffle'
+  $('Loop').textContent=fixed?'Starts when armed. Loops until stopped.':'Turn off Always on to use Twitch archives or daily shuffle.'
+  $('Loop').hidden=!loop||encore&&fixed
   $('Days').hidden=loop
   const days=selectedDays()
   $('Days').querySelector('summary').textContent=days.length===7?'Every day':days.map(i=>week[i]).join(', ')||'Choose days'
@@ -77,20 +91,29 @@
    $(field).disabled=loop
    $(field).closest('label').hidden=loop
   }
-  $('Output').textContent=$('Target').value==='broadcast'?'Public output. Confirm before arming.':'Stays on this server. No publishing.'
+  const live=$('Target').value==='broadcast'
+  $('Routes').hidden=!live
+  $('Output').textContent=live?'Public output. Review every destination before arming.':'Runs privately on this server. No publishing.'
   $('Rotation').hidden=$('Order').value!=='rotation'
-  $('Trace').textContent=($('Encore').checked?'Waits for two offline checks. ':loop?'Loops until stopped. ':'')+($('Resume').checked?'An unchanged queue resumes near its last keyframe for up to eight days. Pause or Stop clears the position.':'Each start plays from the beginning.')
+  $('Trace').textContent=(encore?'Waits for two offline checks. ':loop?'Loops until stopped. ':'')+($('Resume').checked?'Resume works for an unchanged queue for up to eight days. Pause or Stop clears the position.':'Preview the schedule and play order without starting playback.')
   $('Notice').textContent=''
  }
  $('Fields').oninput=changed
+ function controls(){
+  for(const key of ['Fields','Arm','Save','Import','Preset'])$(key).disabled=armed||working||!loaded
+  for(const key of ['Preview','Export','Pause'])$(key).disabled=working||!loaded
+ }
  async function api(body){
+  if(working)controls()
   const r=await fetch('/api/workflow',body?{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)}:{})
   if(!r.ok)throw Error((await r.json()).error||'Workflow unavailable')
   return r.json()
  }
  function show(s){
   if(loaded&&(armed!==s.enabled||$('Badge').textContent!==('Armed · '+s.status)&&s.enabled))document.dispatchEvent(new Event('workflowchange'))
-  if(!loaded||s.enabled||armed!==s.enabled)fill(s.recipe)
+  const next=s.enabled?JSON.stringify(s.recipe):''
+  if(!loaded||armedRecipe!==next)fill(s.recipe)
+  armedRecipe=next
   loaded=true;armed=s.enabled
   $('Badge').textContent=armed?'Armed · '+s.status:'Paused'
   $('Pause').hidden=!armed
@@ -102,11 +125,11 @@
    const input=document.querySelector('#twitch input[type=url]')
    input.value='https://www.twitch.tv/videos/'+s.archive.id
    document.querySelector('#rights').checked=false
-   input.scrollIntoView({block:'center'});input.focus()
+   location.hash='twitch'
   }
-  $('Summary').textContent=armed?(s.recipe.creator?'Encore · @'+s.recipe.creator:s.recipe.continuous?'Always on':s.ownedUntil?'Until '+time(s.ownedUntil):s.slot.active?'Window open':'Next start '+time(s.slot.next))+(s.recipe.channel?' · '+s.poll:''):'Schedule your playlist or automatically import recent Twitch replays.'
+  $('Summary').textContent=armed?[(s.recipe.target==='broadcast'?'All destinations':'Private rehearsal'),s.recipe.creator?'Encore · @'+s.recipe.creator:'',s.recipe.continuous?'Always on':s.ownedUntil?'Until '+time(s.ownedUntil):s.slot.active?'Window open':'Next start '+time(s.slot.next),s.recipe.channel?s.poll:'','Pause to edit or stop scheduled playback.'].filter(Boolean).join(' · '):'Start with a private rehearsal. Save a draft to keep your settings or arm the schedule to run it, even after a restart.'
   canWatch=s.canWatch;canDiscover=s.canDiscover;sourceHint()
-  for(const key of ['Fields','Arm','Save','Import','Preset'])$(key).disabled=armed
+  controls()
  }
  async function sync(){
   if(working)return
@@ -119,30 +142,48 @@
    working=true;generation++
    $('Notice').textContent=''
    try{await fn()}catch(e){$('Notice').textContent=e.message}
-   finally{working=false}
+   finally{
+    working=false;controls()
+    if($('Notice').textContent&&!$('Fields').contains(document.activeElement))$('Notice').scrollIntoView({block:'nearest'})
+   }
   }
  }
- $('Edit').onclick=()=>{
-  const open=$('Panel').hidden
-  $('Panel').hidden=!open;$('Edit').setAttribute('aria-expanded',open);$('Edit').textContent=open?'Close editor':'Edit workflow'
+ function editor(open){
+  $('Panel').hidden=$('Files').hidden=!open
+  $('Edit').setAttribute('aria-expanded',open);$('Edit').textContent=open?'Close editor':'Edit workflow'
  }
+ $('Edit').onclick=()=>editor($('Panel').hidden)
+ function route(){
+  const channel=location.hash==='#automation'
+  $('Library').hash=channel?'playlist':'library'
+  $('Routes').hash=channel?'destinations':'routes'
+  if(channel||location.hash==='#pilot')editor(true)
+ }
+ editor(false);route();window.addEventListener('hashchange',route)
  $('Preset').onchange=e=>{
   const key=e.target.value
   if(!key)return
   fill({continuous:key==='always'||key==='encore',channel:'',target:'rehearsal',order:key==='shuffle'?'shuffle':key==='morning'?'recent':'playlist',start:key==='demo'?new Date().toISOString().slice(11,16):key==='morning'?'09:00':'00:00',minutes:key==='demo'?5:key==='morning'?120:1440,limit:0})
-  if(key==='encore'){$('Encore').checked=true;changed();$('Channel').focus()}
+  if(key==='encore'){$('Source').value='encore';changed();$('Channel').focus()}
   e.target.value=''
  }
  async function preview(w){
   const p=await api({action:'preview',recipe:w})
-  $('Trace').textContent=(w.creator?'Encore · while @'+w.creator+' is offline'+(w.continuous?'':' during the scheduled window'):w.continuous?'Continuous loop':p.slot.active?'Window open now':'Starts '+time(p.slot.next))+' · '+p.count+' clips · '+Math.round(p.seconds/60)+' min per loop · '+(p.live?'Live feed takes priority. Backup order':'Play order')+' → '+p.first.join(' → ')+(p.count>5?' …':'')+' · '+(w.target==='broadcast'?p.outputs.length+' outputs':'No publishing')
+  const seconds=Math.round(p.seconds),duration=[Math.floor(seconds/60)?Math.floor(seconds/60)+' min':'',seconds%60?seconds%60+' sec':''].filter(Boolean).join(' ')||'Under 1 sec'
+  const schedule=w.continuous?'Continuous loop':p.slot.active?'Window open until '+time(p.slot.end):'Starts '+time(p.slot.next)
+  const clips=p.count?[p.count+(p.count===1?' clip':' clips'),duration+' per loop',(p.live?'Live feed takes priority. Backup order':'Play order')+' → '+p.first.join(' → ')+(p.count>5?' …':'')]:[w.channel?'Waiting for a Twitch archive':'Empty playlist']
+  $('Trace').textContent=[schedule,w.creator?'Only while @'+w.creator+' is offline':'',...clips,w.target==='broadcast'?p.names.length?'Send to '+p.names.join(', '):'Add a destination before arming.':'No publishing'].filter(Boolean).join(' · ')
   return p
  }
- bind('Preview',()=>preview(recipe()))
+ bind('Preview',async()=>{await preview(recipe());$('Trace').scrollIntoView({block:'nearest'})})
  bind('Save',async()=>{show(await api({action:'save',recipe:recipe()}));$('Notice').textContent='Draft saved. Playback remains manual.'})
- bind('Pause',async()=>{show(await api({action:'pause'}))})
+ bind('Pause',async()=>{show(await api({action:'pause'}));$('Edit').focus({preventScroll:true})})
  bind('Arm',async()=>{
   const w=recipe(),p=await preview(w)
+  if(!p.ready)throw Error('Install FFmpeg and ffprobe on this server before arming.')
+  if(data?.jobs.length)throw Error('Stop the current playback before arming Autopilot.')
+  if(!p.count&&!w.channel)throw Error('Add a video to your playlist before arming.')
+  if(w.target==='broadcast'&&!p.outputs.length)throw Error('Connect a destination or choose Local rehearsal to run privately.')
   if(w.channel&&(!p.canDiscover||!confirm('I have permission to import and replay the latest public archive from '+w.channel+'. Each import can use up to 100 GB. Requires 11 GB free to begin and keeps 1 GB in reserve. Check every 15 minutes, even outside scheduled hours?'))){
    if(!p.canDiscover)throw Error('Twitch discovery is not configured.')
    return
@@ -153,6 +194,7 @@
   if(w.creator&&live&&!confirm('I am sending only to separate replay destinations. I have labeled reruns on Twitch, including the title and Go Live notification.'))return
   if(!confirm((live?'Send to '+p.names.join(', ')+' using the current queue at each start':'Run a local rehearsal')+(w.creator?' while @'+w.creator+' is offline'+(w.continuous?'':' during the selected UTC schedule')+', including after restart? ':w.continuous?' continuously until stopped, including after restart? ':' '+(w.days?w.days.map(i=>week[i]).join(', '):'every day')+' at '+w.start+' UTC for '+w.minutes+' minutes, including after restart? ')+(p.slot.active?'The window is open now. ':'')+(p.live?'Live input takes priority. ':'')+'Pause or Stop to disarm.'))return
   show(await api({action:'arm',recipe:w,outputs:p.outputs,review:p.review,authorized:!!w.channel,disclosed:!!w.creator&&live,confirm:live}))
+  root.scrollIntoView({block:'start'})
  })
  bind('Export',async()=>{
   const w=(await preview(recipe())).recipe
@@ -163,12 +205,14 @@
  bind('Import',()=>$('File').click())
  $('File').onchange=async e=>{
   const file=e.target.files[0];e.target.value=''
-  if(!file||armed)return
+  if(!file||armed||working)return
+  working=true;generation++;controls()
   try{
    if(file.size>4096)throw Error('Choose a recipe smaller than 4 KB.')
    const p=await api({action:'preview',recipe:JSON.parse(await file.text())})
    if(!armed){fill(p.recipe);$('Notice').textContent='Imported as an unsaved draft. Review before arming.'}
-  }catch{$('Notice').textContent='Invalid workflow. Choose a version 1 JSON export.'}
+  }catch(e){$('Notice').textContent=e instanceof SyntaxError?'Invalid workflow. Choose a version 1 JSON export.':e.message}
+  finally{working=false;controls();$('Notice').scrollIntoView({block:'nearest'})}
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
  document.querySelector('#stop').addEventListener('click',()=>setTimeout(sync,350))

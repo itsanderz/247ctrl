@@ -78,7 +78,8 @@ function shieldGuide(s,uploading){
   returned:r?.source==='live'?'Live → backup → live observed locally. No destination was contacted.':'Return observed earlier. The live source is currently unavailable.'
  }
  const [title,help,go]=drill?['End rehearsal',directions[drill],()=>action('stop',{drill:s.review})]:
-  s.jobs.length||s.armed?['View playback','Stop playback and pause Autopilot for a private rehearsal.',()=>location.hash='jobs']:
+  s.armed?['View schedule','Pause Autopilot before starting a private rehearsal.',()=>location.hash=document.body.classList.contains('channelMode')?'automation':'pilot']:
+  s.jobs.length?['View playback','Stop playback before starting a private rehearsal.',()=>location.hash=document.body.classList.contains('channelMode')?'room':'jobs']:
   !ready?['Choose backup','Add an MP4. Your playlist plays while the source is unavailable.',()=>$('#upload').click()]:
   !s.liveConfigured?['Connect live input','Paste the playback URL from your relay below. Keep your publish key separate.',()=>$('#live input').focus()]:
   ['Rehearse privately','Use a dedicated test feed. No destination is needed. The whole playlist is your backup.',()=>action('start',{test:true,review:s.review})]
@@ -117,7 +118,7 @@ function launchView(s,uploading){
   busy?['Preparing media','You can review your settings while you wait.']:
   blocked?['A recording needs attention','Restore or remove the damaged clip before starting.','Check playlist','#library']:
   empty?['Try your first channel','Test picture and sound privately, or start with your own MP4.','Add video','upload']:
-  !out?['Ready for a private test','Choose Local test to check the loop. Add a destination when you’re ready to share.','Add destination','#routes']:
+  !out?['Ready for a private test','Choose Test privately to check the loop. Add a destination when you’re ready to share.','Add destination','#routes']:
   ['Ready to review · '+single,(s.liveConfigured?'Live input takes priority. ':'')+'Check your destinations before sending.']
  $('#step').textContent=step
  $('#why').textContent=why
@@ -129,7 +130,7 @@ function launchView(s,uploading){
  $('#start').disabled||=blocked||s.armed||busy
  $('#test').disabled||=blocked||s.armed||busy
  $('#start').textContent='Review & go live'
- $('#stop').textContent=s.armed?'Stop & disarm':'Stop stream'
+ $('#stop').textContent=s.armed?'Stop & disarm':test?'Stop test':'Stop stream'
 }
 document.querySelector('#sample').onclick=async()=>{
  const dialog=$('#demoPlayer'),video=dialog.querySelector('video')
@@ -159,6 +160,7 @@ document.querySelector('#demoPlayer').onclose=()=>{
 }
 function reviewStart(s){
  const dialog=$('#review'),btn=$('#confirmStart')
+ dialog.reviewed=s.review
  $('#reviewProgram').textContent=(s.liveConfigured?'A compatible live feed takes priority. Backup starts with ':'Loop starts with ')+s.videos[0].name+' · '+s.videos.length+' queued.'
  $('#sendList').replaceChildren(...s.outputs.map(o=>{const item=document.createElement('li');item.textContent=o.name;return item}))
  $('#restartRule').textContent=(s.resume?'Resumes after a server restart until you stop it.':'Stays offline after a server restart.')+' Sending may put you on air immediately.'
@@ -166,8 +168,12 @@ function reviewStart(s){
  btn.textContent='Start sending to '+s.outputs.length+(s.outputs.length===1?' destination':' destinations')
  btn.disabled=false
  btn.onclick=async()=>{
+  if(btn.disabled||dialog.reviewed!==s.review)return
   btn.disabled=true
-  if(await action('start',{review:s.review}))dialog.close()
+  if(await action('start',{review:s.review})){
+   dialog.close()
+   if(!document.body.classList.contains('channelMode'))location.hash='canvas'
+  }
   else $('#reviewError').textContent=$('#info').textContent+' Close and review again.'
  }
  dialog.showModal()
@@ -176,7 +182,7 @@ function reviewStart(s){
 const alertButton=document.createElement('button'),alertInfo=document.createElement('p')
 alertButton.className='small'
 alertButton.textContent='Enable browser alerts'
-document.querySelector('#history h3').after(alertButton)
+document.querySelector('#history h2').after(alertButton)
 document.querySelector('#history .row').after(alertInfo)
 let alerting=false,lastAlert
 alertButton.hidden=!('Notification' in window)

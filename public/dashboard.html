@@ -1,64 +1,93 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/mark.svg"><title>Mission Control · 247ctrl</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/channel-mode.css"><script src="/icons.js" defer></script><script src="/intake.js" defer></script><script defer src="/launch.js"></script><script defer src="/state.js"></script><script src="/dashboard.js" defer></script><script defer src="/channel-mode.js"></script><link rel="stylesheet" href="/workflow.css"><script defer src="/workflow.js"></script></head>
 <body class="studio"><a class="skipLink" href="#dashMain">Skip to Mission Control</a><header><div class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><a class="tag" href="/docs#server-setup">Server setup ↗</a><a href="/docs" class="source">Docs</a><a href="/source">Source ↗</a></div></header>
 <main class="wrap dash" id="dashMain">
-<div class="studioTop"><h2>Mission Control</h2><div class="modeSwitch" id="modeSwitch" role="group" aria-label="Dashboard view"><button type="button" data-uimode="channel" aria-pressed="true">Channel mode</button><button type="button" data-uimode="studio" aria-pressed="false">Studio mode</button></div><nav aria-label="Workspace"><a href="#library">Library</a><a href="#routes">Destinations</a><a href="#pilot">Autopilot</a><a href="#shield">Shield</a><a href="#history">Activity</a><a href="/watch" target="_blank">TV Guide ↗</a><a href="/remote" target="_blank">Remote ↗</a></nav></div>
+<div class="studioTop">
+<div class="modeSwitch" id="modeSwitch" role="group" aria-label="Dashboard view"><button type="button" data-uimode="channel" aria-pressed="true" data-sico="room">Channel mode</button><button type="button" data-uimode="studio" aria-pressed="false" data-sico="stack">Studio mode</button></div>
+<nav id="studioNav" aria-label="Studio">
+<a href="#canvas" data-sico="room">Overview</a>
+<a href="#library" data-sico="playlist">Playlist</a>
+<a href="#routes" data-sico="signal">Destinations</a>
+<a href="#pilot" data-sico="calendar">Autopilot</a>
+<a href="#shield" data-sico="shield">Shield</a>
+<a href="#history" data-sico="pulse">Activity</a>
+</nav>
+</div>
+<div id="studioBar" class="boardTop">
+<div><h1 id="studioHeading" tabindex="-1">Studio</h1><strong id="state" role="status">Connecting…</strong></div>
+<div class="row"><button id="test" data-sico="play" disabled>Test privately</button><button class="primary" id="start" disabled>Review &amp; go live</button><button class="primary" hidden id="promote">Take over</button><button hidden id="stop">Stop stream</button></div>
+</div>
+<p id="info" role="status"></p>
 <section id="channelMode" aria-label="Channel workspace"></section>
 <div id="launch"></div>
 <section class="console" id="canvas" aria-label="Channel workflow">
-<div class="boardTop"><div><i></i><strong id="state">Connecting…</strong></div><div class="row"><button id="test">Local test</button><button class="primary" id="start">Go live</button><button id="standby">Warm standby</button><button class="primary" hidden id="promote">Take over</button><button hidden id="stop">Stop stream</button></div></div>
+<div class="canvasTop"><h2>Signal path</h2><div class="zoomBar"><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="100% · Reset zoom">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="expandBoard" aria-label="Toggle full screen" data-sico="fullscreen"></button></div></div>
 <div class="pan"><div id="patch">
 <svg id="cables" aria-hidden="true"></svg>
-<div class="patchNode inputNode"><h3>Sources</h3><div class="surface">
+<div class="patchNode inputNode"><h3 data-sico="stack">Sources</h3><div class="surface">
 <a href="#library"><span>Video library</span><b id="clipCount">0</b><i id="mediaOut"></i></a>
 <a href="#twitch"><span>Twitch VOD</span><span>↗</span></a>
 <a href="#live"><span>Live input</span><b id="feed">Off</b><i id="liveOut"></i></a>
 </div></div>
-<div class="patchNode playlistNode"><h3>Playlist</h3><div class="surface">
+<div class="patchNode playlistNode"><h3 data-sico="playlist">Playlist</h3><div class="surface">
 <div><i id="mediaIn"></i>Loop duration<b id="runtime">—</b><i id="queueOut"></i></div>
 <a href="#library" id="firstClip">Add a video ↗</a>
 </div></div>
-<div class="patchNode liveNode"><h3>Live feed</h3><div class="surface">
+<div class="patchNode liveNode"><h3 data-sico="signal">Live feed</h3><div class="surface">
 <div><i id="liveIn"></i>Encoder<b id="encoder">Off</b><i id="airOut"></i></div>
 <a href="#live">Configure input ↗</a>
 </div></div>
-<div class="patchNode mixNode"><h3>Shield</h3><div class="surface">
+<div class="patchNode mixNode"><h3 data-sico="shield">Shield</h3><div class="surface">
 <div><i id="queueIn"></i>Backup<b id="protection">—</b></div>
 <div><i id="airIn"></i>Live<b id="liveMode">—</b></div>
 <div>Program<b id="program">—</b><i id="mixOut"></i></div>
-<button id="editFlow">Edit workflow ↗</button>
+<a href="#shield">Configure Shield</a>
 </div></div>
-<div class="patchNode previewNode"><h3>Channel output</h3><div class="surface">
+<div class="patchNode previewNode"><h3 data-sico="monitor">Channel output</h3><div class="surface">
 <div><i id="mixIn"></i>Sending<b id="sending">—</b></div>
 <button id="cover" aria-label="Add a video to the playlist"><svg viewBox="0 0 280 200" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
 <defs><linearGradient id="spectrum" x1="0" y1="0" x2=".9" y2=".4"><stop stop-color="#ffb281"/><stop offset=".39" stop-color="#ffd4dc"/><stop offset=".62" stop-color="#d3a4ff"/><stop offset="1" stop-color="#798dff"/></linearGradient></defs>
 <g id="wave" fill="none" stroke="url(#spectrum)"></g></svg>
-<span id="coverText">＋ Add video</span></button>
+<video id="studioPreview" muted playsinline preload="metadata" aria-hidden="true" hidden></video><span id="coverText">Add video</span></button>
 <a href="#routes" id="targetNames">Add destination ↗</a>
 </div></div>
 </div></div>
-<div class="zoomBar"><button id="minus" aria-label="Zoom out">−</button><button id="fit" aria-label="Reset zoom">100%</button><button id="plus" aria-label="Zoom in">+</button><button id="expandBoard" aria-label="Toggle full screen">⛶</button></div>
-<div class="dock"><div id="advice" role="status"></div><p id="info" role="status"></p><div><a href="#library">＋ Media</a><a href="#routes">Outputs</a><a href="#history">Health</a><button id="help247">Assistant ↗</button></div></div>
+<div class="dock"><div id="advice" role="status"></div><button id="editFlow" data-sico="calendar">Edit workflow</button></div>
 </section>
 <div hidden id="qualitySummary"></div><div id="jobs"></div>
+<nav class="studioLinks" aria-label="More tools">
+<a href="/watch" target="_blank" rel="noopener" data-sico="monitor">TV guide ↗</a>
+<button id="studioPair" data-sico="phone">Pair phone</button>
+<a href="/remote" target="_blank" rel="noopener" data-sico="target">Remote ↗</a>
+<button id="help247" data-sico="message">Connect assistant</button>
+</nav>
 <details id="samples"><summary>Receiver history</summary>
 <p>Each sample checks a playback address. Slot numbers refer to the output order at the time of the check.</p>
 <button id="reloadSamples">Refresh samples</button> <a href="/api/receivers" download="receiver-history.json">Export JSON</a>
 <div id="recentSamples" role="status"></div></details>
-<section id="pilot" aria-label="Autopilot"></section><div class="plans"><article id="library"><h3>Playlist</h3><p>Matching H.264 + AAC MP4s, up to 100 GB each. Open a title to preview it or trim a copy while stopped.</p><div id="videos"></div>
-<button id="audit">Check library</button><p id="auditResult" role="status"></p><label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="auto">Auto · keep original up to 1080p</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p>Optimization re-encodes SDR video and can lose detail. Keep your original. Stop playback and pause Autopilot first.</p><label class="button">Add video<input type="file" accept="video/mp4" id="upload" hidden></label>
+<section id="pilot" aria-label="Autopilot"></section><div class="plans"><article id="library">
+<section class="queue">
+<a class="addJump" href="#pickFile" data-sico="plus">Add video</a><h2 id="queueTitle">Play order</h2>
+<p>Open a video to preview it. Repeat adds another copy to the end of the loop.</p>
+<label id="studioFilter" hidden>Search playlist<input type="search" id="studioSearch" placeholder="Find a video by title"></label>
+<p id="queueEmpty"></p><div id="videos"></div>
+<button id="audit">Check library</button><p id="auditResult" role="status"></p>
+</section>
+<section class="addMedia"><h2>Add video</h2><p>Choose an MP4 up to 100 GB. The first clip sets the video and audio format for this playlist.</p>
+<label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="auto">Auto · keep original up to 1080p</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p id="qualityHint"></p><button id="pickFile" data-sico="upload" class="primary">Choose MP4</button><input type="file" accept="video/mp4" id="upload" hidden>
+<p id="uploadStatus" role="status"></p>
 <button id="pauseUpload" hidden>Pause upload</button>
 <button id="discardUpload" hidden>Discard paused upload</button>
-<h3>Import from Twitch</h3><p>Public VODs up to 1080p and 100 GB. For private recordings, download a copy from Video Producer and use Add video.</p>
+<h2>Import from Twitch</h2><p>Public VODs up to 1080p and 100 GB. For private recordings, download a copy from Video Producer and use Add video.</p>
 <form id="twitch"><label>Twitch VOD link<input type="url" required placeholder="https://www.twitch.tv/videos/…"></label>
 <label><input id="rights" type="checkbox" style="width:auto;display:inline" required> I have permission to import and broadcast this video.</label>
 <button>Import VOD</button></form>
-<p id="transfer" role="status"></p><button id="cancel" hidden>Cancel transfer</button></article>
+<p id="transfer" role="status"></p><button id="cancel" hidden>Cancel transfer</button></section></article>
 <article><section id="shield" aria-label="Shield setup">
-<h3>Shield</h3><p>Keep a backup playing if your live feed drops. Test privately before adding destinations.</p>
+<h2>Backup playlist</h2><p>Keep a backup playing if your live feed drops. Test privately before adding destinations.</p>
 <ol id="shieldSteps"><li>Choose a backup video</li><li>Connect a live source</li><li>Rehearse a disconnect</li></ol>
 <p role="status" id="drillStatus"></p><button id="drillGo">Choose backup</button>
 <h3>Live input</h3><p id="source"></p>
-<p>Pull RTMP, RTMPS or SRT from your ingest server. Use Local test to rehearse a disconnect privately. Keep the playlist running as backup. Match H.264 encoder settings and AAC audio. Use two-second keyframes.</p>
+<p>Pull RTMP, RTMPS or SRT from your ingest server. Use Test privately to rehearse a disconnect privately. Keep the playlist running as backup. Match H.264 encoder settings and AAC audio. Use two-second keyframes.</p>
 <form id="live"><label>Live source URL<input type="password" autocomplete="off" required placeholder="rtmp://host/live/key"></label><button>Save source</button></form>
 <details id="obsPanel" hidden><summary>Connect local OBS Studio</summary>
 <p>Enable OBS WebSocket with a password on port 4455. Use your relay’s publish address here. Save its playback address above for Shield.</p>
@@ -74,9 +103,12 @@
 <label><input type="checkbox" value="silence"> Silence for 8 seconds</label>
 <label><input type="checkbox" value="drift"> Sustained audio clock slip</label>
 <p>For radio and still artwork, leave the picture rule off. Rehearse before broadcasting.</p>
-<button>Save protection</button><span role="status" id="ruleStatus"></span></fieldset></form></section><h3 id="routes">Destinations</h3><p>Use RTMP, RTMPS or an SRT caller URL. Optional receiver checks read a separate playback feed. Keys are saved on this private server.</p><div id="outputs"></div><form id="destination"><label>Destination name<input required maxlength="49" placeholder="YouTube, Twitch or my server"></label><label>Stream URL<input type="password" autocomplete="off" required placeholder="rtmps://host/live/stream-key"></label><details><summary>Check delivery at the receiver</summary><label>Playback URL<input type="password" autocomplete="off" placeholder="rtmp://receiver/live/playback"></label><label><input id="autoCheck" type="checkbox" style="width:auto;display:inline"> Check automatically</label><p>Only use a playback address you control. Every five minutes and sooner after a problem. Checks use bandwidth to decode a short sample.</p></details><button>Add destination</button></form>
+<button>Save protection</button><span role="status" id="ruleStatus"></span></fieldset></form></section><h2 id="routes">Stream destinations</h2><p>Use RTMP, RTMPS or an SRT caller URL. Optional receiver checks read a separate playback feed. Keys are saved on this private server.</p><div id="outputs"></div><p id="outputHint"></p><form id="destination"><label>Destination name<input required maxlength="49" placeholder="YouTube, Twitch or my server"></label><label>Stream URL including the key<input type="password" autocomplete="off" required placeholder="rtmps://host/live/stream-key"></label><details><summary>Check delivery at the receiver</summary><label>Playback URL<input type="password" autocomplete="off" placeholder="rtmp://receiver/live/playback"></label><label><input id="autoCheck" type="checkbox" style="width:auto;display:inline"> Check automatically</label><p>Only use a playback address you control. Every five minutes and sooner after a problem. Checks use bandwidth to decode a short sample.</p></details><button class="primary">Add destination</button></form>
+<details id="backupServer" hidden><summary>Use this server as a backup</summary>
+<p>Warm standby plays privately while your primary server streams. Only take over after stopping the other publisher.</p>
+<button id="standby">Warm standby</button></details>
 </article></div>
-<div class="panel" id="history"><div class="row"><h3>Activity</h3><button class="small" id="assistant">Connect assistant</button><label><input id="problems" type="checkbox"> Problems only</label><a href="/api/report" download>Health report ↓</a><a href="https://streamertoolkits.com/" rel="noreferrer" target="_blank">Check OBS logs ↗</a><a href="/api/logs" download>Download logs ↓</a></div><p id="logWarning" hidden>Activity history could not be read or saved. Check disk permissions and space.</p><div id="activity"></div></div><dialog id="clipPlayer"><button class="close icon" aria-label="Close preview">×</button><video preload="metadata" controls playsinline></video></dialog><dialog id="connect" aria-labelledby="connectTitle"><button class="close icon" aria-label="Close">×</button>
+<div class="panel" id="history"><div class="row"><h2>Event log</h2><button class="small" id="assistant">Connect assistant</button><label><input id="problems" type="checkbox"> Problems only</label><a href="/api/report" download>Health report ↓</a><a href="https://streamertoolkits.com/" rel="noreferrer" target="_blank">Check OBS logs ↗</a><a href="/api/logs" download>Download logs ↓</a></div><p id="logWarning" hidden>Activity history could not be read or saved. Check disk permissions and space.</p><div id="activity"></div></div><dialog id="clipPlayer" aria-labelledby="clipTitle"><h2 id="clipTitle">File preview</h2><button class="close icon" aria-label="Close preview">×</button><video preload="metadata" controls playsinline></video></dialog><dialog id="connect" aria-labelledby="connectTitle"><button class="close icon" aria-label="Close">×</button>
 <div class="eyebrow">247ctrl / Read only</div><h2 id="connectTitle">Connect an assistant</h2>
 <p>Check playback, retries and capacity. Your assistant cannot control your stream or read keys.</p>
 <div class="row"><a class="button primary" id="vscode">VS Code ↗</a><a class="button" id="cursor">Cursor ↗</a><button hidden id="codexLocal">Add to Codex</button></div>

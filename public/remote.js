@@ -1,6 +1,10 @@
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)]
 const ico=(name,size=13)=>window.Ico?window.Ico.el(name,size):document.createTextNode('')
 let state=null,wakeLock=null,padX=0.5,padY=0.5,toastTimer=null
+// Paired phones have access to the remote, not the private dashboard.
+const hostView=['127.0.0.1','localhost'].includes(location.hostname)||document.referrer.split(/[?#]/)[0]===location.origin+'/dashboard'
+$('remoteDashboard').hidden=!hostView
+let reviewed=null
 
 // Register Pocket Remote PWA Service Worker for instant offline-resilient Home Screen launch
 if('serviceWorker' in navigator){
@@ -92,6 +96,7 @@ function activateTab(btn,focus=false){
   b.tabIndex=sel?0:-1
  })
  all('.tabPane').forEach(p=>p.hidden=p.dataset.pane!==tab)
+ window.scrollTo(0,0)
  if(focus)btn.focus()
 }
 tabBtns.forEach((btn,idx)=>{
@@ -119,7 +124,20 @@ $('wakeBtn').onclick=async()=>{
 
 // Close sheets
 all('[data-close-sheet]').forEach(b=>b.onclick=()=>b.closest('dialog')?.close())
-all('dialog.sheet').forEach(d=>d.onclick=e=>{if(e.target===d)d.close()})
+all('dialog.sheet').forEach(d=>{
+ d.onclose=()=>{d.querySelector('.sheetStatus').textContent=''}
+ d.onclick=e=>{
+  if(e.target!==d)return
+  const r=d.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()
+ }
+})
+function sheetError(dialog,message){
+ if(!dialog.open)return toast(message)
+ const box=dialog.querySelector('.sheetStatus')
+ box.textContent=message
+ box.scrollIntoView({block:'nearest'})
+}
 
 // 16:9 Hotspot Touch Pad
 const pad=$('dropPad'),beacon=$('padBeacon')
@@ -181,7 +199,8 @@ function queueRow(v,i,isNow,editable,cueCount,rating){
  const btns=row.querySelector('.nItemBtns')
  if(i>0){
   const up=document.createElement('button');up.className='miniBtn';up.textContent='↑'
-  up.onclick=async()=>{buzz(8);await api('move',{id:v.id});toast('Moved up');refresh()}
+  up.ariaLabel='Move '+v.name+' up'
+  up.onclick=async()=>{buzz(8);try{await api('move',{id:v.id});toast('Moved up');refresh()}catch(e){toast(e.message)}}
   btns.append(up)
   if(editable&&!isNow){
    const play=document.createElement('button');play.className='miniBtn accent';play.textContent='Next'
@@ -210,7 +229,7 @@ function renderQueue(s,running,editable,nowClip){
  const {ratings,cues}=s
  showQueue(videos,(v,i)=>queueRow(v,i,v.id===current,editable,cues?.[v.id]?.length,ratings?.[v.id]),partial?delta:null)
  if(!videos.length&&!partial){
-  const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
+  const p=document.createElement('p');p.className='nSub';p.textContent='Your playlist is empty. Add a video from the dashboard on the host computer.'
   $('qList').append(p)
  }
  lastQueue={revision,mode}
@@ -260,10 +279,8 @@ function renderDrops(cues,activeId){
 // Render live state across all 5 tabs
 function render(s){
  state=s
- const running=s.jobs?.length>0
- const healthy=s.jobs?.filter(j=>j.status==='running').length||0
- const warn=s.jobs?.some(j=>j.status!=='running'||j.issues?.length||j.degraded)||s.relay?.quality?.holding
- const nowClip=currentClip(s)
+ const {running,sending:healthy,degraded,file:nowClip}=channelProgram(s,true)
+ const warn=degraded||healthy<s.jobs.length
 
  // Top Bar Tally with Colorblind-Safe Geometric Shapes (Circle=Live, Diamond=Rehearsal, Triangle=Warn, Square=Idle)
  $('topName').textContent=s.settings?.channelName||'247ctrl'
@@ -279,14 +296,19 @@ function render(s){
  $('airNow').textContent=nowClip?nowClip.name:!running?'No shows queued yet':
   s.audience?.liveSource||s.relay?.source==='live'?'Live input':'Current clip unknown'
  const empty=!running&&!s.videos?.length
- $('firstReplay').hidden=!empty||!!s.importing
+ const canImport=s.twitch&&s.tools&&!s.importing
+ $('firstReplay').hidden=!empty||!canImport
+ $('remoteAdd').hidden=!hostView||!empty||!!s.importing
+ $('openVodSheet').hidden=!canImport
+ $('queueStatus').hidden=!!canImport
+ $('queueStatus').textContent=s.importing?'Adding video to the playlist…':'Twitch imports require yt-dlp and FFmpeg on the host computer.'
  $('tileTest').closest('.tileGrid').hidden=empty
  $('statOut').closest('.statStrip').hidden=empty
  $('airSub').textContent=s.youtubeWarning||(running?
   s.mode==='test'?'Private playback. Nothing is being published.':warn?'Check the signal in Mission Control.':'Check delivery in your platform preview.':
-  s.importing?'Importing video…':empty?'Start with a public Twitch replay or upload a video in Mission Control.':
+  s.importing?'Adding video to the playlist…':empty?(canImport?'Import a public Twitch replay or add an MP4 in the dashboard.':'Add a video in the dashboard on the host computer.'):
   s.armed?'Autopilot is armed.':'Test your playlist privately before going live.')
- $('statOut').textContent=(running?healthy:0)+' / '+(s.outputs?.length||0)
+ $('statOut').textContent=(running&&s.mode!=='test'?healthy:0)+' / '+(s.outputs?.length||0)
  const nowR=nowClip&&s.ratings?.[nowClip.id]
  const rateEl=$('statRate')
  if(nowR)rateEl.replaceChildren(ico('starFill',13),document.createTextNode(' '+nowR.avg.toFixed(1)+' ('+nowR.count+')'))
@@ -309,14 +331,22 @@ function render(s){
 
  // Action Tiles & Slide-to-Stop
  $('tileTest').disabled=running||s.armed||!s.tools||!!s.importing||!s.videos?.length
- $('tileLive').disabled=running||s.armed||!s.tools||!!s.importing||!s.videos?.length||!s.outputs?.length
- $('tileLiveSub').textContent=s.outputs?.length?s.outputs.length+' output(s) ready':'Add output in Studio'
+ $('tileLive').disabled=$('tileTest').disabled||!s.outputs?.length||!s.review
+ $('tileLiveSub').textContent=s.outputs?.length?s.outputs.length+(s.outputs.length===1?' destination':' destinations'):'Add a destination in the dashboard'
+ if($('liveSheet').open&&reviewed&&(reviewed!==s.review||$('tileLive').disabled))invalidateReview()
  const editable=running&&!!nowClip&&s.queueEditable!==false
  $('tileNext').disabled=!editable||!s.audience?.upNext?.length
  $('tileBumper').disabled=!s.videos?.length||!!s.importing
  $('slideStop').hidden=!running&&!s.armed
  $('a11yStopBtn').hidden=!running&&!s.armed
- if(!running&&!s.armed){$('a11yStopBtn').dataset.armed='';$('a11yStopBtn').textContent='Tap to Stop Stream (Accessible Fallback)'}
+ const stop=$('a11yStopBtn')
+ if(stopReview!==s.review||(!running&&!s.armed)){
+  stop.dataset.armed=''
+  stopReview=s.review
+  clearTimeout(stopResetTimer)
+ }
+ if(!stop.dataset.armed)stop.textContent=stopLabel(s)
+ $('slideStop').querySelector('.slideLabel').textContent='Slide right to '+stopLabel(s).toLowerCase()+' →'
 
  // Tab 2: Queue
  renderQueue(s,running,editable,nowClip)
@@ -330,7 +360,7 @@ function render(s){
  }
  $('rotStatusSub').textContent=rot.slots?.length
   ?(rot.slots.length+' sponsor/gear slot(s) · '+(rot.enabled?'Rotating every '+rot.intervalMinutes+' min for '+rot.durationSec+'s':'Auto-rotate paused (tap Fire Next Slate anytime)'))
-  :'Add sponsor or affiliate gear slots in Studio Channel Mode to rotate them here.'
+  :'Add a sponsor slot in Channel tools on the dashboard to rotate it here.'
  $('btnFireSponsor').disabled=!rot.slots?.length
  const spList=$('sponsorList');spList.replaceChildren()
  for(const sl of rot.slots||[]){
@@ -403,24 +433,25 @@ function render(s){
  $('btnPausePilot').hidden=!s.armed
  const dList=$('destList');dList.replaceChildren()
  if(!s.outputs?.length){
-  const p=document.createElement('p');p.className='nSub';p.textContent='No Twitch or YouTube destinations connected yet.'
+  const p=document.createElement('p');p.className='nSub';p.textContent='Add a destination in the dashboard on the host computer.'
   dList.append(p)
  }else{
   s.outputs.forEach((o,idx)=>{
-   const job=s.jobs?.[idx]
+   const job=s.mode==='test'?null:s.jobs?.[idx]
    const row=document.createElement('div');row.className='nItem'
    row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
    row.querySelector('strong').replaceChildren(ico('lock',12),document.createTextNode(' '+o.name))
    row.querySelector('small').textContent=job?(job.status+' · '+(job.fps?job.fps+' fps · ':'')+job.retries+' retries'):'Configured · Idle'
    if(job?.status==='retrying'){
     const rb=document.createElement('button');rb.className='miniBtn accent';rb.textContent='Retry'
-    rb.onclick=async()=>{buzz(12);await api('retry',{id:o.id});toast('Retrying '+o.name);refresh()}
+    rb.onclick=async()=>{buzz(12);try{await api('retry',{id:o.id});toast('Retrying '+o.name);refresh()}catch(e){toast(e.message)}}
     row.querySelector('.nItemBtns').append(rb)
    }
    dList.append(row)
   })
  }
  const logList=$('logList');logList.replaceChildren()
+ if(!s.events?.length)logList.textContent='No recent activity.'
  for(const ev of (s.events||[]).slice(0,8)){
   const row=document.createElement('div');row.className='nItem'
   row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div>'
@@ -443,13 +474,24 @@ async function refreshState(){
  }catch{
   if(request!==stateRequest)return
   lastQueue=lastDrops=null
-  updateOfflineBanner(true)
-  $('topShape').replaceChildren(ico('shapeTriangle',9))
-  $('topState').textContent='Offline';$('topTally').className='tally warn'
+  disconnected()
  }
 }
 
 // Primary Actions
+function invalidateReview(){
+ reviewed=null
+ $('confirmGoLive').disabled=true
+ sheetError($('liveSheet'),'The channel changed or lost connection. Close this window and review the broadcast again.')
+}
+function disconnected(){
+ updateOfflineBanner(true)
+ $('topShape').replaceChildren(ico('shapeTriangle',9))
+ $('topState').textContent='Reconnecting…'
+ $('topTally').className='tally warn'
+ $('tileLive').disabled=$('tileTest').disabled=true
+ if($('liveSheet').open&&reviewed)invalidateReview()
+}
 $('tileTest').onclick=async()=>{
  buzz(14)
  try{await api('start',{test:true,review:state.review});toast('Private rehearsal started');refresh()}
@@ -457,20 +499,26 @@ $('tileTest').onclick=async()=>{
 }
 $('tileLive').onclick=()=>{
  buzz(12)
- $('liveSheetSummary').textContent='Sending '+state.videos.length+' show(s) to '+state.outputs.length+' destination(s):'
+ reviewed=state.review
+ $('confirmGoLive').disabled=false
+ $('liveSheetSummary').textContent=(state.liveConfigured?'A compatible live input takes priority over the playlist. ':'')+'Starting sends video to every destination below.'+(state.resume?' Broadcasting resumes after a server restart until you stop it.':'')
  const box=$('liveSheetDests');box.replaceChildren()
  for(const o of state.outputs){
   const el=document.createElement('div');el.className='nItem'
-  el.innerHTML='<div class="nItemMeta"><strong></strong><small>Encrypted destination</small></div>'
+  el.innerHTML='<div class="nItemMeta"><strong></strong></div>'
   el.querySelector('strong').replaceChildren(ico('lock',12),document.createTextNode(' '+o.name))
   box.append(el)
  }
  $('liveSheet').showModal()
 }
 $('confirmGoLive').onclick=async()=>{
+ if(!reviewed||reviewed!==state?.review||$('tileLive').disabled)return invalidateReview()
  buzz(20)
- try{await api('start',{review:state.review});$('liveSheet').close();toast('You are LIVE 24/7!');refresh()}
- catch(e){toast(e.message)}
+ const review=reviewed
+ reviewed=null
+ $('confirmGoLive').disabled=true
+ try{await api('start',{review});$('liveSheet').close();toast('Broadcast requested. Check your platform preview.');refresh()}
+ catch(e){sheetError($('liveSheet'),e.message+' Close and review again.')}
 }
 $('tileNext').onclick=async()=>{
  buzz(14)
@@ -510,21 +558,22 @@ $('btnClearSponsor').onclick=async()=>{
  catch(e){toast(e.message)}
 }
 // WCAG 2.5.7 Accessible 2-tap Stop Fallback (no drag gesture required)
-let stopResetTimer=null
+let stopResetTimer=null,stopReview=null
+function stopLabel(s){return s?.armed?'Stop & disarm':s?.mode==='test'?'Stop test':'Stop stream'}
 $('a11yStopBtn').onclick=async()=>{
  buzz(14)
  const btn=$('a11yStopBtn')
  if(btn.dataset.armed!=='1'){
   btn.dataset.armed='1'
-  btn.textContent='Tap again within 5s to confirm STOP'
+  btn.textContent='Tap again within 5 seconds to '+stopLabel(state).toLowerCase()
   clearTimeout(stopResetTimer)
-  stopResetTimer=setTimeout(()=>{btn.dataset.armed='';btn.textContent='Tap to Stop Stream (Accessible Fallback)'},5000)
+  stopResetTimer=setTimeout(()=>{btn.dataset.armed='';btn.textContent=stopLabel(state)},5000)
   return
  }
  clearTimeout(stopResetTimer)
  btn.dataset.armed='';btn.textContent='Stopping…'
  try{await api('stop',{});toast('Stream stopped safely');refresh()}
- catch(err){toast(err.message)}
+ catch(err){toast(err.message);btn.textContent=stopLabel(state)}
 }
 
 // Sheets: Add Twitch VOD & New Spatial Drop
@@ -534,7 +583,7 @@ $('vodForm').onsubmit=async e=>{
  e.preventDefault();buzz(14)
  if(!confirm('I have permission to import and broadcast this Twitch recording. Add it to the playlist?'))return
  try{await api('twitch',{url:$('vodUrl').value.trim(),authorized:true});$('vodForm').reset();$('vodSheet').close();toast('Importing Twitch VOD…');refresh()}
- catch(err){toast(err.message)}
+ catch(err){sheetError($('vodSheet'),err.message)}
 }
 $('openDropSheet').onclick=()=>{buzz(10);$('dAffPreview').hidden=true;$('dropSheet').showModal()}
 $('dropForm').onsubmit=async e=>{
@@ -555,7 +604,7 @@ $('dropForm').onsubmit=async e=>{
   $('dropForm').reset();$('dAffPreview').hidden=true;$('dropSheet').close()
   toast('Spatial drop pinned LIVE on screen!')
   refresh()
- }catch(err){toast(err.message)}
+ }catch(err){sheetError($('dropSheet'),err.message)}
 }
 
 // Polls & Autopilot & Copy Links
@@ -601,12 +650,7 @@ function connectStream(){
   const es=new EventSource('/api/events')
   es.addEventListener('open',()=>{updateOfflineBanner(false);void flushOfflineQueue();refresh()})
   es.addEventListener('state',()=>refresh())
-  es.addEventListener('error',()=>{
-   updateOfflineBanner(true)
-   $('topShape').replaceChildren(ico('shapeTriangle',9))
-   $('topState').textContent='Reconnecting…'
-   $('topTally').className='tally warn'
-  })
+  es.addEventListener('error',disconnected)
  }catch{}
 }
 connectStream()

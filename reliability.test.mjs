@@ -213,3 +213,32 @@ test('FLV fragment boundaries preserve complete tags, exclude metadata and parti
   assert.deepEqual(frames,[tags[0],tags[2],tags[3]])
  }
 })
+
+test('Remote broadcast confirmation uses only the reviewed configuration and expires on disconnect',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const source=fs.readFileSync('public/remote.js','utf8')
+ const controls={},requests=[],errors=[]
+ const noop=()=>{}
+ const $=id=>controls[id]??={replaceChildren:noop,append:noop,showModal(){this.open=true},close(){this.open=false}}
+ const context={
+  $,state:{review:'original',outputs:[{name:'First'}]},reviewed:null,
+  document:{createElement:()=>({querySelector:()=>$('name')}),createTextNode:String},
+  api:async(path,body)=>requests.push([path,body.review]),sheetError:(dialog,msg)=>errors.push(msg),
+  ico:noop,updateOfflineBanner:noop,buzz:noop,toast:noop,refresh:noop
+ }
+ runInNewContext(source.slice(source.indexOf('function invalidateReview('),source.indexOf("$('tileNext').onclick")),context)
+ $('tileLive').onclick()
+ context.state={review:'changed',outputs:[{name:'Different'}]}
+ await $('confirmGoLive').onclick()
+ assert.equal($('confirmGoLive').disabled,true)
+ assert.match(errors[0],/review/i)
+ $('tileLive').onclick()
+ context.disconnected()
+ await $('confirmGoLive').onclick()
+ assert.equal($('confirmGoLive').disabled,true)
+ assert.deepEqual(requests,[])
+ $('tileLive').disabled=false
+ $('tileLive').onclick()
+ await Promise.all([$('confirmGoLive').onclick(),$('confirmGoLive').onclick()])
+ assert.deepEqual(requests,[['start','changed']])
+})

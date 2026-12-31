@@ -61,7 +61,7 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. This tests local media processing only. It never pulls your live feed or uses your destinations.
 
-For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in Channel mode or **Local test** in Studio mode to play your playlist without sending it to a platform.
+For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in either dashboard mode to play your playlist without sending it to a platform.
 
 1. Open **Control room** in Channel mode. If you configured a live source under Shield, a private test can also pull that feed.
 2. Select **Add video** and pick a recording, or drop a file on the playlist. Wait for its title to appear. Select a title to preview the file locally.
@@ -70,13 +70,15 @@ For a rehearsal with your own recording, use a short MP4 you have permission to 
 
 **What passed?** The server could read and loop the clip. A local test sends nothing to a streaming platform. Verify the actual broadcast separately in each platform’s preview.
 
-Use the navigation menu to open **Autopilot**, **Shield**, **Activity** or **Channel tools**. On a phone, open the menu beside the logo. **Studio mode** opens the routing diagram and advanced controls. Choose **Channel mode** to return.
+Use the navigation menu to open **Autopilot**, **Shield**, **Activity** or **Channel tools**. On a phone, open the menu beside the logo. **Studio mode** opens the signal diagram. Use **Playlist** for resumable uploads and trimming, **Destinations** for stream and receiver addresses, and **Activity** for delivery checks and logs. You can switch views during a private test without interrupting playback. Choose **Channel mode** to return.
+
+To configure a sponsor rotation, open **Channel tools → Sponsors & rotation timing**. Add a slot, choose the interval and display duration, then select **Show messages automatically** and **Save timing**. **Show now** immediately puts a message on the TV guide and OBS overlay.
 
 Open the options beside a playlist title to move it up or down while stopped, edit the episode, scan for breaks or remove it. Search appears with five or more videos. During a session, **Sending** indicates recent local progress. Receiver checks and platform previews give separate evidence of delivery. If a destination reports another publisher, check for an existing stream before retrying.
 
 ## Autopilot and visual workflows
 
-Add a compatible MP4. Under **Autopilot**, select **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
+Add a compatible MP4. Open **Autopilot**. If you previously collapsed the editor, choose **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
 
 For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Use the default playlist order and an unlimited clip count to make changes during playback. Use a daily schedule for Twitch discovery or daily shuffle.
 
@@ -96,7 +98,7 @@ For a real broadcast, check every saved destination, select **All destinations**
 Play recordings on a separate replay channel while your main Twitch channel is offline. You need an existing playlist and Twitch app credentials. Status checks use the public Twitch stream status. They do not import recordings or change Twitch settings.
 
 1. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the private server environment. Restart the server or recreate the Compose service. A downloader is unnecessary for status checks.
-2. Use **Use playlist only** under Shield if you have a live input configured. Open **Autopilot → Edit workflow** and select **Encore · while I’m offline**. Enter your main Twitch login without an @ sign. Check the spelling carefully.
+2. Use **Use playlist only** under Shield if you have a live input configured. Open **Autopilot** and choose **Encore** under **Play from**. Enter your main Twitch login without an @ sign. Check the spelling carefully.
 3. Keep **Local rehearsal** selected. Choose **Preview run** and **Arm Autopilot**. The server checks at roughly 30-second intervals. It needs two consecutive offline results before starting or resuming playback. When the creator is live or a check fails, replays stop. Checks resume automatically. Network delays and Twitch reporting delays can extend overlap.
 4. Pause before changing settings. For a public run, use separate replay destinations only. **All destinations** sends to every configured output. Check each address, especially the account behind each key. 247ctrl cannot identify an account from a stream key. Publishing back to the watched channel can cause repeated stops and starts.
 5. Before arming, follow the disclosure checklist below. Arming persists after restart. **Pause Autopilot** or **Stop** disarms future playback.
@@ -125,7 +127,7 @@ The watch page labels replays and counts down to the next scheduled recording. S
 
 Use manual playback or **Always on** with playlist order, all clips and the shared reader. Standby, timed schedules and filtered queues keep their original selection until the next start. Stop playback to delete a file. The handoff checks initial audio and video configuration. Use matching H.264 and AAC settings throughout. It cannot guarantee uninterrupted playback on every receiver.
 
-**Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
+Under **Workflow files**, **Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
 
 ## Trim a recording
 
@@ -161,7 +163,7 @@ For a restricted recording you own, download a compatible MP4 from Twitch Video 
 
 ## Taking over from another server
 
-Prepare a separate installation with matching media, outputs and a live source reachable from both servers. Choose **Warm standby**. It runs the playlist and Shield locally without publishing. It uses CPU and may pull another copy of the live feed. A standby does not copy files or synchronize the exact playback position.
+Prepare a separate installation with matching media, outputs and a live source reachable from both servers. In Studio, open **Destinations → Use this server as a backup** and choose **Warm standby**. It runs the playlist and Shield locally without publishing. It uses CPU and may pull another copy of the live feed. A standby does not copy files or synchronize the exact playback position.
 
 1. Wait for **Standby ready**. If the queue changes, stop and restart standby.
 2. Ensure the previous publisher cannot reconnect. Stop it and disable its restart policy. If you cannot confirm it has stopped, do not take over.
@@ -195,7 +197,7 @@ For multi-clip playlists, the server reads up to 2 MiB from the next distinct fi
 
 **Connect local OBS Studio** is available when the server and OBS run directly on the same computer with the default loopback binding. Enable password-protected WebSocket on port 4455 in OBS. Enter your relay’s RTMP publish URL including its key and your WebSocket password. Confirm to replace the current OBS profile’s streaming service. This does not start streaming. Save the relay’s playback URL separately as the live source. For Docker or remote servers, configure OBS manually.
 
-Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. Dashboard uploads support files up to 100 GB. Keep the tab open during transfer. After an interruption, select the same file again to verify existing blocks and send only missing data.
+Choose **Original** to keep the uploaded bytes unchanged. Exact duplicates in this library can share storage on filesystems supporting hard links. For compatible landscape SDR MP4s, pause Autopilot and stop playback to use **Optimize**. Keep the original on your device. The server stores only the prepared copy on success. Watch Activity for the outcome. Channel mode can automatically match uploads up to 10 GB to the playlist. For resumable uploads up to 100 GB, open **Studio mode → Playlist** and select **Choose MP4**. Keep the tab open during transfer. After an interruption, select the same file again to verify existing blocks and send only missing data.
 
 The 1080p and 720p options cap the output within 1920 × 1080 or 1280 × 720, preserve aspect ratio and avoid upscaling. Both re-encode video with H.264 and may lose fine detail. Compatible AAC audio passes through. Check your encoder compatibility again before using Shield. For an existing playlist, the new output must match the first clip. Conversion requires temporary disk space and may take longer than the clip.
 
@@ -245,7 +247,7 @@ Shield switches to a warm playlist when the live feed loses audio or video packe
 
 1. Send OBS to the ingest server. Save its RTMP, RTMPS or SRT caller **read URL** under **Live takeover** in 247ctrl. Use separate destination URLs for viewers.
 2. Match the live encoder’s H.264 parameter sets and AAC settings to the backup. A two-second keyframe interval is a good starting point.
-3. Run **Local test**. Check for a healthy live input. Disconnect the test feed, watch the selected source change to the playlist, then reconnect and check that live returns.
+3. Choose **Test privately**. Check for a healthy live input. Disconnect the test feed, watch the selected source change to the playlist, then reconnect and check that live returns.
 4. Test again on a private destination to check the picture, sound and timing at the receiver.
 
 A short freeze can occur while the relay detects an outage or waits for a keyframe. If the input is incompatible, the playlist stays selected. The backup runs continuously and shares the server with the live relay. It cannot protect against loss of that server.
@@ -294,7 +296,9 @@ The receiver summary counts successful, recent audio and video checks for health
 
 In Channel mode, look at each destination’s local queue, progress and receiver check separately. Expand **Session history** for recent congestion, retries and recoveries. A sender can recover before a fresh receiver sample arrives. History resets when the session ends.
 
-Follow a cable to see which inputs feed Shield. The moving line represents local progress. The waveform opens the first queued clip for preview. It is not a confidence monitor. Choose **Edit workflow** to schedule playout. **Review & go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
+In **Studio mode → Overview**, follow the cables to see which inputs feed Shield. Moving lines indicate local progress. **Preview first file** opens the first recording in the saved queue. Check your platform player for what viewers receive. Choose **Edit workflow** to schedule playback.
+
+If a destination or the playlist changes while you review a broadcast, close the review and reopen it to check the new details. Do the same after a connection loss. **Review & go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
 
 For an unattended channel, use a service supervisor with a durable data directory. Enable `RESUME_BROADCAST=1` only if you want manual broadcasts to resume on restart. Test a restart privately. Explicit Stop clears the saved broadcast intent.
 

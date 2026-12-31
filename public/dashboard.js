@@ -3,6 +3,49 @@ const $=s=>document.querySelector(s)
 let data,last='',rowControls='',uploading=false,policyKey
 const rules=$('#qualityRules')
 const boxes=[...rules.querySelectorAll('input')]
+// Reuse the Channel forms and review dialogs without resetting unfinished edits.
+const studioLinks=[...$('#studioNav').querySelectorAll('a')]
+function syncStudio(channel){
+ if(channel)return
+ const id=location.hash.slice(1),target=document.getElementById(id)
+ const view=target?.closest('#library,#shield,#pilot')?.id||
+   (target?.closest('.plans')?'routes':target?.closest('#history,#samples')?'history':'canvas')
+ document.body.dataset.studio=view
+ for(const link of studioLinks){
+  if(link.hash==='#'+view){
+   link.setAttribute('aria-current','page')
+   $('#studioHeading').textContent=view==='canvas'?'Studio overview':link.textContent.trim()
+  }else link.removeAttribute('aria-current')
+ }
+ if(data)updateStudioPreview()
+ if(id==='samples')$('#samples').open=true
+ requestAnimationFrame(()=>{
+  if(document.body.classList.contains('channelMode')||location.hash.slice(1)!==id)return
+  if(id==='pickFile'){
+   target.focus({preventScroll:true})
+   target.scrollIntoView({block:'center',behavior:'instant'})
+  }else if(id==='twitch'||id==='live'){
+   target.querySelector('input').focus({preventScroll:true})
+   target.scrollIntoView({block:'center',behavior:'instant'})
+  }else if((id==='jobs'&&target.childElementCount)||id==='samples'){
+   target.scrollIntoView({block:'center',behavior:'instant'})
+  }else{
+   scrollTo({top:0,behavior:'instant'})
+   if(id)$('#studioHeading').focus({preventScroll:true})
+  }
+ })
+}
+for(const link of studioLinks)link.addEventListener('click',e=>{
+ if(link.hash===location.hash){e.preventDefault();syncStudio(false)}
+})
+$('#studioPair').onclick=()=>$('#cmPairPhone').click()
+$('#pickFile').onclick=()=>$('#upload').click()
+function qualityHint(){
+ const preset=$('#quality').value
+ $('#qualityHint').textContent=preset==='original'?'Use matching H.264 and AAC clips. For automatic matching up to 10 GB, use Add video in Channel mode.':
+  'Optimizing SDR video can reduce detail. Keep your original.'
+}
+$('#quality').onchange=qualityHint
 function advice(issues=[]){
  if(issues.includes('drift'))return 'Audio timing is slipping. Check the encoder clock and audio sample rate.'
  if(issues.includes('freeze'))return 'Still picture detected. Check your camera or capture source.'
@@ -39,26 +82,86 @@ rules.onsubmit=async e=>{
 function el(tag,label,fn){const e=document.createElement(tag);e.textContent=label;if(fn)e.onclick=fn;return e}
 function row(...items){const r=el('div','');r.className='row';r.append(...items);return r}
 const showVideos=playlistRows($('#videos'))
-function previewClip({id,duration}){
+function previewClip({id,duration,name}){
+ $('#clipTitle').textContent=name||'File preview'
  $('#clipPlayer video').src='/video/'+id
  setupTrim(id,duration,data.jobs.length||data.importing||uploading||data.armed)
  $('#clipPlayer').showModal()
 }
-function videoRow({id,name,duration,size},i){
- const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>previewClip({id,duration}))
- const up=el('button','↑',()=>action('move',{id})),down=el('button','↓',()=>action('move',{id,down:true}))
- up.disabled=!!data.importing||!i;down.disabled=!!data.importing||i===data.videos.length-1;up.title='Move up';down.title='Move down'
- const busy=data.jobs.length||data.importing||uploading
- return row(preview,up,down,...data.importing||uploading?[]:[el('button','Repeat',()=>action('repeat',{id}))],...busy?[]:[el('button','Delete',()=>confirm('Delete this video?')&&action('remove',{id}))])
+function videoRow(video,i,locks){
+ const {id,name,duration,size,quarantined}=video
+ const preview=el('button','',()=>previewClip(video))
+ const meta=el('span','')
+ meta.append(el('b',name),el('small',studioDuration(duration)+' · '+(size/1e6).toFixed(1)+' MB'+(quarantined?' · File damaged or missing':'')))
+ preview.append(el('small',String(i+1).padStart(2,'0')),Ico.el('play',15),meta)
+ preview.disabled=!!quarantined
+ function move(down){
+  const label=down?'Move down':'Move up'
+  const button=el('button','',async()=>{
+   if(await action('move',{id,down})){
+    const current=[...$('#videos').querySelectorAll('[data-clip]')].find(b=>b.dataset.clip===id)
+    const next=current?.querySelector(down?'.down':'.up')
+    if(next)(next.disabled?current.querySelector('button'):next).focus()
+   }
+  })
+  button.className=down?'down':'up'
+  button.disabled=locks.queueLocked||(down?i===data.videos.length-1:!i)
+  button.title=label
+  button.setAttribute('aria-label',label+' · '+name)
+  button.append(Ico.el(button.className))
+  return button
+ }
+ const repeat=el('button','Repeat',()=>action('repeat',{id}))
+ repeat.disabled=locks.queueLocked||!!quarantined
+ const remove=el('button','Remove',async()=>{
+  if(!confirm('Remove “'+name+'” from this playlist?'))return
+  if(await action('remove',{id,soft:true}))window.showDashboardUndo('Removed “'+name+'”',()=>action('restore',{id}))
+ })
+ remove.disabled=!!locks.locked
+ const item=row(preview,move(false),move(true),repeat,remove)
+ item.dataset.clip=id
+ return item
+}
+function renderStudioPlaylist(){
+ if(!data)return
+ const search=$('#studioSearch')
+ const {items,positions}=studioPlaylist(data.videos,search.value)
+ const locks=studioLocks(data,uploading)
+ $('#studioFilter').hidden=data.videos.length<5&&!search.value
+ $('#queueTitle').textContent='Play order · '+data.videos.length
+ $('#queueEmpty').textContent=!items.length?(positions?'No videos match your search.':'Choose an MP4 to start your playlist.'):
+  locks.queueLocked?'Wait for the transfer or playlist switch to finish before editing.':locks.locked?'Stop playback and pause Autopilot to trim, check or remove recordings.':''
+ showVideos(items,(v,i)=>videoRow(v,positions?.get(v.id)??i,locks))
+}
+$('#studioSearch').oninput=()=>{$('#videos').scrollTop=0;renderStudioPlaylist()}
+function formFeedback(path,message,failed){
+ const form={output:'destination',live:'live',twitch:'twitch',quality:'qualityRules'}[path]
+ if(!form)return
+ const status=$('#'+form+' .formFeedback')||el('p','')
+ status.className='formFeedback'
+ status.setAttribute('role','status')
+ status.dataset.failed=!!failed
+ $('#'+form).append(status)
+ status.textContent=message
 }
 async function action(path,body={},upload=false){
  try{
  const r=await fetch('/api/'+path,{method:'POST',headers:{'X-247':'1',...(upload?{'X-Name':encodeURIComponent(body.name),'X-Prepare':$('#quality').value}:{})},body:upload?body:JSON.stringify(body)})
  const result=await r.json();if(!r.ok)throw Error(result.error||'Action failed')
- $('#info').textContent='';await refresh();schedulePoll();return true
- }catch(e){$('#info').textContent=e.message;return false}
+ $('#info').textContent=''
+ if(path==='drop')formFeedback('output','Destination removed.')
+ formFeedback(path,({output:'Destination saved. Review before going live.',live:body.url?'Live input saved.':'Playlist only.',twitch:'Import started.'})[path]||'')
+ await refresh();schedulePoll();return true
+ }catch(e){$('#info').textContent=e.message;formFeedback(path,e.message,true);return false}
 }
 const refresh=coalesceRefresh(refreshState)
+function expireReview(message){
+ const dialog=$('#review')
+ if(!dialog.open)return
+ dialog.reviewed=null
+ $('#confirmStart').disabled=true
+ $('#reviewError').textContent=message+' Close and review again.'
+}
 async function refreshState(){
  const request=++stateRequest
  try{
@@ -67,36 +170,42 @@ async function refreshState(){
  const previous=data
  data=snapshot
  const {videos,outputs,jobs,tools,events}=data,running=jobs.length>0,busy=running||!!data.importing||uploading
+ const locks=studioLocks(data,uploading)
+ if($('#review').open&&($('#review').reviewed!==data.review||!locks.manual||!outputs.length))expireReview('Channel settings or playback changed.')
+ document.body.classList.remove('studioOffline')
  $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
- $('#test').hidden=$('#start').hidden=running;$('#stop').hidden=!running
+ $('#test').hidden=running||!videos.length;$('#start').hidden=running||!outputs.length||!videos.length;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
  launchView(data,uploading)
- $('#standby').hidden=running||!outputs.length
- $('#standby').disabled=busy||!tools||!videos.length||!outputs.length
+ $('#backupServer').hidden=running||!outputs.length
+ $('#standby').disabled=!locks.manual||!outputs.length
  $('#promote').hidden=!data.standby
  $('#promote').disabled=!data.standby?.ready
  $('#promote').textContent=data.standby?.ready?'Take over':'Standby not ready'
- $('#audit').disabled=busy||!videos.length||checkingLibrary
+ $('#audit').disabled=locks.locked||!videos.length||checkingLibrary
  $('#obsPanel').hidden=!data.localOBS
  $('#discardUpload').hidden=!data.pausedUpload||uploading
- $('#upload').disabled=!!data.importing||uploading;$('#destination button').disabled=busy
- $('#quality').disabled=!!data.importing||uploading||running
- if(running)$('#quality').value='original'
+ $('#upload').disabled=$('#pickFile').disabled=locks.queueLocked
+ $('#destination button').disabled=locks.locked||outputs.length>=5
+ $('#outputHint').textContent=locks.reason||(outputs.length>=5?'All five destinations are in use. Remove one to add another.':'')
+ $('#quality').disabled=!!locks.locked
+ if(running||data.armed)$('#quality').value='original'
+ qualityHint()
  const job=data.importing
- $('#twitch button').disabled=!data.twitch||!!job||uploading||!tools
- $('#transfer').textContent=job?(job.preset?'Optimizing up to '+job.preset+'p':job.phase+' VOD '+job.twitchId)+' · '+(job.bytes/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
+ $('#twitch button').disabled=!data.twitch||locks.queueLocked||!tools
+ $('#transfer').textContent=job?(job.preset?'Optimizing up to '+job.preset+'p':job.twitchId?job.phase+' VOD '+job.twitchId:job.phase||'Preparing video')+' · '+((job.bytes||0)/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
  $('#cancel').hidden=!['Downloading','Optimizing'].includes(job?.phase)
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
  const r=data.relay
- renderRules(r?.quality,busy)
+ renderRules(r?.quality,locks.locked)
  const {seconds}=playlistTotals(videos)
  const healthy=jobs.filter(j=>j.status==='running'&&j.updated>0&&data.serverTime>=j.updated&&data.serverTime-j.updated<5000).length
  $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
- $('#sending').textContent=data.mode==='test'?'Local only':(running?healthy:0)+' / '+outputs.length
- $('#runtime').textContent=Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
+ $('#sending').textContent=data.mode==='test'?'Local only':!outputs.length?'None':(running?healthy:0)+' / '+outputs.length
+ $('#runtime').textContent=studioDuration(seconds)
  $('#protection').textContent=!data.liveConfigured?'Off':r?.backup==='ready'?'Ready':r?.backup||'Configured'
  $('#advice').textContent=!tools?'Install FFmpeg and restart 247ctrl.':job?'Wait for media preparation to finish.':
-  !videos.length?'Add a video and select Local test to preview it privately. Add a stream key before publishing to Twitch or YouTube.':
+  !videos.length?'Choose a source to start. Shield can switch to your playlist when a live input drops.':
   jobs.some(j=>j.status==='failed')?'Retries stopped. Check this destination’s key and access permissions before restarting.':
   r?.quality?.status==='unavailable'?'The quality check stopped. Retrying without restarting your broadcast.':
   r?.quality?.issues.length?advice(r.quality.issues):
@@ -106,13 +215,12 @@ async function refreshState(){
   r?.live==='incompatible'?'Match the live encoder to the playlist. Your playlist stays on air.':
   jobs.some(j=>j.status==='retrying'&&j.failures>15)?'Extended outage. Check the stream key and platform status. Retrying every five minutes.':
   jobs.some(j=>j.status==='retrying')?'Reconnecting the affected output automatically. Other destinations keep running.':
-  !outputs.length?'Add a destination when you’re ready to broadcast.':
   data.standby?.active?'Only the selected outputs are live here. Take over adds the remaining outputs. Stop their previous publisher first.':
   data.standby?'This server is playing locally. Before taking over, stop the previous publisher and disable its automatic restart. Restart standby after playlist changes.':
-  !running?'Choose Local test to rehearse, or review destinations to go live.':''
+  !running?'Open a source to edit it. Moving lines track local playback. Check delivery separately at each destination.':''
 
  $('#source').textContent=r?'Source · '+r.source+(data.liveConfigured?' · Shield backup '+r.backup+' · Live input '+r.live+' · '+r.switches+' switches':' · Shared reader'):data.liveConfigured?'Live source saved':'Playlist only'
- $('#live button').disabled=$('#clear').disabled=busy
+ $('#live button').disabled=$('#clear').disabled=locks.locked
  $('#clear').hidden=!data.liveConfigured
  if(data.mode==='test'&&healthy===1)$('#state').textContent=data.standby?(data.standby.ready?'Standby ready':'Checking standby'):'Local rehearsal'
  if(data.mode==='broadcast'&&jobs.length&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
@@ -145,7 +253,7 @@ async function refreshState(){
  paintCanvas(r,healthy)
  paintLog(events)
  document.dispatchEvent(new CustomEvent('channelprogress',{detail:data}))
- const controls=JSON.stringify([outputs,busy,!!data.armed,!!data.importing,uploading])
+ const controls=JSON.stringify([outputs,busy,!!data.armed,!!data.importing,uploading,locks.queueLocked])
  const signature=JSON.stringify([data.stateRevision||data.libraryRevision||videos,controls])
  if(signature===last)return
  last=signature
@@ -156,25 +264,32 @@ async function refreshState(){
  if(controls===rowControls&&(videos===previous?.videos||
     delta&&delta.base===previous?.libraryRevision&&!delta.order.length))return
  rowControls=controls
- showVideos(videos,videoRow)
+ renderStudioPlaylist()
  $('#outputs').replaceChildren()
- outputs.forEach(({id,name})=>$('#outputs').append(row(el('span',name),...busy?[]:[el('button','Remove',()=>action('drop',{id}))])))
+ outputs.forEach(({id,name})=>$('#outputs').append(row(el('span',name),...locks.locked?[]:[el('button','Remove',()=>confirm('Remove “'+name+'”? You’ll need its stream key to reconnect.')&&action('drop',{id}))])))
  }catch{
   if(request!==stateRequest)return
   last=rowControls=''
   document.dispatchEvent(new Event('channeloffline'))
+  expireReview('Connection lost.')
+  document.body.classList.add('studioOffline')
+  $('.boardTop').classList.remove('active')
+  $('#advice').textContent='Connection lost. Check the server before making changes.'
+  $('#sending').textContent=$('#program').textContent='Unknown'
+  patch.dataset.flow=''
+  wires()
   $('#state').textContent='Server unreachable'
   $('#step').textContent='Connection lost'
   $('#why').textContent='Current delivery is unknown. Check the server connection and platform preview.'
-  $('#start').disabled=$('#test').disabled=true
+  $('#promote').disabled=$('#confirmStart').disabled=$('#standby').disabled=$('#start').disabled=$('#test').disabled=true
  }
 }
 $('#discardUpload').onclick=()=>{if(confirm('Delete the incomplete upload?'))action('transfer',{action:'discard'})}
 $('#upload').onchange=async e=>{
  const f=e.target.files[0]
  if(!f)return
- if(!checkSpace(f,data)) {e.target.value='';return}
- const abort=new AbortController(),progress=msg=>$('#info').textContent=msg
+ if(!checkSpace(f,data)) {$('#uploadStatus').textContent=uploadProblem.textContent;e.target.value='';return}
+ const abort=new AbortController(),progress=msg=>$('#uploadStatus').textContent=$('#info').textContent=msg
  uploading=true
  $('#pauseUpload').hidden=false
  $('#pauseUpload').onclick=()=>abort.abort()
@@ -186,6 +301,7 @@ $('#upload').onchange=async e=>{
    if(msg==='Verifying video…')$('#pauseUpload').hidden=true
   },abort.signal)
   progress('')
+  $('#uploadStatus').textContent='Upload complete.'
  }catch(err){progress(abort.signal.aborted?'Paused. Select the same file to resume.':err.message+' Select the file again to retry.')}
  finally{uploading=false;$('#pauseUpload').hidden=true;e.target.value='';await pollState()}
 }
@@ -199,15 +315,32 @@ $('#obsSetup').onsubmit=async e=>{
  $('#obsResult').textContent=ok?'OBS configured. Start streaming in OBS when ready.':$('#info').textContent
 }
 
-$('#destination').onsubmit=async e=>{e.preventDefault();const [name,url,monitor]=e.target.querySelectorAll('input');if(await action('output',{name:name.value,url:url.value,monitor:monitor.value,autoCheck:$('#autoCheck').checked}))$('#destination').reset()}
-$('#standby').onclick=()=>action('start',{test:true,standby:true})
+$('#destination').onsubmit=async e=>{
+ e.preventDefault()
+ const [name,url,monitor]=e.target.querySelectorAll('input')
+ if($('#autoCheck').checked&&!monitor.value.trim()){
+  $('#destination details').open=true
+  formFeedback('output','Enter a playback URL for automatic checks.',true)
+  monitor.focus()
+  return
+ }
+ if(await action('output',{name:name.value,url:url.value.trim(),monitor:monitor.value.trim(),autoCheck:$('#autoCheck').checked}))$('#destination').reset()
+}
+$('#standby').onclick=async()=>{if(await action('start',{test:true,standby:true}))location.hash='canvas'}
 $('#promote').onclick=()=>{
  const session=data.standby?.session
  if(session&&confirm('Is the previous publisher stopped? Take over all configured outputs now?'))action('promote',{session,confirm:true})
 }
-$('#test').onclick=()=>action('start',{test:true})
+$('#test').onclick=async()=>{
+ if(await action('start',{test:true})&&!document.body.classList.contains('channelMode'))location.hash='canvas'
+}
 $('#start').onclick=()=>reviewStart(data)
-$('#stop').onclick=()=>action('stop')
+$('#stop').onclick=()=>{
+ if(data?.armed||data?.mode==='broadcast'){
+  if(!confirm(data.armed?'Stop playback and disarm Autopilot?':'Stop sending to all active destinations?'))return
+ }
+ action('stop')
+}
 $('#clipPlayer .close').onclick=()=>$('#clipPlayer').close()
 $('#clipPlayer').onclose=()=>{$('#clipPlayer video').removeAttribute('src');closeTrim()}
 let poll
@@ -233,7 +366,7 @@ if(window.EventSource){
 // Let deferred Channel and Autopilot listeners attach before the first snapshot.
 document.addEventListener('DOMContentLoaded',pollState,{once:true})
 
-$('#live').onsubmit=async e=>{e.preventDefault();if(await action('live',{url:$('#live input').value}))$('#live').reset()}
+$('#live').onsubmit=async e=>{e.preventDefault();const url=$('#live input').value.trim();if(!url){formFeedback('live','Enter a live source URL.',true);return}if(await action('live',{url}))$('#live').reset()}
 $('#clear').onclick=()=>action('live',{url:''})
 
 $('#twitch').onsubmit=async e=>{
@@ -304,7 +437,7 @@ function wires(){
   const [x,y]=point(name+'Out'),[u,v]=point(name+'In')
   const bend=Math.max(26,Math.abs(u-x)*.52)
   const path=document.createElementNS(svgNS,'path')
-  const down=matchMedia('(max-width:680px)').matches&&name!=='mix'
+  const down=matchMedia('(max-width:980px)').matches&&name!=='mix'
   const mid=y+Math.max(12,(v-y)*.34)
   path.setAttribute('d',down?'M'+x+' '+y+' C'+x+' '+mid+' '+u+' '+mid+' '+u+' '+v:
    'M'+x+' '+y+' C'+(x+bend)+' '+y+' '+(u-bend)+' '+v+' '+u+' '+v)
@@ -324,6 +457,7 @@ function setZoom(n){
  zoom=Math.min(150,Math.max(80,n))
  patch.style.width=zoom+'%'
  $('#fit').textContent=zoom+'%'
+ $('#fit').setAttribute('aria-label',zoom+'% · Reset zoom')
  $('#plus').disabled=zoom>=150;$('#minus').disabled=zoom<=80
 }
 $('#minus').onclick=()=>setZoom(zoom-10)
@@ -337,8 +471,7 @@ for(const link of $('#canvas').querySelectorAll('a'))link.addEventListener('clic
 })
 $('#editFlow').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
- if($('#wfEdit')?.ariaExpanded!=='true')$('#wfEdit')?.click()
- $('#pilot').scrollIntoView()
+ location.hash='pilot'
 }
 $('#help247').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
@@ -360,11 +493,25 @@ for(let i=0;i<54;i++){
  line.setAttribute('d',d);line.setAttribute('opacity',.4+.45*Math.sin(i/17))
  $('#wave').append(line)
 }
+function updateStudioPreview(){
+ const player=$('#studioPreview')
+ const first=data.videos[0]
+ if(document.body.classList.contains('channelMode')||document.body.dataset.studio!=='canvas')return
+ const src=first&&!first.quarantined?'/video/'+first.id+'#t=0.1':''
+ if((player.getAttribute('src')||'')===src)return
+ player.hidden=true
+ player.onloadeddata=()=>{player.hidden=false}
+ player.onerror=()=>{player.hidden=true}
+ if(src)player.src=src
+ else{player.removeAttribute('src');player.load()}
+}
 function paintCanvas(r,healthy){
  const {videos,outputs,jobs,liveConfigured}=data
+ updateStudioPreview()
  $('#clipCount').textContent=videos.length
  $('#firstClip').textContent=videos[0]?.name||'Add a video ↗'
- $('#coverText').textContent=videos.length?'▷ Preview first clip':'＋ Add video'
+ $('#coverText').textContent=videos.length?'Preview first file':'Add video'
+ $('#cover').disabled=videos.length?!!videos[0].quarantined:$('#upload').disabled
  $('#cover').ariaLabel=$('#coverText').textContent
  $('#feed').textContent=liveConfigured?'Saved':'Off'
  $('#liveMode').textContent=!liveConfigured?'Off':r?.source==='live'?'Selected':'Standby'
@@ -399,7 +546,8 @@ $('#audit').onclick=async()=>{
   const r=await fetch('/api/audit',{method:'POST',headers:{'X-247':'1'},body:'{}'})
   const d=await r.json()
   if(!r.ok)throw Error(d.error)
-  message.textContent=d.verified+' of '+d.checked+' verified · '+(d.uniqueBytes/1e9).toFixed(2)+' GB of files · '+(d.sharedBytes/1e9).toFixed(2)+' GB saved by sharing.'+
+  const storage=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB'
+  message.textContent=d.verified+' of '+d.checked+' verified · '+storage(d.uniqueBytes)+' of files · '+storage(d.sharedBytes)+' saved by sharing.'+
    (d.unknown?' No original checksum for '+d.unknown+' clips.':'')+
    (d.failed.length?' Remove or restore clips at positions '+d.failed.join(', ')+' and check again before starting.':'')
  }catch(e){message.textContent=e.message}

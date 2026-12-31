@@ -5,7 +5,7 @@
 <div class="topActions">
 <button type="button" class="iconPill compactMobile" id="contrastBtn" aria-pressed="false" aria-label="Toggle Daylight High-Contrast Mode" title="Toggle Daylight High-Contrast Mode" data-sico="contrast" data-sico-size="14"><span>Daylight</span></button>
 <button type="button" class="iconPill compactMobile" id="wakeBtn" aria-pressed="false" aria-label="Keep phone screen awake" title="Keep phone screen awake" data-sico="sun" data-sico-size="14"><span>Awake</span></button>
-<a class="iconPill" href="/dashboard">Studio ↗</a>
+<a class="iconPill" id="remoteDashboard" href="/dashboard" hidden>Dashboard</a>
 </div>
 </header>
 
@@ -17,6 +17,7 @@
 <div class="nCardHead"><span>On Air Monitor</span><span id="airMode" style="color:#a8a4bc">Idle</span></div>
 <h1 class="nTitle" id="airNow">No shows queued</h1>
 <p class="nSub" id="airSub">Checking your channel…</p>
+<a class="miniBtn accent" id="remoteAdd" href="/dashboard#playlist" hidden>Add video in dashboard</a>
 <button type="button" id="firstReplay" class="miniBtn accent" hidden>Import a Twitch replay</button>
 <div class="statStrip">
 <div class="statBox"><small>Outputs</small><strong id="statOut" class="mint">0 / 0</strong></div>
@@ -31,8 +32,8 @@
 <p class="nSub" id="airDropMeta"></p>
 </div>
 
-<div class="tileGrid">
-<button type="button" class="tileBtn primary" id="tileTest"><span class="tileIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg></span><div><strong>Local Test</strong><small>Private preview</small></div></button>
+<div class="tileGrid" hidden>
+<button type="button" class="tileBtn primary" id="tileTest"><span class="tileIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg></span><div><strong>Test privately</strong><small>Play on server</small></div></button>
 <button type="button" class="tileBtn live" id="tileLive"><span class="tileIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span><div><strong>Review stream</strong><small id="tileLiveSub">Review outputs</small></div></button>
 <button type="button" class="tileBtn" id="tileNext"><span class="tileIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></span><div><strong>Next Clip</strong><small>Skip ahead</small></div></button>
 <button type="button" class="tileBtn" id="tileBumper"><span class="tileIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg></span><div><strong>Up Next Bumper</strong><small>Create a transition</small></div></button>
@@ -40,16 +41,17 @@
 
 <div class="slideStop" id="slideStop" hidden>
 <i class="slideFill" id="slideFill"></i>
-<div class="slideThumb" id="slideThumb" role="button" tabindex="0" aria-label="Slide right to stop stream"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></div>
+<div class="slideThumb" id="slideThumb" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></div>
 <span class="slideLabel">Slide right to stop stream →</span>
 </div>
-<button type="button" class="a11yStopBtn" id="a11yStopBtn" hidden>Tap to Stop Stream (Accessible Fallback)</button>
+<button type="button" class="a11yStopBtn" id="a11yStopBtn" hidden>Stop stream</button>
 </section>
 
 <!-- TAB 2: QUEUE & VOD IMPORT -->
 <section class="tabPane" id="pane-queue" role="tabpanel" aria-labelledby="tab-queue" data-pane="queue" hidden>
 <div class="nCard">
 <div class="nCardHead"><span>Playlist &amp; Live Queue</span><button type="button" class="miniBtn accent" id="openVodSheet">+ Twitch VOD</button></div>
+<p class="nSub" id="queueStatus" hidden></p>
 <div class="nList" id="qList"></div>
 </div>
 </section>
@@ -118,46 +120,53 @@
 <button type="button" role="tab" id="tab-queue" aria-controls="pane-queue" data-tab="queue" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Queue</button>
 <button type="button" role="tab" id="tab-drops" aria-controls="pane-drops" data-tab="drops" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>Drops</button>
 <button type="button" role="tab" id="tab-chat" aria-controls="pane-chat" data-tab="chat" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chat</button>
-<button type="button" role="tab" id="tab-more" aria-controls="pane-more" data-tab="more" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Studio</button>
+<button type="button" role="tab" id="tab-more" aria-controls="pane-more" data-tab="more" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Tools</button>
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <!-- NATIVE BOTTOM SHEETS -->
-<dialog class="sheet" id="liveSheet">
+<dialog class="sheet" id="liveSheet" aria-labelledby="liveTitle">
 <div class="sheetHandle"></div>
-<h3>Review &amp; Review stream</h3>
+<h3 id="liveTitle">Review broadcast</h3>
 <p class="nSub" id="liveSheetSummary" style="margin-bottom:14px"></p>
 <div class="nList" id="liveSheetDests" style="margin-bottom:14px"></div>
-<button type="button" class="fullBtn primary" id="confirmGoLive">Start Broadcasting Now</button>
+<p class="nSub sheetStatus" role="alert"></p>
+<button type="button" class="fullBtn primary" id="confirmGoLive">Start broadcast</button>
 <button type="button" class="fullBtn" style="margin-top:8px" data-close-sheet>Cancel</button>
 </dialog>
 
-<dialog class="sheet" id="vodSheet">
+<dialog class="sheet" id="vodSheet" aria-labelledby="vodTitle">
 <div class="sheetHandle"></div>
-<h3>Import Public Twitch VOD</h3>
+<h3 id="vodTitle">Import a public Twitch replay</h3>
 <form class="nForm" id="vodForm">
+<label for="vodUrl">Twitch video URL</label>
 <input type="url" id="vodUrl" required placeholder="https://www.twitch.tv/videos/…">
-<button type="submit" class="fullBtn primary">Import VOD to Queue</button>
+<p class="nSub sheetStatus" role="alert"></p>
+<button type="submit" class="fullBtn primary">Import to playlist</button>
 <button type="button" class="fullBtn" data-close-sheet>Cancel</button>
 </form>
 </dialog>
 
-<dialog class="sheet" id="dropSheet">
+<dialog class="sheet" id="dropSheet" aria-labelledby="dropTitle">
 <div class="sheetHandle"></div>
-<h3>Create &amp; Pin Live Shopping Drop</h3>
+<h3 id="dropTitle">Create a shopping drop</h3>
 <form class="nForm" id="dropForm">
 <div class="touchPad" id="dropPad"><i class="padBeacon" id="padBeacon" style="left:50%;top:50%"></i><span class="padHint">Tap anywhere on the 16:9 screen to place hotspot beacon</span></div>
+<label for="dTitle">Product name</label>
 <input id="dTitle" required maxlength="80" placeholder="Item name (e.g. Shure SM7B Microphone)">
 <div class="nRow">
-<input id="dPrice" maxlength="24" placeholder="Price ($399)">
-<input id="dCode" maxlength="32" placeholder="Code (RERUN15)">
+<label>Price<input id="dPrice" maxlength="24" placeholder="$399"></label>
+<label>Discount code<input id="dCode" maxlength="32" placeholder="RERUN15"></label>
 </div>
+<label for="dUrl">Product link</label>
 <input id="dUrl" type="url" maxlength="240" placeholder="https://amazon.com/dp/... or shop URL (auto-tags affiliate)">
 <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#c9c5dc"><input type="checkbox" id="dIsAff" style="flex:none;min-width:0;width:16px;height:16px;margin:0;accent-color:#b398ff">Mark as paid affiliate link (#ad disclosure)</label>
 <p class="nSub" id="dAffPreview" hidden style="padding:8px 10px;border-radius:8px;background:#1a1728;border:1px solid #3c345a;margin:0"></p>
-<input id="dConcept" maxlength="60" placeholder="Optional SAM 3.1 object prompt (e.g. studio microphone)">
-<button type="submit" class="fullBtn primary">Save &amp; Pin Live on Screen</button>
+<label for="dConcept">Object to track (optional)</label>
+<input id="dConcept" maxlength="60" placeholder="Studio microphone">
+<p class="nSub sheetStatus" role="alert"></p>
+<button type="submit" class="fullBtn primary">Save and pin live</button>
 <button type="button" class="fullBtn" data-close-sheet>Cancel</button>
 </form>
 </dialog>
