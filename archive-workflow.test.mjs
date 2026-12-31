@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {createHash} from 'node:crypto'
+import {runInNewContext} from 'node:vm'
 import {createArchive,keepRanges} from './archive.mjs'
 
 test('private review during playout preserves originals and approves only the prepared version',{timeout:60000},async t=>{
@@ -166,6 +167,53 @@ test('selection intervals require chronological, bounded, finite keeps',()=>{
  for(const ranges of [[],[{start:-1,end:3}],[{start:1,end:2},{start:1.5,end:3}],[{start:1,end:Infinity}],[{start:1,end:7}]]){
   assert.throws(()=>keepRanges(ranges,5))
  }
+})
+
+test('review edits preserve playback, hold drafts per recording and guard section boundaries',async()=>{
+ const source=fs.readFileSync(new URL('./public/archive.js',import.meta.url),'utf8')
+ // Exercise the actual editor with only the element operations it needs.
+ const controls=new Map(),inputs=new Map(),drafts=new Map()
+ const el=tag=>({
+  tag,children:[],append(...nodes){this.children.push(...nodes)},
+  replaceChildren(...nodes){this.children=nodes},
+  get lastElementChild(){return this.children.at(-1)},
+  querySelector(key){return this.children.find(node=>node.tag===key)},
+  play(){this.paused=false},pause(){this.paused=true},focus(){},
+  set src(value){this.loads=(this.loads||0)+1;this.currentTime=0}
+ })
+ const box=(...nodes)=>{const row=el('div');row.append(...nodes);return row}
+ const editor=runInNewContext(source.slice(source.indexOf(' function editor('),source.indexOf(' function playlists('))+'\neditor',{
+  drafts,el,box,panel:box,sub:()=>el('p'),media:id=>id,duration:String,
+  input:value=>({...el('input'),value}),field:(key,node)=>{inputs.set(key,node);return node},
+  button:(name,click)=>{const btn={click};controls.set(name,btn);return btn},
+  check:()=>({}),checked:()=>false
+ })
+ const recording={id:'a',name:'Original',duration:10}
+ const view=editor(recording),player=view.querySelector('video')
+ assert.equal(controls.get('Add section').disabled,true)
+ player.currentTime=4
+ inputs.get('Replay title').value='New title'
+ view.oninput()
+ assert.equal(player.currentTime,4)
+ inputs.get('To (s)').valueAsNumber=5
+ inputs.get('To (s)').oninput()
+ view.oninput()
+ assert.equal(controls.get('Add section').disabled,false)
+ await controls.get('Play').click()
+ player.currentTime=5
+ player.ontimeupdate()
+ assert.equal(player.paused,true)
+ controls.get('Add section').click()
+ assert.equal(controls.get('Add section').disabled,true)
+ assert.equal(keepRanges(drafts.get('a').keeps,10).length,2)
+ editor({...recording,id:'b'})
+ assert.equal(inputs.get('Replay title').value,'Original')
+ const restored=editor(recording)
+ assert.equal(inputs.get('Replay title').value,'New title')
+ inputs.get('From (s)').valueAsNumber=4
+ inputs.get('From (s)').oninput()
+ restored.oninput()
+ assert.equal(controls.get('Prepare replay').disabled,true)
 })
 
 test('watch drains new discoveries only, tracks missing results and keeps failed imports manual',async()=>{

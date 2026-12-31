@@ -25,6 +25,19 @@ test('Studio and Channel search preserve absolute order and duration for short l
  assert.equal(studioPlaylist(videos,'missing').items.length,0)
 })
 
+test('Studio distinguishes local progress from stalled or unconfirmed delivery',()=>{
+ const status=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;studioStatus')
+ const fresh={status:'running',updated:9950}
+ const inspect=(...jobs)=>status({jobs,tools:true,serverTime:10000,outputs:jobs,videos:[]})
+ assert.equal(inspect(fresh,fresh).tone,'active')
+ assert.equal(inspect(fresh,{status:'starting'}).tone,'idle')
+ assert.equal(inspect({...fresh,updated:1000}).label,'Waiting for signal')
+ assert.equal(inspect(fresh,{status:'failed'}).label,'Check outputs')
+ assert.equal(inspect({...fresh,delivery:'unconfirmed'}).tone,'warn')
+ assert.equal(inspect({...fresh,needsCheck:true}).tone,'warn')
+ assert.equal(inspect({status:'failed'}).label,'Playout failed')
+})
+
 test('Studio controls distinguish queue staging, preparation, schedules and unusable files',()=>{
  const locks=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;studioLocks')
  const ready={videos:[{duration:12}],jobs:[],tools:true,armed:false}
@@ -76,6 +89,7 @@ test('channel preview follows the committed programme and clears on stale progre
  assert.equal(program(s,false).file,null)
  for(const updated of [5000,10001,0]){
   job.updated=updated
+  assert.equal(program(s,true).phase,'Needs attention')
   assert.equal(program(s,true).file,null)
  }
  job.updated=9990

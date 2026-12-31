@@ -21,6 +21,7 @@ node bin/247.mjs doctor       # Verify runtime dependencies & disk headroom
 npm test                      # Run full automated test suite (localhost only, no stream keys)
 npm run test:failures         # Replay installer, restart, outage and recovery scenarios locally
 npm run test:major            # Offline release preflight, including synthetic clips and payload size
+python3 desktop/first-play.py --workspaces  # Local desktop and phone workflows with Playwright and Chrome
 npm run build:docs            # Rebuild searchable HTML docs from docs/guide.md
 npm run build:deploy          # Rebuild compact Hetzner cloud-init payload (<32 KB limit)
 ```

@@ -81,7 +81,7 @@ function shieldGuide(s,uploading){
  const [title,help,go]=drill?['End rehearsal',directions[drill],()=>action('stop',{drill:s.review})]:
   s.armed?['View schedule','Pause Autopilot before starting a private rehearsal.',()=>location.hash=document.body.classList.contains('channelMode')?'automation':'pilot']:
   s.jobs.length?['View playback','Stop playback before starting a private rehearsal.',()=>location.hash=document.body.classList.contains('channelMode')?'room':'jobs']:
-  !ready?['Choose backup','Add an MP4. Your playlist plays while the source is unavailable.',()=>$('#upload').click()]:
+  !ready?['Choose backup','Add an MP4 in Studio. Your playlist plays while the source is unavailable.',chooseStudioVideo]:
   !s.liveConfigured?['Connect live input','Paste the playback URL from your relay below. Keep your publish key separate.',()=>$('#live input').focus()]:
   ['Rehearse privately','Use a dedicated test feed. No destination is needed. The whole playlist is your backup.',()=>action('start',{test:true,review:s.review})]
  $('#drillStatus').textContent=help
@@ -125,7 +125,7 @@ function launchView(s,uploading){
  $('#why').textContent=why
  $('#nextStep').hidden=!go
  $('#nextStep').textContent=label||''
- $('#nextStep').onclick=()=>{if(go==='upload')$('#upload').click();else if(go)location.hash=go}
+ $('#nextStep').onclick=()=>{if(go==='upload')chooseStudioVideo();else if(go)location.hash=go}
  $('#sample').hidden=!empty||!s.tools||busy||s.armed||running
  $('#protect').hidden=!s.tools||!empty||running||s.armed||!!s.liveConfigured
  $('#start').disabled||=blocked||s.armed||busy
@@ -139,7 +139,7 @@ document.querySelector('#demoAdd').onclick=()=>{
   if($('#cmWelcome')&&!$('#cmWelcome').hidden)$('#cmFirstPick').click()
   else $('#cmAdd').click()
  }
- else $('#pickFile').click()
+ else chooseStudioVideo()
 }
 document.querySelector('#sample').onclick=async()=>{
  const dialog=$('#demoPlayer'),video=dialog.querySelector('video')

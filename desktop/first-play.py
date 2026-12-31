@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 import subprocess
 import tempfile
 import time
@@ -135,6 +136,9 @@ def check(browser, folder, convert):
         player.wait_for(state='hidden')
         stopped = page.request.get(base + '/api/state').json()
         assert stopped['mode'] == 'idle' and not stopped['jobs']
+        if '--workspaces' in sys.argv:
+            from workspace import review
+            review(page, base, clip, convert, screens)
         assert not errors, errors
     except Exception:
         print(errors, page.locator('#cmFirstStatus, #cmNotice, #cmMediaMsg').all_text_contents())

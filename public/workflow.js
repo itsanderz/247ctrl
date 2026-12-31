@@ -89,6 +89,11 @@
   sourceHint()
   const loop=$('Always').checked,encore=$('Source').value==='encore'
   const fixed=$('Source').value!=='archives'&&$('Order').value!=='shuffle'
+  const scheduleError=loop&&!fixed?'Turn off Always on to use Twitch archives or daily shuffle.':
+   !loop&&$('Order').value==='variety'?'Turn on Always on for Weekly variety, or choose another play order.':''
+  const limitError=loop&&$('Order').value==='rotation'&&$('Limit').valueAsNumber>0?'Set Max clips to 0 for continuous rotation, or turn off Always on.':''
+  $('Always').setCustomValidity(scheduleError)
+  $('Limit').setCustomValidity(limitError)
   $('Loop').textContent=fixed?'Starts when armed. Loops until stopped.':'Turn off Always on to use Twitch archives or daily shuffle.'
   $('Loop').hidden=!loop||encore&&fixed
   $('Days').hidden=loop
@@ -103,6 +108,7 @@
   $('Output').textContent=live?'Public output. Review every destination before arming.':'Runs privately on this server. No publishing.'
   $('Rotation').hidden=$('Order').value!=='rotation'
   $('Trace').textContent=(encore?'Waits for two offline checks. ':loop?'Loops until stopped. ':'')+($('Resume').checked?'Resume works for an unchanged queue for up to eight days. Pause or Stop clears the position.':'Preview the schedule and play order without starting playback.')
+  if(scheduleError||limitError)$('Trace').textContent=scheduleError||limitError
   $('Notice').textContent=''
  }
  $('Fields').oninput=changed
@@ -147,9 +153,12 @@
   $(name).onclick=async()=>{
    if(working||!loaded)return
    working=true;generation++
+   $(name).setAttribute('aria-busy','true')
    $('Notice').textContent=''
-   try{await fn()}catch(e){$('Notice').textContent=e.message}
+   $('Notice').dataset.failed='false'
+   try{await fn()}catch(e){$('Notice').dataset.failed='true';$('Notice').textContent=e.message}
    finally{
+    $(name).removeAttribute('aria-busy')
     working=false;controls()
     if($('Notice').textContent&&!$('Fields').contains(document.activeElement))$('Notice').scrollIntoView({block:'nearest'})
    }
@@ -167,6 +176,10 @@
   if(channel||location.hash==='#pilot')editor(true)
  }
  editor(false);route();window.addEventListener('hashchange',route)
+ window.addEventListener('workspacechange',route)
+ for(const link of document.querySelectorAll('#editFlow, #studioNav a[href="#pilot"], #cmNav a[href="#automation"]')){
+  link.addEventListener('click',()=>editor(true))
+ }
  $('Preset').onchange=e=>{
   const key=e.target.value
   if(!key)return
@@ -215,8 +228,8 @@
   }
  })
  bind('Preview',async()=>{await preview(recipe());$('Trace').scrollIntoView({block:'nearest'})})
- bind('Save',async()=>{show(await api({action:'save',recipe:recipe()}));$('Notice').textContent='Draft saved. Playback remains manual.'})
- bind('Pause',async()=>{show(await api({action:'pause'}));$('Edit').focus({preventScroll:true})})
+ bind('Save',async()=>{show(await api({action:'save',recipe:recipe()}));$('Notice').textContent='Draft saved. Playback remains manual.';window.dashboardNotice?.('Workflow draft saved')})
+ bind('Pause',async()=>{show(await api({action:'pause'}));window.dashboardNotice?.('Autopilot paused');$('Edit').focus({preventScroll:true})})
  bind('Arm',async()=>{
   const w=recipe(),p=await preview(w)
   if(!p.ready)throw Error('Install FFmpeg and ffprobe on this server before arming.')
@@ -233,6 +246,7 @@
   if(w.creator&&live&&!confirm('I am sending only to separate replay destinations. I have labeled reruns on Twitch, including the title and Go Live notification.'))return
   if(!confirm((live?'Send to '+p.names.join(', ')+' using the current queue at each start':'Run a local rehearsal')+(w.creator?' while @'+w.creator+' is offline'+(w.continuous?'':' during the selected UTC schedule')+', including after restart? ':w.continuous?' continuously until stopped, including after restart? ':' '+(w.days?w.days.map(i=>week[i]).join(', '):'every day')+' at '+w.start+' UTC for '+w.minutes+' minutes, including after restart? ')+(p.slot.active?'The window is open now. ':'')+(p.live?'Live input takes priority. ':'')+'Pause or Stop to disarm.'))return
   show(await api({action:'arm',recipe:w,outputs:p.outputs,review:p.review,authorized:!!w.channel,disclosed:!!w.creator&&live,confirm:live}))
+  window.dashboardNotice?.(live?'Broadcast schedule armed':'Private rehearsal armed')
   root.scrollIntoView({block:'start'})
  })
  bind('Export',async()=>{
@@ -249,8 +263,8 @@
   try{
    if(file.size>4096)throw Error('Choose a recipe smaller than 4 KB.')
    const p=await api({action:'preview',recipe:JSON.parse(await file.text())})
-   if(!armed){fill(p.recipe);$('Notice').textContent='Imported as an unsaved draft. Review before arming.'}
-  }catch(e){$('Notice').textContent=e instanceof SyntaxError?'Invalid workflow. Choose a version 1 JSON export.':e.message}
+   if(!armed){fill(p.recipe);$('Notice').dataset.failed='false';$('Notice').textContent='Imported as an unsaved draft. Review before arming.'}
+  }catch(e){$('Notice').dataset.failed='true';$('Notice').textContent=e instanceof SyntaxError?'Invalid workflow. Choose a version 1 JSON export.':e.message}
   finally{working=false;controls();$('Notice').scrollIntoView({block:'nearest'})}
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})

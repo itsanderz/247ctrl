@@ -6,7 +6,7 @@ const boxes=[...rules.querySelectorAll('input')]
 // Reuse the Channel forms and review dialogs without resetting unfinished edits.
 const studioLinks=[...$('#studioNav').querySelectorAll('a')]
 function syncStudio(channel){
- if(channel)return
+ if(channel){if(data)updateStudioPreview();return}
  const id=location.hash.slice(1),target=document.getElementById(id)
  const view=target?.closest('#library,#shield,#pilot')?.id||
    (target?.closest('.plans')?'routes':target?.closest('#history,#samples')?'history':'canvas')
@@ -19,6 +19,7 @@ function syncStudio(channel){
  }
  if(data)updateStudioPreview()
  if(id==='samples')$('#samples').open=true
+ if(id==='pilot'&&$('#wfPanel')?.hidden)$('#wfEdit').click()
  requestAnimationFrame(()=>{
   if(document.body.classList.contains('channelMode')||location.hash.slice(1)!==id)return
   if(id==='pickFile'){
@@ -38,8 +39,13 @@ function syncStudio(channel){
 for(const link of studioLinks)link.addEventListener('click',e=>{
  if(link.hash===location.hash){e.preventDefault();syncStudio(false)}
 })
-$('#studioPair').onclick=()=>$('#cmPairPhone').click()
-$('#pickFile').onclick=()=>$('#upload').click()
+function chooseStudioVideo(){
+ if(!data||uploading||$('#upload').disabled)return
+ // Keep the chooser in the click gesture and its progress and pause controls in view.
+ if(document.body.classList.contains('channelMode')||document.body.dataset.studio!=='library')location.hash='pickFile'
+ $('#upload').click()
+}
+$('#pickFile').onclick=chooseStudioVideo
 function qualityHint(){
  const preset=$('#quality').value
  $('#qualityHint').textContent=preset==='original'?'Use matching H.264 and AAC clips. For automatic matching up to 10 GB, use Add video in Channel mode.':
@@ -151,8 +157,16 @@ async function action(path,body={},upload=false){
  $('#info').textContent=''
  if(path==='drop')formFeedback('output','Destination removed.')
  formFeedback(path,({output:'Destination saved. Review before going live.',live:body.url?'Live input saved.':'Playlist only.',twitch:'Import started.'})[path]||'')
+ const message={
+  start:body.standby?'Preparing standby':body.test?'Starting private test':'Starting outputs',
+  stop:'Playback stopped',output:'Destination saved. Review before going live.',drop:'Destination removed',
+  live:body.url?'Live input saved':'Using the playlist only',quality:'Quality rules saved for the next start',
+  repeat:'Copy added to the end of the playlist',move:'Playlist order updated',transfer:'Paused upload discarded',
+  retry:'Retry requested',verify:'Receiver check requested',queue:'Playlist switch scheduled','queue/cancel':'Playlist switch canceled'
+ }[path]
+ if(message)window.dashboardNotice?.(message,['start','verify','retry'].includes(path)?'info':'success')
  await refresh();schedulePoll();return true
- }catch(e){$('#info').textContent=e.message;formFeedback(path,e.message,true);return false}
+ }catch(e){$('#info').textContent=e.message;formFeedback(path,e.message,true);window.dashboardNotice?.(e.message,'error');return false}
 }
 const refresh=coalesceRefresh(refreshState)
 function expireReview(message){
@@ -173,7 +187,11 @@ async function refreshState(){
  const locks=studioLocks(data,uploading)
  if($('#review').open&&($('#review').reviewed!==data.review||!locks.manual||!outputs.length))expireReview('Channel settings or playback changed.')
  document.body.classList.remove('studioOffline')
- $('#state').textContent=!tools?'FFmpeg missing':running&&jobs.every(j=>j.status==='failed')?'Playout failed':running?'Playout running':'Channel offline'
+ const program=channelProgram(data,true)
+ const status=studioStatus(data,program)
+ if($('#state').textContent!==status.label)$('#state').textContent=status.label
+ $('#studioBar').dataset.tone=status.tone
+ $('#studioBar').classList.toggle('active',status.tone==='active')
  $('#test').hidden=running||!videos.length;$('#start').hidden=running||!outputs.length||!videos.length;$('#stop').hidden=!running
  $('#test').disabled=!tools||!videos.length||uploading;$('#start').disabled=$('#test').disabled||!outputs.length
  launchView(data,uploading)
@@ -193,13 +211,13 @@ async function refreshState(){
  qualityHint()
  const job=data.importing
  $('#twitch button').disabled=!data.twitch||locks.queueLocked||!tools
- $('#transfer').textContent=job?(job.preset?'Optimizing up to '+job.preset+'p':job.twitchId?job.phase+' VOD '+job.twitchId:job.phase||'Preparing video')+' · '+((job.bytes||0)/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
+ $('#transfer').textContent=job?(job.preset==='conform'?'Matching playlist format':job.preset?'Optimizing up to '+job.preset+'p':job.twitchId?job.phase+' VOD '+job.twitchId:job.phase||'Preparing video')+' · '+((job.bytes||0)/1e6).toFixed(1)+' MB':data.twitch?'':'Install yt-dlp and restart 247 to enable Twitch imports.'
  $('#cancel').hidden=!['Downloading','Optimizing'].includes(job?.phase)
  if(job)$('#upload').disabled=$('#start').disabled=$('#test').disabled=true
  const r=data.relay
  renderRules(r?.quality,locks.locked)
  const {seconds}=playlistTotals(videos)
- const healthy=jobs.filter(j=>j.status==='running'&&j.updated>0&&data.serverTime>=j.updated&&data.serverTime-j.updated<5000).length
+ const healthy=program.sending
  $('#program').textContent=data.standby&&!data.standby.active?(data.standby.ready?'Standby ready':'Standby'):!running?'Offline':data.mode==='test'?'Rehearsal':r?.source==='live'?'Live feed':r?.source==='waiting'?'Waiting':'Playlist'
  $('#sending').textContent=data.mode==='test'?'Local only':!outputs.length?'None':(running?healthy:0)+' / '+outputs.length
  $('#runtime').textContent=studioDuration(seconds)
@@ -222,22 +240,22 @@ async function refreshState(){
  $('#source').textContent=r?'Source · '+r.source+(data.liveConfigured?' · Shield backup '+r.backup+' · Live input '+r.live+' · '+r.switches+' switches':' · Shared reader'):data.liveConfigured?'Live source saved':'Playlist only'
  $('#live button').disabled=$('#clear').disabled=locks.locked
  $('#clear').hidden=!data.liveConfigured
- if(data.mode==='test'&&healthy===1)$('#state').textContent=data.standby?(data.standby.ready?'Standby ready':'Checking standby'):'Local rehearsal'
- if(data.mode==='broadcast'&&jobs.length&&healthy===jobs.length)$('#state').textContent='Sending · '+healthy+' of '+outputs.length
- if(jobs.some(j=>j.status!=='running')&&!jobs.every(j=>j.status==='failed')){
-  const fault=jobs.some(j=>j.status==='failed'||j.status==='retrying')
-  $('#state').textContent=fault?(data.mode==='test'?'Check playback':'Check outputs'):
-   data.mode!=='test'?'Starting outputs':data.standby?'Preparing standby':'Starting private test'
- }
- $('#jobs').replaceChildren(...jobs.map((j,i)=>{
-  const age=Math.max(0,Math.floor((data.serverTime-j.updated)/1000))
-  const label=j.status==='running'?(age>5?'Stalled':j.frame?j.frame+' frames · '+(j.rate??j.fps)+' fps':(j.outputUs/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago':
+ // Keep controls mounted during polling so keyboard focus and clicks survive.
+ const list=$('#jobs')
+ while(list.childElementCount>jobs.length)list.lastElementChild.remove()
+ jobs.forEach((j,i)=>{
+  let row=list.children[i]
+  if(!row){row=el('div','');row.append(el('div',''));list.append(row)}
+  const age=j.updated>0&&j.updated<=data.serverTime?Math.floor((data.serverTime-j.updated)/1000):null
+  const label=j.status==='running'?(age===null?'Waiting for signal':
+    (age>=5?'Stalled':j.frame?j.frame+' frames · '+(j.rate??j.fps)+' fps':((j.outputUs||0)/1e6).toFixed(1)+' s output')+' · last update '+age+'s ago'):
     j.status==='retrying'?'Retry in '+Math.max(0,Math.ceil((j.nextRetry-data.serverTime)/1000))+'s':j.status
-  const line=el('div',j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:''))
-  if(data.mode!=='test'&&outputs[i]){
+  const line=row.firstElementChild
+  line.textContent=j.name+' · '+label+' · '+j.retries+' retries'+(j.lastError?' · Last error • '+j.lastError:'')
+  const id=program.test?null:outputs[i]?.id
+  if(id){
     if(j.status==='running'&&j.recoveredAt&&data.serverTime-j.recoveredAt<60000)
      line.append(el('div','Sending again after '+(j.recoveryMs/1000).toFixed(1)+' s. Check the platform preview.'))
-    if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
     const seconds=Math.max(0,Math.floor((data.serverTime-j.checked)/1000))
     const result=j.status==='running'&&j.awaitingReceiver&&j.delivery!=='checking'?'Sending again. Waiting for receiver confirmation':j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
     line.append(el('div',result+(j.checked&&j.delivery!=='checking'?' · '+seconds+'s ago'+(seconds>60?' · stale':''):'')+(j.nextCheck?' · '+(j.nextCheck<=data.serverTime?'Check queued':'Next check in '+Math.ceil((j.nextCheck-data.serverTime)/1000)+'s'):'')))
@@ -245,16 +263,21 @@ async function refreshState(){
      const warning=el('div',j.issues.join(' + ')+' · '+advice(j.issues)+(j.issues.includes('drift')?' Peak '+j.peakDriftMs+' ms.':''))
      warning.className='issue';line.append(warning)
     }
-    if(j.delivery!=='unknown'&&j.status==='running'){
-     const button=el('button','Check receiver',()=>action('verify',{id:outputs[i].id}))
-     button.disabled=jobs.some(x=>x.delivery==='checking')
-     line.append(button)
-    }
-   }
-   return line
- }))
+  }
+  const command=id&&(j.status==='retrying'?'retry':j.delivery!=='unknown'&&j.status==='running'?'verify':'')
+  let button=row.querySelector('button')
+  if(!command){button?.remove();return}
+  if(button?.dataset.output!==id||button.dataset.command!==command){
+   button?.remove()
+   button=el('button',command==='retry'?'Retry now':'Check receiver',()=>action(command,{id}))
+   button.dataset.output=id
+   button.dataset.command=command
+   row.append(button)
+  }
+  button.disabled=command==='verify'&&jobs.some(x=>x.delivery==='checking')
+ })
  $('#logWarning').hidden=data.logSaved
- paintCanvas(r,healthy)
+ paintCanvas(r,program)
  paintLog(events)
  document.dispatchEvent(new CustomEvent('channelprogress',{detail:data}))
  const controls=JSON.stringify([outputs,busy,!!data.armed,!!data.importing,uploading,locks.queueLocked])
@@ -278,6 +301,9 @@ async function refreshState(){
   expireReview('Connection lost.')
   document.body.classList.add('studioOffline')
   $('.boardTop').classList.remove('active')
+  $('#studioBar').dataset.tone='warn'
+  $('#upload').disabled=$('#pickFile').disabled=true
+  updateStudioPreview()
   $('#advice').textContent='Connection lost. Check the server before making changes.'
   $('#sending').textContent=$('#program').textContent='Unknown'
   patch.dataset.flow=''
@@ -285,16 +311,59 @@ async function refreshState(){
   $('#state').textContent='Server unreachable'
   $('#step').textContent='Connection lost'
   $('#why').textContent='Current delivery is unknown. Check the server connection and platform preview.'
+  $('#sample').hidden=$('#nextStep').hidden=$('#protect').hidden=true
+  $('#drillGo').disabled=true
+  $('#drillStatus').textContent='Waiting for the server to reconnect.'
   $('#promote').disabled=$('#confirmStart').disabled=$('#standby').disabled=$('#start').disabled=$('#test').disabled=true
  }
 }
 $('#discardUpload').onclick=()=>{if(confirm('Delete the incomplete upload?'))action('transfer',{action:'discard'})}
-$('#upload').onchange=async e=>{
+$('#upload').onchange=e=>{
  const f=e.target.files[0]
- if(!f)return
- if(!checkSpace(f,data)) {$('#uploadStatus').textContent=uploadProblem.textContent;e.target.value='';return}
+ e.target.value=''
+ if(f)uploadStudioVideo(f)
+}
+const studioDrop=$('#library .addMedia')
+// A file dropped outside an upload target must never replace the dashboard.
+for(const event of ['dragover','drop'])document.addEventListener(event,e=>{
+ if(e.dataTransfer?.types.includes('Files'))e.preventDefault()
+})
+studioDrop.ondragover=e=>{
+ if(!e.dataTransfer.types.includes('Files'))return
+ e.preventDefault()
+ studioDrop.classList.add('drag')
+}
+studioDrop.ondragleave=e=>{
+ if(!studioDrop.contains(e.relatedTarget))studioDrop.classList.remove('drag')
+}
+studioDrop.ondrop=e=>{
+ studioDrop.classList.remove('drag')
+ if(!e.dataTransfer.types.includes('Files'))return
+ e.preventDefault()
+ if(uploading)return
+ const files=e.dataTransfer.files
+ if(files.length!==1||!(/\.mp4$/i.test(files[0].name)||files[0].type==='video/mp4')){
+  $('#uploadStatus').textContent='Drop one MP4 at a time. No files were uploaded.'
+  return
+ }
+ uploadStudioVideo(files[0])
+}
+async function uploadStudioVideo(f){
+ if(uploading)return
+ if(!data||document.body.classList.contains('studioOffline')){
+  $('#uploadStatus').textContent='Reconnect to the server before uploading.'
+  return
+ }
+ if($('#upload').disabled||studioLocks(data,false).queueLocked){
+  $('#uploadStatus').textContent='Wait for the transfer or playlist switch to finish before uploading.'
+  return
+ }
+ if(!checkSpace(f,data)) {$('#uploadStatus').textContent=uploadProblem.textContent;return}
  const abort=new AbortController(),progress=msg=>$('#uploadStatus').textContent=$('#info').textContent=msg
  uploading=true
+ $('#upload').disabled=$('#pickFile').disabled=true
+ progress('Preparing upload…')
+ window.uploadMeterState($('#uploadStatus'),0)
  $('#pauseUpload').hidden=false
  $('#pauseUpload').onclick=()=>abort.abort()
  const preset=$('#quality').value
@@ -302,12 +371,15 @@ $('#upload').onchange=async e=>{
  try{
   await sendVideo(f,preset,msg=>{
    progress(msg)
+   const percent=msg.match(/(\d+)%$/)
+   window.uploadMeterState($('#uploadStatus'),percent?Number(percent[1]):null)
    if(msg==='Verifying video…')$('#pauseUpload').hidden=true
   },abort.signal)
   progress('')
   $('#uploadStatus').textContent='Upload complete.'
+  window.dashboardNotice('Upload complete')
  }catch(err){progress(abort.signal.aborted?'Paused. Select the same file to resume.':err.message+' Select the file again to retry.')}
- finally{uploading=false;$('#pauseUpload').hidden=true;e.target.value='';await pollState()}
+ finally{window.clearUploadMeter();uploading=false;$('#pauseUpload').hidden=true;await pollState()}
 }
 $('#obsSetup').onsubmit=async e=>{
  e.preventDefault()
@@ -349,7 +421,13 @@ $('#stop').onclick=()=>{
  action('stop')
 }
 $('#clipPlayer .close').onclick=()=>$('#clipPlayer').close()
-$('#clipPlayer').onclose=()=>{$('#clipPlayer video').removeAttribute('src');closeTrim()}
+$('#clipPlayer').onclose=()=>{
+ const video=$('#clipPlayer video')
+ video.pause()
+ video.removeAttribute('src')
+ video.load()
+ closeTrim()
+}
 let poll
 async function pollState(){
  clearTimeout(poll)
@@ -440,11 +518,12 @@ function wires(){
   return [b.left+b.width/2-area.left,b.top+b.height/2-area.top]
  }
  const paths=[]
+ const stacked=getComputedStyle(patch).getPropertyValue('--stacked').trim()==='1'
  for(const name of ['media','live','queue','air','mix']){
   const [x,y]=point(name+'Out'),[u,v]=point(name+'In')
   const bend=Math.max(26,Math.abs(u-x)*.52)
   const path=document.createElementNS(svgNS,'path')
-  const down=matchMedia('(max-width:980px)').matches&&name!=='mix'
+  const down=stacked&&name!=='mix'
   const mid=y+Math.max(12,(v-y)*.34)
   path.setAttribute('d',down?'M'+x+' '+y+' C'+x+' '+mid+' '+u+' '+mid+' '+u+' '+v:
    'M'+x+' '+y+' C'+(x+bend)+' '+y+' '+(u-bend)+' '+v+' '+u+' '+v)
@@ -478,7 +557,8 @@ for(const link of $('#canvas').querySelectorAll('a'))link.addEventListener('clic
 })
 $('#editFlow').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
- location.hash='pilot'
+ if(location.hash==='#pilot')syncStudio(false)
+ else location.hash='pilot'
 }
 $('#help247').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
@@ -486,8 +566,10 @@ $('#help247').onclick=async()=>{
 }
 $('#cover').onclick=async()=>{
  if(document.fullscreenElement)await document.exitFullscreen()
- if(data?.videos.length)previewClip(data.videos[0])
- else $('#upload').click()
+ if(!data||$('#cover').disabled)return
+ const {file}=channelProgram(data,true)
+ if(file)previewClip(file)
+ else if(!data.jobs.length&&!data.videos.length)chooseStudioVideo()
 }
 for(let i=0;i<54;i++){
  const line=document.createElementNS(svgNS,'path')
@@ -500,11 +582,18 @@ for(let i=0;i<54;i++){
  line.setAttribute('d',d);line.setAttribute('opacity',.4+.45*Math.sin(i/17))
  $('#wave').append(line)
 }
-function updateStudioPreview(){
+function updateStudioPreview(program){
  const player=$('#studioPreview')
- const first=data.videos[0]
- if(document.body.classList.contains('channelMode')||document.body.dataset.studio!=='canvas')return
- const src=first&&!first.quarantined?'/video/'+first.id+'#t=0.1':''
+ const visible=!document.body.classList.contains('channelMode')&&document.body.dataset.studio==='canvas'
+ const online=!!data&&!document.body.classList.contains('studioOffline')
+ const {file,source,running}=online?(program||channelProgram(data,true)):{}
+ const available=file&&!file.quarantined
+ const label=!online?'Disconnected':source?'Live input':file?.quarantined?'File unavailable':
+  available?(running?'Preview current file':'Preview first file'):running?'Waiting for playback':'Add video'
+ $('#coverText').textContent=label
+ $('#cover').disabled=!online||(!available&&(running||!!file||$('#upload').disabled))
+ $('#cover').ariaLabel=available?label+' · '+file.name:label
+ const src=visible&&available?'/video/'+encodeURIComponent(file.id)+'#t=0.1':''
  if((player.getAttribute('src')||'')===src)return
  player.hidden=true
  player.onloadeddata=()=>{player.hidden=false}
@@ -512,20 +601,16 @@ function updateStudioPreview(){
  if(src)player.src=src
  else{player.removeAttribute('src');player.load()}
 }
-function paintCanvas(r,healthy){
+function paintCanvas(r,program){
  const {videos,outputs,jobs,liveConfigured}=data
- updateStudioPreview()
+ updateStudioPreview(program)
  $('#clipCount').textContent=videos.length
  $('#firstClip').textContent=videos[0]?.name||'Add a video ↗'
- $('#coverText').textContent=videos.length?'Preview first file':'Add video'
- $('#cover').disabled=videos.length?!!videos[0].quarantined:$('#upload').disabled
- $('#cover').ariaLabel=$('#coverText').textContent
  $('#feed').textContent=liveConfigured?'Saved':'Off'
  $('#liveMode').textContent=!liveConfigured?'Off':r?.source==='live'?'Selected':'Standby'
  $('#encoder').textContent=r?.live||'Off'
  $('#targetNames').textContent=outputs.map(o=>o.name).join(' · ')||'Add destination ↗'
- $('.boardTop').classList.toggle('active',healthy>0)
- const flow=healthy&&r?.source!=='waiting'?(r?.source==='live'?'live air mix':'media queue mix'):''
+ const flow=program.progress&&r?.source!=='waiting'?(r?.source==='live'?'live air mix':'media queue mix'):''
  if(patch.dataset.flow!==flow){patch.dataset.flow=flow;requestAnimationFrame(wires)}
  if(!$('#advice').textContent)$('#advice').textContent=data.mode==='test'?'Rehearsing locally. No broadcast is leaving this server.':jobs.some(j=>j.status==='starting')?'Starting publishers…':'Check delivery at each destination. The canvas shows local progress.'
 }

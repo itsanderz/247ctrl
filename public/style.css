@@ -8,7 +8,6 @@
 @media(max-width:760px){nav,.source,.wide{display:none}header .wrap{height:64px}.hero{padding:48px 0 40px}h1{font-size:clamp(44px,11vw,67px)}em{display:block}.hero p{max-width:420px;margin:auto;font-size:16px}.actions{gap:8px}.actions button{font-size:13px;padding:0 12px;gap:6px;height:43px}.actions svg{width:16px}.toolbar{padding:12px}.toolbar .row{gap:6px}.toolbar strong{font-size:13px}.controls .small{font-size:11px;padding:0 8px;gap:6px}.controls .icon,.toolbar .row>i{display:none}.board{flex-direction:column;gap:38px;padding:24px 12px}.column{display:flex;width:100%;gap:10px;justify-content:center}.node{width:44%;font-size:13px;justify-content:center;height:57px;padding:0 4px;gap:7px}.square{width:28px;height:28px}.square .ico,.destination .ico{width:19px;height:19px}.preview{width:86%;max-width:360px}.destination{height:46px;font-size:12px;width:31%}.destination b{margin-left:0;width:5px;height:5px}.port,.preview .out{top:auto;bottom:-6px;right:calc(50% - 6px)}.in,.destination .port{top:-6px;left:calc(50% - 6px)}.node small{font-size:10px}.footbar{font-size:10px;padding:7px 12px}.block{padding-top:74px}.features,.plans,.fields{grid-template-columns:1fr}.plans article,dialog{padding:23px}.features article{padding-bottom:15px}footer{gap:12px;font-size:12px}footer .brand{font-size:23px}.previewTop{font-size:12px;padding:9px 12px}.previewTop small{font-size:10px}}
 @media(max-width:380px){.actions{flex-direction:column}.actions button{width:100%}.destination b,.quality b{display:none}.toolbar .tag{font-size:9px}.node{gap:4px}.square{width:22px}.telemetry{font-size:9px;gap:3px}}
 .dash{padding:50px 0}.dash .panel{margin-bottom:22px}.dash .row{flex-wrap:wrap}.dash strong{margin-right:auto}.dash p,.dash label{display:block;margin-top:14px}.dash .button{display:flex;color:white;margin-top:22px}.dash article .row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dash article .row button{margin:0;width:auto;padding:6px;height:auto}.dash article .row span{flex:1;min-width:90px}.dash video{width:100%;margin-top:30px}.dash #jobs,.dash #activity{font:13px Mono;color:#bba8ff;line-height:1.9;margin-top:16px;overflow-wrap:anywhere}.dash #activity{max-height:260px;overflow:auto}.dash article .row button:first-child{white-space:normal;text-align:left;flex:1;min-width:90px}.dash .panel{padding:22px}
-
 .landing nav{margin:0;border:1px solid #34333e;border-radius:14px;padding:5px;gap:2px;background:#14141b}
 .landing nav a{border-radius:9px;padding:8px 14px;transition:background .2s}
 .landing nav a:hover{background:#272630;color:white}
@@ -30,8 +29,8 @@ body.studio.daylight:not(.channelMode){--paper:#f2f2f7;--surface:#fff;--soft:#ee
 .studio input,.studio select{max-width:100%}
 .studio .dash select{display:block;background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--control);border-radius:8px;width:100%;padding:12px;margin-top:8px}
 .studio :is(article,.panel){min-width:0}
-body.studio.channelMode :is(#studioBar,.studioLinks,#info),body.studio .formFeedback:empty{display:none}
-body.studio:not(.channelMode):not([data-studio=canvas]) :is(#launch>section,#canvas,.studioLinks),
+body.studio.channelMode :is(#studioBar,#info),body.studio .formFeedback:empty{display:none}
+body.studio:not(.channelMode):not([data-studio=canvas]) :is(#launch>section,#canvas),
 body.studio:not(.channelMode):not([data-studio=canvas],[data-studio=history]) :is(#jobs,#qualitySummary),
 body.studio:not(.channelMode):not([data-studio=pilot]) #pilot,
 body.studio:not(.channelMode):not([data-studio=history]) :is(#history,#samples),
@@ -39,17 +38,8 @@ body.studio:not(.channelMode):not([data-studio=library],[data-studio=routes],[da
 body[data-studio=library]:not(.channelMode) .plans>article:last-child,
 body[data-studio=routes]:not(.channelMode) #shield,
 body[data-studio=shield]:not(.channelMode) .plans>article>:not(#shield){display:none}
-.studioTop,.studioTop nav,.studioLinks,.studioLinks a,.studioTop nav a,.boardTop,.boardTop>div,.canvasTop,.dock,.zoomBar{display:flex;align-items:center;gap:8px}
-.studioTop,.boardTop,.canvasTop,.dock{justify-content:space-between}
-.studioTop{flex-wrap:wrap;gap:12px}
-#studioNav{order:-1;gap:4px;margin:0}
-#studioNav a,.studioLinks a,.studioLinks button{color:var(--muted);font-size:14px;font-weight:500;min-height:40px;height:auto;padding:0 12px;border-radius:8px;white-space:nowrap;background:none;border:0}
-#studioNav a:hover,.studioLinks :is(a,button):hover{background:var(--soft);color:var(--ink)}
-#studioNav a[aria-current]{background:var(--selected);color:var(--accent)}
-.studioLinks{margin:8px 0 0;flex-wrap:wrap;gap:4px}
-.studio:not(.channelMode) .dash #modeSwitch{background:var(--surface);border:1px solid var(--edge)}
-.studio .dash #modeSwitch button{gap:6px;color:var(--muted);letter-spacing:-.015em;border:0;background:none}
-.studio .dash #modeSwitch [aria-pressed=true]{color:var(--ink);background:var(--soft);box-shadow:none}
+.boardTop,.boardTop>div,.canvasTop,.dock,.zoomBar{display:flex;align-items:center;gap:8px}
+.boardTop,.canvasTop,.dock{justify-content:space-between}
 #studioBar{padding:20px 0;position:sticky;top:0;z-index:9;background:var(--paper);flex-wrap:wrap}
 #studioHeading{margin:0;font-size:28px;letter-spacing:-.045em}
 #studioBar>div{gap:12px;flex-wrap:wrap}
@@ -105,7 +95,7 @@ body[data-studio=shield]:not(.channelMode) .plans>article>:not(#shield){display:
 #library #videos button:first-child svg{color:var(--accent)}
 #clipPlayer #clipTitle{font-size:20px;overflow-wrap:anywhere;padding-right:32px}
 #clipPlayer video{margin-top:16px}
-.studio .console{position:relative;isolation:isolate;overflow:hidden;background:#0c0c11;color:#f9f7ff;border:1px solid var(--edge);border-radius:16px;margin-bottom:16px}
+.studio .console{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;background:#0c0c11;color:#f9f7ff;border:1px solid var(--edge);border-radius:16px;margin-bottom:16px}
 .studio .console:fullscreen{overflow:auto;border-radius:0;display:flex;flex-direction:column;justify-content:safe center}
 .canvasTop{padding:16px 24px}
 .canvasTop h2{font-size:17px;letter-spacing:-.035em;font-weight:580;margin:0}
@@ -147,8 +137,6 @@ body.studio .console #cover{aspect-ratio:16/9;position:relative;overflow:hidden;
 #cover :is(svg,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0}
 #cover span{position:absolute;left:8px;bottom:8px;background:#100b1cdb;padding:6px 10px;border-radius:6px;font-size:12px}
 @media(max-width:1080px){
- #studioNav{width:100%;justify-content:space-between;order:1}
- .studioTop{justify-content:center}
  #library>section{padding:16px}
  .studio[data-studio=library]:not(.channelMode) .plans #library{grid-template-columns:minmax(0,1fr)}
  #library:has(#studioFilter[hidden]):has(#videos:empty) .addMedia{grid-row:1}
@@ -157,10 +145,11 @@ body.studio .console #cover{aspect-ratio:16/9;position:relative;overflow:hidden;
 @media(max-width:980px){
  .studio:not(.channelMode) header .wrap{height:56px;gap:8px}
  .studio:not(.channelMode) header :is(.tag,.source,a[href="/source"],#cmServer){display:none}
- #studioNav a{padding:0 8px}
+}
+@container (max-width:919px){
  .studio .canvasTop,.studio .dock{padding:12px 16px}
  .studio .dock{flex-wrap:wrap}
- #patch{min-width:0;width:100%!important;padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;gap:40px 16px}
+ #patch{--stacked:1;min-width:0;width:100%!important;padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;gap:40px 16px}
  .inputNode{grid-area:1/1/2/3}
  body.studio .console .inputNode .surface>a,.playlistNode .surface>div,.liveNode .surface>div,.mixNode .surface>div{position:static}
  .surface #mediaOut,.surface #liveOut,.surface #queueOut,.surface #airOut{top:auto;bottom:-4px;left:25%}
@@ -177,26 +166,21 @@ body.studio .console #cover{aspect-ratio:16/9;position:relative;overflow:hidden;
  .console #cover span{left:4px;bottom:4px;padding:4px}
 }
 @media(max-width:720px){
- #studioNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
- #studioNav a{padding:0 2px;gap:5px;justify-content:center;font-size:13px;min-height:44px}
  .studio:not(.channelMode) .dash{padding-top:12px}
  #studioBar{padding:12px 0}
  #studioHeading{font-size:22px}
  #studioBar>div{gap:8px;justify-content:space-between;width:100%}
  #studioBar .row:has(#stop[hidden]):has(#start[hidden]):has(#test[hidden]){display:none}
- #studioBar button,.studio .plans button,#library #videos button,.studioLinks :is(button,a){min-height:44px}
+ #studioBar button,.studio .plans button,#library #videos button{min-height:44px}
  #studioBar button{flex:auto;padding:0 6px;font-size:13px}
- .studio .dash #modeSwitch button{height:40px}
  .studio :is(button,a){white-space:normal}
  #library #videos button:first-child{flex:1 0 100%}
  #library #videos button:not(:first-child){flex:auto}
  .studio .dash dialog{padding:20px}
  .studio .dash dialog button{height:auto;min-height:44px;padding:8px 12px}
  .studio .dash :is(input,select):not([type=checkbox]){font-size:16px}
- .studioLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .studioLinks :is(button,a){padding:0 4px;justify-content:flex-start;font-size:13px;white-space:normal;text-align:left}
 }
-@media(max-width:380px){#studioNav svg{display:none!important}#studioHeading{font-size:20px}.studio .console #patch{padding:12px}.studio .dash #modeSwitch button{padding:0 8px}}
+@media(max-width:380px){#studioHeading{font-size:20px}.studio .console #patch{padding:12px}}
 @media(max-height:540px){#studioBar{position:static}}
 body.daylight.studio:not(.channelMode) :is(#library,#shield,.plans,#history,#samples,#launch,dialog) :is(label,summary,p,small,#capacity,#queueNotice,#drillStatus,#ruleStatus){color:var(--muted)}
 body.daylight.studio:not(.channelMode) :is(#library,#shield,.plans) :is(.formFeedback[data-failed=true],#capacity+[role=alert]){color:var(--warn)}
@@ -209,8 +193,6 @@ body.studio:not(.channelMode) #studioBar #test:not(:disabled):has(+ #start[hidde
 body.studio:not(.channelMode) :is(a,button,input,select,summary){scroll-margin-block:120px 16px}
 body.studio:not(.channelMode) :is(#live,#twitch){scroll-margin-top:120px}
 @media(prefers-reduced-motion:reduce){#cables path.flow{animation:none}html:has(.studio){scroll-behavior:auto}}
-
-
 #qualityRules fieldset{border:1px solid #393840;padding:18px;border-radius:14px;margin:20px 0 0;min-width:0}
 #qualityRules legend{font-weight:550}
 #qualityRules input{display:inline;width:auto;accent-color:#b99bff}
@@ -236,7 +218,6 @@ body.studio:not(.channelMode) :is(#live,#twitch){scroll-margin-top:120px}
 @media(max-width:900px){#hosting .plans{grid-template-columns:1fr}header .row{gap:16px}.product strong{display:block}header nav{gap:16px;margin-left:20px}}
 @media(max-width:760px){.hero .actions .button{height:43px;font-size:13px;padding:0 12px}.hero .byline{font-size:13px}.hero .byline a{display:block}.product{padding:10px}.product figcaption{font-size:13px}.hero h1 em{display:inline}footer{flex-wrap:wrap}header .row{gap:12px}header .light{padding:0 10px}}
 @media(max-width:380px){.hero .actions .button{width:100%}}
-
 #server .route{display:grid;gap:6px;margin-top:14px;padding:17px;border-radius:12px;background:#1a1a21;border:1px solid #383741}
 #server .route:is(:hover,:focus-visible){border-color:var(--violet);background:#211d30}
 #server .route strong{font-size:17px;font-weight:580}
@@ -252,7 +233,6 @@ body.studio:not(.channelMode) :is(#live,#twitch){scroll-margin-top:120px}
 .landing footer{gap:20px;justify-content:center;flex-wrap:wrap}
 @media(max-width:900px){.landing header .source{display:none}.landing nav a{padding:8px}}
 @media(max-width:760px){.landing header .wrap{flex-wrap:wrap;height:auto;padding:13px 0;gap:12px}.landing nav{order:3;display:flex;width:100%;justify-content:space-around;font-size:13px}.landing .actions button{width:100%}.landing .hero .byline{gap:12px}}
-
 .signalTour{margin:48px 0 0;border:1px solid #353441;border-radius:22px;overflow:hidden;background:linear-gradient(110deg,#191824,#101016 60%);box-shadow:0 24px 70px #0003}
 .signalTour figcaption,.tourControls{display:flex;align-items:center}
 .signalTour figcaption{justify-content:space-between;padding:18px 4%;font-size:18px;letter-spacing:-.03em}

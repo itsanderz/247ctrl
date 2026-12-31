@@ -8,12 +8,14 @@
 
  const stored=localStorage.getItem('247_ui_mode')
  let startChannel=stored?stored==='channel':true
- function setMode(channel){
+ function setMode(channel,reset=false){
+  const changed=channel!==document.body.classList.contains('channelMode')
   document.body.classList.toggle('channelMode',channel)
   switcher.querySelector('[data-uimode="channel"]').ariaPressed=String(channel)
   switcher.querySelector('[data-uimode="studio"]').ariaPressed=String(!channel)
   localStorage.setItem('247_ui_mode',channel?'channel':'studio')
   window.syncStudio?.(channel)
+  if(changed||reset)window.dispatchEvent(new Event('workspacechange'))
  }
  const panels=new Map([['archive','Archive'],['automation','Autopilot'],['protection','Shield'],['events','Activity'],['channelTools','Channel tools'],['custom','Custom destination']])
  function route(){
@@ -42,20 +44,25 @@
   back.querySelector('span').textContent=pane==='custom'?'Back to destinations':'Back to control room'
   const here=pane==='custom'?'#destinations':pane?'#'+pane:['#playlist','#destinations'].includes(location.hash)?location.hash:'#room'
   roomLinks.forEach(a=>a.hash===here?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
+  document.title=(document.body.classList.contains('channelMode')?
+   (panels.get(pane)||({'#playlist':'Playlist','#destinations':'Destinations'})[here]||'Control room'):
+   document.getElementById('studioHeading').textContent)+' · 247ctrl'
  }
  switcher.querySelectorAll('button').forEach(b=>b.onclick=()=>{
   if(location.hash)history.replaceState(null,'',location.pathname+location.search)
   startChannel=b.dataset.uimode==='channel'
-  setMode(startChannel)
+  setMode(startChannel,true)
   showPane('')
+  closeMenu()
   scrollTo(0,0)
+  if(compact.matches)(startChannel?host.querySelector('h1'):$('studioHeading')).focus({preventScroll:true})
  })
  window.addEventListener('hashchange',route)
  setMode(startChannel)
 
  host.innerHTML=`
- <nav id="cmNav" aria-label="Channel navigation">
-  <div class="cmNavLabel">Workspace</div>
+ <nav id="cmNav" aria-label="Workspace navigation">
+  <div id="channelNav">
   <a href="#room" aria-current="page">${svg('room',18)} Control room</a>
   <a href="#archive">${svg('archive',18)} Archive</a>
   <a href="#playlist">${svg('playlist',18)} Playlist <span id="cmNavCount"></span></a>
@@ -63,14 +70,14 @@
   <a href="#automation">${svg('calendar',18)} Autopilot</a>
   <a href="#protection">${svg('shield',18)} Shield</a>
   <a href="#events">${svg('pulse',18)} Activity</a>
-  <div class="cmNavLabel">Channel</div>
+  </div>
+  <div class="cmNavLabel">Tools</div>
   <a href="#channelTools">${svg('sliders',18)} Channel tools</a>
   <a href="/watch" target="_blank" rel="noopener">${svg('monitor',18)} TV guide ${svg('external',14)}</a>
   <button id="cmPairPhone">${svg('phone',18)} Pair phone</button>
   <a href="/remote" target="_blank" rel="noopener">${svg('target',18)} Remote ${svg('external',14)}</a>
   <div class="cmNavFoot">
    <a href="/docs">${svg('book',18)} Documentation</a>
-   <button id="cmStudio">${svg('stack',18)} Studio mode ${svg('right',16)}</button>
   </div>
  </nav>
  <a href="#room" id="cmBack" hidden>${svg('right',15)} <span>Back to control room</span></a>
@@ -136,7 +143,7 @@
    </section>
    <button class="cmQuiet" id="cmSkip">Skip to control room ${svg('right',15)}</button>
    <section class="cmCard cmSetup">
-    <div class="cmTitle"><h2 id="cmSetupTitle">Stream setup</h2><span id="cmSetupCount"></span></div>
+    <div class="cmTitle"><h2 id="cmSetupTitle">Stream setup</h2><span id="cmSetupCount">${svg('progress',18)}<span></span></span></div>
     <div id="cmSteps">
      <button id="cmStepVideo"><b>1</b><span><strong>Add a video</strong><small>Start your looping playlist</small></span>${svg('right',16)}</button>
      <button id="cmStepOutput"><b>2</b><span><strong>Connect a destination</strong><small>Choose where to stream</small></span>${svg('right',16)}</button>
@@ -224,7 +231,7 @@
  </dialog>
  <section id="archive" aria-label="Archive tools"></section>
  <section id="channelTools" tabindex="-1"><h2>Channel tools</h2><div class="cmTools">
-<details class="cmTool"><summary>${svg('sliders',18)}Channel identity, chat &amp; affiliate links</summary><div class="cmPanel">    <form id="cmSettingsForm" style="display:grid;gap:10px">
+<details class="cmTool"><summary>${svg('sliders',20)}<span>Channel profile<small>Public links, chat accounts and affiliate tags</small></span></summary><div class="cmPanel">    <form id="cmSettingsForm" style="display:grid;gap:10px">
      <div class="cmRow">
       <label class="cmField">Channel name<input id="cmName" maxlength="60" placeholder="Channel name (e.g. After Hours)"></label>
       <label class="cmField">Public channel link<input id="cmMainUrl" type="url" maxlength="160" placeholder="https://twitch.tv/you"></label>
@@ -247,15 +254,16 @@
     <p class="cmStatus" id="cmSettingsStatus" role="status"></p>
     <p class="cmStatus" id="cmChatHubStatus" role="status"></p>
 </div></details>
-<details class="cmTool"><summary>${svg('message',18)}Viewer votes &amp; OBS overlays</summary><div class="cmPanel">    <div class="cmRow">
+<details class="cmTool"><summary>${svg('message',20)}<span>Viewer votes &amp; OBS overlays<small>Open a poll or copy a browser source for OBS</small></span></summary><div class="cmPanel">    <div class="cmRow">
      <button type="button" id="cmStartPoll">Open viewer vote</button>
      <button type="button" id="cmApplyPoll" hidden>Apply vote winner</button>
      <button type="button" id="cmClosePoll" hidden>Close vote</button>
     </div>
+    <p class="cmStatus" id="cmPollTally" role="status" hidden></p>
     <p class="cmStatus" id="cmPollStatus" role="status"></p>
     <div class="cmLinks">
      <a class="button" href="/watch" target="_blank">Live TV Guide &amp; EPG ↗</a>
-     <select id="cmObsPreset" aria-label="OBS Overlay safe-zone preset" style="height:36px;padding:0 10px;border-radius:9px;background:#15141e;border:1px solid #353344;color:#fff;font-size:12.5px">
+     <select id="cmObsPreset" aria-label="OBS Overlay safe-zone preset">
       <option value="overlay=1&safe=twitch">OBS: Twitch Safe</option>
       <option value="overlay=1&safe=youtube">OBS: YouTube Safe</option>
       <option value="overlay=1&safe=both&scale=1.25&cc=1">OBS: Dual 4K + CC</option>
@@ -263,12 +271,13 @@
      </select>
      <button type="button" id="cmCopyOverlay" title="Safe-zone presets clear Twitch hover bars and YouTube seek bars">Copy OBS URL</button>
     </div>
+    <p class="cmStatus" id="cmOverlayStatus" role="status"></p>
 </div></details>
-<details class="cmTool"><summary>${svg('calendar',18)}24-hour schedule &amp; TV guide</summary><div class="cmPanel">  <div class="cmEpgRow" id="cmEpgBlocks"></div>
+<details class="cmTool"><summary>${svg('calendar',20)}<span>Schedule &amp; TV guide<small>See the next 24 hours and export your guide</small></span></summary><div class="cmPanel">  <div class="cmEpgRow" id="cmEpgBlocks"></div>
 <div class="cmLinks">     <a class="button" href="/epg.xml" target="_blank">XMLTV feed ↗</a>
      <a class="button" href="/api/manifest" download="channel.247.json">Export manifest ↓</a>
 </div></div></details>
-<details class="cmTool"><summary>${svg('megaphone',18)}Sponsors &amp; rotation timing</summary><div class="cmPanel">
+<details class="cmTool"><summary>${svg('megaphone',20)}<span>Sponsors<small>Manage messages and set rotation timing</small></span></summary><div class="cmPanel">
    <p class="cmSub">Sponsor messages appear on the TV guide and OBS overlay. Add a slot below to show one manually or set up a rotation.</p>
    <form id="cmTiming">
     <label class="cmRotate"><input type="checkbox" id="cmRotEnabled">Show messages automatically</label>
@@ -295,7 +304,7 @@
 
  </div>
  </section>
- <button id="cmMenu" aria-controls="cmNav" aria-expanded="false" aria-label="Channel navigation">${svg('bars',20)}</button>
+ <button id="cmMenu" aria-controls="cmNav" aria-expanded="false" aria-label="Workspace navigation">${svg('bars',20)}</button>
  <button id="cmJump" aria-label="Search workspace" aria-haspopup="dialog">${svg('search',17)}<span>Search workspace</span><kbd>Ctrl K</kbd></button>
  <dialog id="cmPalette" aria-label="Search workspace">
   <div class="cmSearchRow">
@@ -351,10 +360,10 @@
   <h2 id="cmShortTitle">Keyboard shortcuts</h2>
   <div class="cmCueList" style="margin-top:10px">
    <div class="cmClip"><div><strong>Search workspace</strong></div><kbd id="cmJumpKey">Ctrl K</kbd></div>
-   <div class="cmClip"><div><strong>Toggle Channel / Studio mode</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">C</kbd></div>
-   <div class="cmClip"><div><strong>Open Phone Remote QR Pairing</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">P</kbd></div>
-   <div class="cmClip"><div><strong>Open Live TV Guide (/watch)</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">W</kbd></div>
-   <div class="cmClip"><div><strong>Show this shortcuts guide</strong></div><kbd style="font:600 12px Mono,monospace;padding:3px 8px;border-radius:6px;background:#222030;border:1px solid #3c3852">?</kbd></div>
+   <div class="cmClip"><div><strong>Switch workspace</strong></div><kbd>C</kbd></div>
+   <div class="cmClip"><div><strong>Pair a phone</strong></div><kbd>P</kbd></div>
+   <div class="cmClip"><div><strong>Open TV guide</strong></div><kbd>W</kbd></div>
+   <div class="cmClip"><div><strong>Show shortcuts</strong></div><kbd>?</kbd></div>
   </div>
  </dialog>
 
@@ -366,12 +375,12 @@
   <div class="cmRow" id="cmTopoRow" style="margin-top:10px"></div>
   <div style="text-align:center"><div class="cmQrBox" id="cmPairQr"></div></div>
   <div class="cmCode" id="cmPairCode"></div>
-  <label style="display:flex;align-items:center;gap:9px;margin-top:12px;padding:10px 12px;border-radius:10px;background:#171522;border:1px solid #332e48;font-size:13.5px;cursor:pointer">
+  <label class="cmApproval">
    <input type="checkbox" id="cmReqApproval" style="flex:none;min-width:0;width:16px;height:16px;margin:0;accent-color:#b398ff">
    <span>Ask for my approval before a new phone connects</span>
   </label>
-  <div id="cmPendingBox" hidden style="margin-top:12px"><strong style="font-size:12px;font-family:Mono,monospace;color:#ffcb94">PENDING APPROVAL</strong><div id="cmPendingList" class="cmCueList"></div></div>
-  <div id="cmDevicesBox" hidden style="margin-top:12px"><strong style="font-size:12px;font-family:Mono,monospace;color:#c9b6ff">PAIRED DEVICES</strong><div id="cmDevicesList" class="cmCueList"></div></div>
+  <div id="cmPendingBox" hidden style="margin-top:12px"><strong>Waiting for approval</strong><div id="cmPendingList" class="cmCueList"></div></div>
+  <div id="cmDevicesBox" hidden style="margin-top:12px"><strong>Paired devices</strong><div id="cmDevicesList" class="cmCueList"></div></div>
   <div class="cmRow" style="justify-content:space-between;margin-top:16px">
    <a class="button primary" href="/remote" target="_blank">Open Remote here ↗</a>
    <button type="button" id="cmRevokePhones">Revoke all</button>
@@ -448,6 +457,10 @@
   <p class="cmStatus" id="cmCueMsg" role="status"></p>
   <div class="cmCueList" id="cmCueList"></div>
  </dialog>
+ <div id="receipt" hidden>
+  <span id="receiptIcon"></span><span id="receiptText" role="status" aria-atomic="true"></span>
+  <button type="button" aria-label="Dismiss message">${svg('close',16)}</button>
+ </div>
  <div class="cmUndoToast" id="cmUndoToast" hidden role="status" aria-live="polite" aria-atomic="true">
   <span id="cmUndoText"></span>
   <button type="button" id="cmUndoAction">${svg('undo',13)} Undo</button>
@@ -456,9 +469,9 @@
  const $=id=>document.getElementById(id)
  // HTTPS dashboards have a private PUBLIC_ORIGIN. They don't serve the
  // marketing site, local feedback endpoint or documentation bundle.
+ const guide=host.querySelector('a[href="/docs"]')
  if(location.protocol==='https:'){
   const docs='https://github.com/itsanderz/247ctrl/blob/main/'
-  const guide=host.querySelector('a[href="/docs"]')
   guide.href=docs+'docs/guide.md'
   guide.target='_blank'
   guide.rel='noreferrer'
@@ -475,23 +488,90 @@
  const roomLinks=host.querySelectorAll('#cmNav a[href^="#"]')
  const header=document.querySelector('body>header .wrap')
  const bar=$('cmBar')
+ const nav=$('cmNav'),menu=$('cmMenu')
+ const compact=matchMedia('(max-width:990px)')
+ // Animate only the selection background. Text and hit targets stay in place.
+ let selectedLink
+ const moveSelection=()=>{
+  const link=nav.querySelector(document.body.classList.contains('channelMode')?'#channelNav [aria-current]':'#studioNav [aria-current]')
+  if(!link||link===selectedLink)return
+  if(selectedLink?.offsetHeight&&link.offsetHeight&&!compact.matches&&matchMedia('(prefers-reduced-motion:no-preference)').matches){
+   const offset=selectedLink.getBoundingClientRect().top-link.getBoundingClientRect().top
+   if(offset)link.animate?.([{transform:'translateY('+offset+'px)'},{transform:'none'}],
+    {pseudoElement:'::before',duration:250,easing:'cubic-bezier(.2,.75,.24,1)'})
+  }
+  selectedLink=link
+ }
+ new MutationObserver(moveSelection).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']})
+ nav.prepend(switcher,$('studioNav'))
+ nav.querySelector('.cmNavFoot').prepend($('help247'))
+ document.querySelector('body>header').after(nav)
+ const scrim=document.createElement('div')
+ scrim.id='cmScrim'
+ nav.after(scrim)
+ const main=$('dashMain')
+ if(location.protocol!=='https:'){
+  for(const link of header.querySelectorAll('.tag,a[href="/source"]')){
+   link.prepend(ico(link.matches('.tag')?'sliders':'download',18))
+   nav.querySelector('.cmNavFoot').append(link)
+  }
+ }
  // Shared shortcuts can open these dialogs from Studio, where the Channel
  // workspace is hidden. Keep the modal and backdrop in the same visible tree.
  document.body.append($('cmPairDialog'),$('cmShortcutsDialog'),$('cmFeedbackDialog'),$('cmPalette'))
  header.prepend($('cmMenu'))
  header.querySelector('.brand').after($('cmJump'))
  header.append(bar)
+ const receipt=$('receipt')
+ document.body.append(receipt)
+ let receiptTimer
+ function dismissReceipt(){
+  clearTimeout(receiptTimer)
+  receipt.hidden=true
+  $('receiptText').textContent=''
+ }
+ receipt.querySelector('button').onclick=dismissReceipt
+ function notify(message,tone='success'){
+  if(!message||!$('cmUndoToast').hidden||document.querySelector('dialog[open]'))return
+  clearTimeout(receiptTimer)
+  receipt.hidden=false
+  receipt.dataset.tone=tone
+  $('receiptIcon').replaceChildren(ico(tone==='error'?'alert':tone==='info'?'pulse':'check',18))
+  $('receiptText').textContent=message
+  receiptTimer=setTimeout(dismissReceipt,tone==='error'?8500:4000)
+ }
+ window.dashboardNotice=notify
+ // Keep a native progress indicator in the active form, even under a modal.
+ const meter=document.createElement('progress')
+ meter.id='uploadMeter'
+ meter.max=100
+ meter.setAttribute('aria-label','Video upload')
+ window.uploadMeterState=(status,percent)=>{
+  if(status.previousElementSibling!==meter)status.before(meter)
+  if(percent==null)meter.removeAttribute('value')
+  else meter.value=percent
+ }
+ window.clearUploadMeter=()=>meter.remove()
  // Navigation only. A shortcut must never start a stream, approve a device or send media.
  const palette=$('cmPalette'),query=$('cmQuery'),results=$('cmResults')
- const commands=[
+ const channelCommands=[
   ['room','Control room','#room'],['archive','Archive','#archive'],['playlist','Playlist','#playlist'],
   ['signal','Destinations','#destinations'],['calendar','Autopilot','#automation'],
   ['shield','Shield','#protection'],['pulse','Activity','#events'],['sliders','Channel tools','#channelTools'],
+ ]
+ const studioCommands=[
   ['stack','Studio overview','#canvas'],['playlist','Studio playlist','#library'],
-  ['signal','Studio destinations','#routes'],['keyboard','Keyboard shortcuts',()=>$('cmShortcutsDialog').showModal()],
-  ['sun','Switch appearance',()=>$('cmDaylightBtn').click()],['book','Documentation','/docs']
+  ['signal','Studio destinations','#routes'],['calendar','Studio Autopilot','#pilot'],
+  ['shield','Studio Shield','#shield'],['pulse','Studio Activity','#history']
+ ]
+ const globalCommands=[
+  ['keyboard','Keyboard shortcuts',()=>$('cmShortcutsDialog').showModal()],
+  ['sun','Switch appearance',()=>$('cmDaylightBtn').click()],['book','Documentation',()=>guide.click()],
+  ['message','Feedback',()=>$('cmFeedbackBtn').click()]
  ]
  function searchWorkspace(){
+  const commands=document.body.classList.contains('channelMode')?
+   channelCommands.concat(studioCommands,globalCommands):studioCommands.concat(channelCommands,globalCommands)
   const matches=commands.filter(([,title])=>title.toLowerCase().includes(query.value.trim().toLowerCase()))
   results.replaceChildren(...matches.map(([icon,title,path])=>{
    const item=document.createElement('button')
@@ -528,17 +608,33 @@
  })
  function closeMenu(){
   document.body.classList.remove('menuOpen')
-  $('cmMenu').setAttribute('aria-expanded','false')
+  main.inert=false
+  menu.setAttribute('aria-expanded',String(!compact.matches&&!document.body.classList.contains('railHidden')))
  }
- $('cmMenu').onclick=()=>{
-  const open=document.body.classList.toggle('menuOpen')
-  $('cmMenu').setAttribute('aria-expanded',String(open))
-  if(open)roomLinks[0].focus()
+ compact.addEventListener('change',closeMenu)
+ closeMenu()
+ menu.onclick=()=>{
+  if(!compact.matches){
+   document.body.classList.toggle('railHidden')
+   closeMenu()
+  }else if(document.body.classList.contains('menuOpen'))closeMenu()
+  else{
+   document.body.classList.add('menuOpen')
+   menu.setAttribute('aria-expanded','true')
+   main.inert=true
+   nav.querySelector('[aria-pressed=true]').focus()
+  }
  }
- $('cmStudio').onclick=()=>{closeMenu();switcher.querySelector('[data-uimode=studio]').click();scrollTo(0,0)}
- $('cmNav').addEventListener('click',closeMenu)
+ nav.addEventListener('click',e=>{
+  if(!e.target.closest('button,a'))return
+  closeMenu()
+  if(e.target.closest('#channelNav a')?.hash===location.hash)route()
+ })
+ document.addEventListener('focusin',e=>{
+  if(document.body.classList.contains('menuOpen')&&!e.target.closest('#cmMenu,#cmNav'))closeMenu()
+ })
  document.addEventListener('click',e=>{
-  if(!e.target.closest('#cmMenu,#cmNav'))closeMenu()
+  if(document.body.classList.contains('menuOpen')&&!e.target.closest('#cmMenu,#cmNav'))closeMenu()
  })
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&document.body.classList.contains('menuOpen')){closeMenu();$('cmMenu').focus()}
@@ -608,6 +704,7 @@
   if(!s)return
   if(online&&preparingId&&!s.importing){
    const added=s.videos.find(video=>video.id===preparingId)
+   if(!firstId)notify(added?'Video ready in your playlist':'Preparation failed. Check Activity for details.',added?'success':'error')
    $('cmMediaMsg').textContent=added?'Added '+added.name+' to the playlist.':
     'The video could not be prepared. Check Activity for details or choose another MP4.'
    preparingId=''
@@ -682,12 +779,12 @@
   $('cmSampleBtn').click()
  }
  function roomView(s){
-  const {running,test,degraded,progress,source,now,file,phase,sending}=channelProgram(s,online)
+  const {running,test,degraded,stalled,progress,source,now,file,phase,sending}=channelProgram(s,online)
   const n=s.videos.length,out=s.outputs.length
   $('cmServer').textContent=online?'Server connected':'Reconnecting'
   $('cmServer').dataset.online=String(online)
   $('cmAir').textContent=phase
-  $('cmAir').dataset.tone=!online||degraded?'warn':running&&progress?test?'test':'active':'idle'
+  $('cmAir').dataset.tone=!online||degraded||stalled?'warn':running&&progress&&sending===s.jobs.length?test?'test':'active':'idle'
   const showControls=online&&!running&&!s.armed
   if(online){
    $('cmGoLiveBtn').disabled=roomUpload||$('start').disabled
@@ -716,7 +813,9 @@
   $('cmTransferText').textContent=twitchJob?'Downloading Twitch VOD…':s.lastTwitchImport?.reason||''
   $('cmSetupTitle').textContent=running?'Playback details':'Stream setup'
   $('cmSetupCount').hidden=running
-  $('cmSetupCount').textContent=(Number(!!n)+Number(!!out))+' of 3'
+  const completed=Number(!!n)+Number(!!out)
+  $('cmSetupCount').querySelector('span').textContent=completed+' of 3'
+  $('cmSetupCount').dataset.steps=completed
   $('cmSteps').hidden=running
   $('cmSession').hidden=!running
   $('cmProgram').textContent=source?'Live input':now?'Playlist':'Waiting for progress'
@@ -764,7 +863,10 @@
    $('cmLiveHeadline').textContent='A recording needs attention'
    $('cmLiveSub').textContent='Restore or remove the unavailable recording in Studio mode before starting.'
   }
-  if(online&&running&&degraded){
+  if(online&&running&&stalled){
+   $('cmLiveHeadline').textContent='Playback progress stalled'
+   $('cmLiveSub').textContent='Check the source and each output in Activity before restarting.'
+  }else if(online&&running&&degraded){
    $('cmLiveHeadline').textContent='Playback needs attention'
    $('cmLiveSub').textContent=s.jobs.find(j=>j.status!=='running'&&j.lastError)?.lastError||$('advice').textContent||'Check your source and receiver status.'
   }
@@ -794,6 +896,7 @@
  }
  document.addEventListener('close',placeUndo,true)
  function showUndo(message,onUndo){
+  dismissReceipt()
   const box=$('cmUndoToast')
   placeUndo()
   $('cmUndoAction').hidden=false
@@ -811,6 +914,7 @@
   try{
    if(await fn()===false)throw Error($('info').textContent||'Could not undo this change.')
    await sync()
+   notify('Change undone')
   }catch(e){
    if(undoHandler)return
    placeUndo()
@@ -843,7 +947,7 @@
    const d=await r.json()
    if(!r.ok)throw Error(d.error||'Caption upload failed')
    if(videoId===editingVideoId){
-    $('cmCcStatus').textContent='Captions · '+d.count+' lines'
+    $('cmCcStatus').textContent='Captions · '+d.count+(d.count===1?' line':' lines')
     $('cmCueMsg').textContent='Captions saved for the TV guide and OBS overlay.'
    }
    await sync()
@@ -1007,6 +1111,24 @@
   catch{$('cmCueMsg').textContent=latestChatSnippet}
  }
 
+ function sendChannelFile(file,review,progress){
+  return new Promise((resolve,reject)=>{
+   const request=new XMLHttpRequest()
+   request.open('POST','/api/upload')
+   request.setRequestHeader('X-247','1')
+   request.setRequestHeader('X-Name',encodeURIComponent(file.name))
+   request.setRequestHeader('X-Prepare','conform')
+   if(review)request.setRequestHeader('X-First-Review',review)
+   request.responseType='json'
+   request.upload.onprogress=e=>{if(e.lengthComputable&&e.total)progress(Math.floor(100*e.loaded/e.total))}
+   request.onerror=request.onabort=()=>reject(Error('Upload interrupted. Check your connection and try again.'))
+   request.onload=()=>{
+    if(request.status<200||request.status>=300||!request.response)return reject(Error(request.response?.error||'Upload failed. Choose the file again to retry.'))
+    resolve({status:request.status,video:request.response})
+   }
+   request.send(file)
+  })
+ }
  async function uploadAutoConform(file,first=false,review=latest?.review){
   if(!file||roomUpload||!online)return
   if(first&&(firstStart||firstId))return
@@ -1035,16 +1157,19 @@
   $('cmUploadStatus').textContent='Uploading and checking your recording…'
   $('cmMediaMsg').textContent='Uploading & checking '+file.name+'…'
   try{
-   const r=await fetch('/api/upload',{
-    method:'POST',
-    headers:{'X-247':'1','X-Name':encodeURIComponent(file.name),'X-Prepare':'conform',...(first?{'X-First-Review':review}:{})},
-    body:file
-   })
-   const d=await r.json()
-   if(!r.ok)throw Error(d.error||'Upload failed')
-   if(first)firstStatus.textContent=r.status===202?'Preparing your video. Keep this tab open to start the test.':'Checking your playlist…'
-   $('cmMediaMsg').textContent=r.status===202?'Conforming '+file.name+' to channel format in background…':'Added '+file.name+' to the playlist.'
+   const update=percent=>{
+    const label=first&&!welcome.hidden?firstStatus:addDialog.open?$('cmUploadStatus'):$('cmMediaMsg')
+    const verifying=percent===100
+    window.uploadMeterState(label,verifying?null:percent)
+    const text=verifying?'Upload received. Checking video…':'Uploading · '+percent+'%'
+    if(label.textContent!==text)label.textContent=text
+   }
+   update(0)
+   const {status,video:d}=await sendChannelFile(file,first?review:null,update)
+   if(first)firstStatus.textContent=status===202?'Preparing your video. Keep this tab open to start the test.':'Checking your playlist…'
+   $('cmMediaMsg').textContent=status===202?'Conforming '+file.name+' to channel format in background…':'Added '+file.name+' to the playlist.'
    addDialog.close()
+   if(!first)notify(d.conforming?'Upload complete. Preparing video…':'Video added to the playlist',d.conforming?'info':'success')
    await refresh()
    schedulePoll()
    if(d.conforming)preparingId=d.id
@@ -1060,7 +1185,7 @@
     if(welcome.hidden)$('cmNotice').textContent=e.message
    }
    $('cmUploadStatus').textContent=$('cmMediaMsg').textContent=e.message
-  }finally{roomUpload=false;if(latest)roomView(latest)}
+  }finally{window.clearUploadMeter();roomUpload=false;if(latest)roomView(latest)}
  }
 
  $('cmFile').onchange=e=>{const f=e.target.files[0];e.target.value='';uploadAutoConform(f)}
@@ -1303,6 +1428,7 @@
     input.value=''
     const returnToRoom=first&&connectDialog.open
     connectDialog.close()
+    notify('Destination saved. Review before going live.')
     await sync()
     if(returnToRoom)destinationSaved()
     else $('cmOutMsg').textContent='Destination saved. Review before going live.'
@@ -1311,8 +1437,15 @@
   }
  })
 
+ $('cmSettingsForm').oninput=()=>$('cmSettingsStatus').textContent='Unsaved channel changes'
  $('cmSettingsForm').onsubmit=async e=>{
   e.preventDefault()
+  const save=e.currentTarget.querySelector('button[type=submit]')
+  if(save.disabled)return
+  save.disabled=true
+  const fields=[...e.currentTarget.querySelectorAll('input')]
+  fields.forEach(field=>field.readOnly=true)
+  $('cmSettingsStatus').textContent='Saving changes…'
   try{
    await api('settings',{
     channelName:$('cmName').value.trim(),
@@ -1325,8 +1458,10 @@
     utmSource:$('cmUtmSource').value.trim()
    })
    $('cmSettingsStatus').textContent='Channel settings saved.'
+   notify('Channel settings saved')
    await sync()
-  }catch(err){$('cmSettingsStatus').textContent=err.message}
+  }catch(err){$('cmSettingsStatus').textContent=err.message;notify(err.message,'error')}
+  finally{save.disabled=false;fields.forEach(field=>field.readOnly=false)}
  }
 
  // Sponsor / Gear Rotator handlers
@@ -1341,6 +1476,7 @@
     durationSec:Number($('cmRotSec').value||30)
    })
    $('cmTimingStatus').textContent='Rotation timing saved.'
+   notify('Rotation timing saved')
    await sync()
   }catch(err){$('cmTimingStatus').textContent=err.message}
   finally{$('cmRotSave').disabled=false}
@@ -1351,6 +1487,9 @@
  }
  $('cmRotForm').onsubmit=async e=>{
   e.preventDefault()
+  const save=e.currentTarget.querySelector('button[type=submit]')
+  if(save.disabled)return
+  save.disabled=true
   try{
    await api('sponsors/slot',{
     brand:$('cmSpBrand').value.trim(),
@@ -1360,9 +1499,11 @@
     url:$('cmSpUrl').value.trim()
    })
    $('cmRotForm').reset()
-   $('cmRotMsg').textContent='Sponsor / gear slot added to rotator.'
+   $('cmRotMsg').textContent='Sponsor added to the rotation.'
+   notify('Sponsor added to the rotation')
    await sync()
   }catch(err){$('cmRotMsg').textContent=err.message}
+  finally{save.disabled=false}
  }
 
  // Feedback / Bug / Crash Reporter Modal
@@ -1412,44 +1553,86 @@
   else if(e.key==='w'||e.key==='W'){e.preventDefault();window.open('/watch','_blank','noopener')}
  })
 
- $('cmStartPoll').onclick=async()=>{
-  try{await api('audience/poll',{auto:true});$('cmPollStatus').textContent='Viewer vote is open on the TV guide.';await sync()}
-  catch(err){$('cmPollStatus').textContent=err.message}
+ const pollControls=[$('cmStartPoll'),$('cmApplyPoll'),$('cmClosePoll')]
+ async function changePoll(action,body){
+  for(const button of pollControls)button.disabled=true
+  $('cmPollStatus').textContent=''
+  try{
+   const result=await api('audience/'+action,body)
+   $('cmPollStatus').textContent=action==='close'?'Viewer vote closed.':result.message||''
+   await sync()
+  }catch(err){$('cmPollStatus').textContent=err.message}
+  finally{for(const button of pollControls)button.disabled=false}
  }
- $('cmApplyPoll').onclick=async()=>{
-  try{const d=await api('audience/apply',{when:'end'});$('cmPollStatus').textContent=d.message||'Winner queued!';await sync()}
-  catch(err){$('cmPollStatus').textContent=err.message}
- }
- $('cmClosePoll').onclick=async()=>{
-  try{await api('audience/close',{});$('cmPollStatus').textContent='Viewer poll closed.';await sync()}
-  catch(err){$('cmPollStatus').textContent=err.message}
- }
+ $('cmStartPoll').onclick=()=>changePoll('poll',{auto:true})
+ $('cmApplyPoll').onclick=()=>changePoll('apply',{when:'end'})
+ $('cmClosePoll').onclick=()=>changePoll('close',{})
 
- // 1-Scan QR Phone Remote Pairing (T3-style Multi-Topology + Stream-Safe Approval + Per-Device Control)
- $('cmPairClose').onclick=()=>$('cmPairDialog').close()
+ const pairDialog=$('cmPairDialog'),approval=$('cmReqApproval'),pairHint=$('cmPairHint')
+ let pairBusy=false,expiryTimer
+ function clearInvite(){
+  clearTimeout(expiryTimer)
+  $('cmPairQr').hidden=$('cmPairCode').hidden=true
+  $('cmPairQr').replaceChildren()
+  $('cmPairCode').textContent=''
+ }
+ $('cmPairClose').onclick=()=>pairDialog.close()
+ pairDialog.onclose=clearInvite
+ function lockPairing(busy){
+  pairBusy=busy
+  for(const button of pairDialog.querySelectorAll('button:not(#cmPairClose),input'))button.disabled=busy
+ }
+ async function pairingAction(action){
+  if(pairBusy)return
+  lockPairing(true)
+  try{await action()}
+  catch(err){pairHint.textContent=err.message}
+  finally{lockPairing(false)}
+ }
+ async function updateDevice(path,data,message){
+  await pairingAction(async()=>{
+   await api(path,data)
+   if(path==='remote/revoke')clearInvite()
+   pairHint.textContent=message
+   await sync()
+  })
+ }
  async function loadInvite(topology='auto'){
+  clearInvite()
+  pairHint.textContent='Checking how your phone can connect…'
   const inv=await api('remote/pair',{topology})
+  if(!pairDialog.open)return
   const local=inv.loopbackOnly&&inv.topology!=='public'
   $('cmPairQr').hidden=$('cmPairCode').hidden=local
   $('cmPairQr').innerHTML=local?'':inv.qr
   $('cmPairCode').textContent=local?'':inv.code.slice(0,3)+' '+inv.code.slice(3)
-  $('cmReqApproval').checked=Boolean(inv.requireApproval)
+  approval.checked=Boolean(inv.requireApproval)
   const topoRow=$('cmTopoRow');topoRow.replaceChildren()
   for(const t of inv.topologies||[]){
    const b=document.createElement('button')
    b.type='button';b.className='small'+(t.id===inv.topology?' primary':'')
    b.textContent=t.label
-   b.onclick=()=>loadInvite(t.id).catch(err=>{$('cmPairHint').textContent=err.message})
+   b.setAttribute('aria-pressed',String(t.id===inv.topology))
+   b.onclick=()=>pairingAction(()=>loadInvite(t.id))
    topoRow.append(b)
   }
   topoRow.hidden=topoRow.childElementCount<2
-  $('cmPairHint').textContent=local
+  pairHint.textContent=local
    ?'Only this computer can connect. To pair over Wi-Fi or Tailscale, stop playback first, then restart the server with 247 start --lan and reopen Pair phone.'
    :'Scan this QR code with your phone camera. The invitation expires in five minutes. Keep it private.'
+  if(!local)expiryTimer=setTimeout(()=>{
+   clearInvite()
+   pairHint.textContent='Invitation expired. Reopen Pair phone for a new code.'
+  },5*60*1000)
   renderPairingState()
  }
  function renderPairingState(){
   const pend=latest?.pendingApprovals||[]
+  const code=$('cmPairCode').textContent.replace(/\s/g,'')
+  if(code&&pend.some(request=>request.code===code)){
+   clearInvite()
+   pairHint.textContent='Check the code on your phone before approving the request.'
+  }
   $('cmPendingBox').hidden=!pend.length
   const pList=$('cmPendingList');pList.replaceChildren()
   for(const a of pend){
@@ -1458,9 +1641,9 @@
    row.querySelector('strong').textContent=a.label+' · Code '+a.code
    row.querySelector('small').textContent='Waiting for your approval ('+a.topology+')'
    const ok=document.createElement('button');ok.className='primary';ok.textContent='Approve'
-   ok.onclick=async()=>{await api('remote/approve',{id:a.id,allow:true});await sync();renderPairingState()}
+   ok.onclick=()=>updateDevice('remote/approve',{id:a.id,allow:true},'Phone approved.')
    const no=document.createElement('button');no.textContent='Deny'
-   no.onclick=async()=>{await api('remote/approve',{id:a.id,allow:false});await sync();renderPairingState()}
+   no.onclick=()=>updateDevice('remote/approve',{id:a.id,allow:false},'Pairing request denied.')
    row.querySelector('.cmClipActions').append(ok,no)
    pList.append(row)
   }
@@ -1474,30 +1657,37 @@
    row.querySelector('strong').textContent=d.label+(d.paused?' (Paused)':'')
    row.querySelector('small').textContent=d.topology+' · active '+new Date(d.lastSeen).toLocaleTimeString()
    const pBtn=document.createElement('button');pBtn.textContent=d.paused?'Resume':'Pause'
-   pBtn.onclick=async()=>{await api('remote/device/toggle',{id:d.id});await sync();renderPairingState()}
+   pBtn.onclick=()=>updateDevice('remote/device/toggle',{id:d.id},d.paused?'Phone resumed.':'Phone paused.')
    const rBtn=document.createElement('button');rBtn.textContent='Revoke'
-   rBtn.onclick=async()=>{await api('remote/device/revoke',{id:d.id});await sync();renderPairingState()}
+   rBtn.onclick=()=>updateDevice('remote/device/revoke',{id:d.id},'Phone disconnected.')
    row.querySelector('.cmClipActions').append(pBtn,rBtn)
    dList.append(row)
   }
+  if(pairBusy)lockPairing(true)
  }
- $('cmReqApproval').onchange=async()=>{
-  await api('remote/settings',{requireApproval:$('cmReqApproval').checked})
+ approval.onchange=()=>pairingAction(async()=>{
+  const requested=approval.checked
+  try{
+   const result=await api('remote/settings',{requireApproval:requested})
+   approval.checked=result.requireApproval
+  }catch(err){
+   approval.checked=!requested
+   throw err
+  }
+  pairHint.textContent=approval.checked?'New phones need approval.':'New phones can connect with a valid invitation.'
   await sync()
- }
- $('cmPairPhone').onclick=async()=>{
-  if($('cmPairDialog').open)return
-  $('cmPairHint').textContent='Checking how your phone can connect…'
-  $('cmPairQr').hidden=$('cmPairCode').hidden=$('cmTopoRow').hidden=true
+ })
+ $('cmPairPhone').onclick=()=>{
+  if(pairDialog.open)return
+  $('cmTopoRow').hidden=true
+  approval.checked=Boolean(latest?.requireRemoteApproval)
   renderPairingState()
-  $('cmPairDialog').showModal()
-  try{await loadInvite('auto')}
-  catch(err){$('cmPairHint').textContent=err.message}
+  pairDialog.showModal()
+  return pairingAction(()=>loadInvite())
  }
- $('cmRevokePhones').onclick=async()=>{
+ $('cmRevokePhones').onclick=()=>{
   if(!confirm('Disconnect all paired phones? They will need to pair again.'))return
-  try{await api('remote/revoke',{});$('cmPairHint').textContent='All paired mobile remotes revoked.';await sync();renderPairingState()}
-  catch(err){$('cmPairHint').textContent=err.message}
+  return updateDevice('remote/revoke',{},'All phones disconnected. Reopen Pair phone for a new code.')
  }
 
  // Post-Edit Enhance Episode Drawer (Shopping / Affiliate Drops / Chapters / Callouts)
@@ -1584,11 +1774,12 @@
   finally{save.disabled=false}
  }
 
+ $('cmObsPreset').onchange=()=>$('cmOverlayStatus').textContent=''
  $('cmCopyOverlay').onclick=async()=>{
   const qs=$('cmObsPreset')?.value||'overlay=1&safe=twitch'
   const url=location.origin+'/watch?'+qs
-  try{await navigator.clipboard.writeText(url);$('cmPollStatus').textContent='Copied OBS Browser Source URL: '+url}
-  catch{$('cmPollStatus').textContent='OBS Browser Source URL: '+url}
+  try{await navigator.clipboard.writeText(url);$('cmOverlayStatus').textContent='Copied the OBS Browser Source URL.'}
+  catch{$('cmOverlayStatus').textContent='Copy this URL into OBS: '+url}
  }
 
  $('cmScanLib').onclick=async()=>{
@@ -1651,7 +1842,7 @@
    more.setAttribute('aria-label','Options for '+v.name)
    const acts=document.createElement('div');acts.className='cmClipActions'
    const enhBtn=document.createElement('button')
-   enhBtn.append(ico('bag',13),document.createTextNode(' Edit episode'))
+   enhBtn.append(ico('sliders',17),document.createTextNode(' Edit episode'))
    enhBtn.title='Original air date, drops, cues and captions'
    enhBtn.onclick=()=>{
     $('cmAirDate').value=v.airDate||''
@@ -1664,13 +1855,13 @@
     $('cmCueAt').max=Math.max(0,Math.ceil(v.duration)-1)
     $('cmCueDur').defaultValue=Math.min(60,Math.max(5,Math.floor(v.duration)))
     resetCue()
-    $('cmCcStatus').textContent=v.hasCaptions?'Captions · '+v.captionCount+' lines':'Captions · .vtt or .srt'
+    $('cmCcStatus').textContent=v.hasCaptions?'Captions · '+v.captionCount+(v.captionCount===1?' line':' lines'):'Captions · .vtt or .srt'
     renderCueList();$('cmEnhanceDialog').showModal()
    }
-   const scanBtn=document.createElement('button');scanBtn.textContent='Scan for breaks';scanBtn.disabled=busy||latest.armed||!latest.tools
+   const scanBtn=document.createElement('button');scanBtn.append(ico('pulse',17),'Scan for breaks');scanBtn.disabled=busy||latest.armed||!latest.tools
    scanBtn.title=scanBtn.disabled?'Stop playback, pause Autopilot and check FFmpeg first.':'Review silence and still pictures before trimming a copy.'
    scanBtn.onclick=()=>reviewRecording(v)
-   const delBtn=document.createElement('button');delBtn.textContent='Remove';delBtn.disabled=busy||!!latest.armed
+   const delBtn=document.createElement('button');delBtn.append(ico('remove',17),'Remove');delBtn.disabled=busy||!!latest.armed
    delBtn.onclick=async()=>{
     let res
     try{res=await api('remove',{id:v.id,soft:true})}
@@ -1683,11 +1874,11 @@
    }
    const shift=(label,down)=>{
     const btn=document.createElement('button')
-    btn.textContent=label
+    btn.append(ico(down?'down':'up',17),label)
     const index=latest.videos.findIndex(x=>x.id===v.id)
     btn.disabled=studioLocks(latest,roomUpload).queueLocked||(down?index===latest.videos.length-1:index===0)
     btn.onclick=async()=>{
-     try{await api('move',{id:v.id,down});await sync();mounted(v.id)?.querySelector('.cmEllipsis').focus()}
+     try{await api('move',{id:v.id,down});await sync();notify('Playlist order updated');mounted(v.id)?.querySelector('.cmEllipsis').focus()}
      catch(err){$('cmMediaMsg').textContent=err.message}
     }
     return btn
@@ -1737,22 +1928,33 @@
    if(document.activeElement!==$('cmRotMin'))$('cmRotMin').value=rot.intervalMinutes||10
    if(document.activeElement!==$('cmRotSec'))$('cmRotSec').value=rot.durationSec||30
   }
-  const rotList=$('cmRotList');rotList.replaceChildren()
+  const rotList=$('cmRotList')
   $('cmRotFire').disabled=!rot.slots?.length
   if(!rot.slots?.length){
-   const p=document.createElement('p');p.className='cmSub';p.textContent='No rotating sponsor or gear slots yet. Add your first slot above to run automated lower-thirds and export brand CSV reports.'
-   rotList.append(p)
+   const p=document.createElement('p');p.className='cmSub';p.textContent='Add a sponsor to show it here and track views and clicks.'
+   rotList.replaceChildren(p)
   }else{
-   for(const sl of rot.slots){
+   // Update counters in place. Replacing a focused Show or Delete button
+   // on every state change interrupts keyboard and pointer interaction.
+   const ids=new Set(rot.slots.map(sl=>sl.id))
+   for(const row of [...rotList.children])if(!ids.has(row.dataset.slot))row.remove()
+   for(const [index,sl] of rot.slots.entries()){
     const imp=sl.impressions||0,clk=sl.clicks||0
     const ctr=imp>0?((clk/imp)*100).toFixed(1)+'%':'0.0%'
     const regStr=Object.entries(sl.clicksByRegion||{}).map(([r,c])=>r+':'+c).join(' ')
-    const row=document.createElement('div');row.className='cmClip'
+    const stats=[imp+' impression'+(imp===1?'':'s'),clk+' click'+(clk===1?'':'s'),ctr+' CTR',regStr?'Regions: '+regStr:'',sl.affiliate?.disclosureBadge].filter(Boolean).join(' · ')
+    const current=rotList.children[index]
+    if(current?.dataset.slot===sl.id){
+     const counts=current.querySelector('small')
+     if(counts.textContent!==stats)counts.textContent=stats
+     continue
+    }
+    const row=document.createElement('div');row.className='cmClip';row.dataset.slot=sl.id
     const meta=document.createElement('div')
     const st=document.createElement('strong')
     st.append(ico('megaphone',13),document.createTextNode(' '+(sl.brand?sl.brand+' · ':'')+sl.title))
     const sm=document.createElement('small')
-    sm.textContent=[imp+' imp',clk+' click'+(clk===1?'':'s'),ctr+' CTR',regStr?'Regions: '+regStr:'',sl.affiliate?.disclosureBadge].filter(Boolean).join(' · ')
+    sm.textContent=stats
     meta.append(st,sm)
     const acts=document.createElement('div');acts.className='cmClipActions'
     const fireBtn=document.createElement('button');fireBtn.className='primary';fireBtn.textContent='Show now'
@@ -1773,8 +1975,9 @@
     }
     acts.append(fireBtn,delBtn)
     row.append(meta,acts)
-    rotList.append(row)
+    rotList.insertBefore(row,current||null)
    }
+   while(rotList.childElementCount>rot.slots.length)rotList.lastElementChild.remove()
   }
 
   const controls=JSON.stringify([busy,s.armed,s.tools])
@@ -1831,13 +2034,13 @@
   $('cmStartPoll').hidden=!!poll
   $('cmApplyPoll').hidden=!poll
   $('cmClosePoll').hidden=!poll
+  const tally=$('cmPollTally')
+  tally.hidden=!poll
   if(poll){
    const [a,b]=poll.options
-   $('cmPollStatus').textContent='Live vote ('+poll.totalVotes+'): 1. '+a.name+' ('+a.pct+'%) vs 2. '+b.name+' ('+b.pct+'%)'+(poll.closes?' · closes '+new Date(poll.closes).toLocaleTimeString():'')+(s.chatVoterStatus?' · Chat · '+s.chatVoterStatus:'')
-  }
-
-
-  if(!poll&&$('cmPollStatus').textContent.startsWith('Live vote ('))$('cmPollStatus').textContent=''
+   const results='Live vote ('+poll.totalVotes+'): 1. '+a.name+' ('+a.pct+'%) vs 2. '+b.name+' ('+b.pct+'%)'+(poll.closes?' · closes '+new Date(poll.closes).toLocaleTimeString():'')+(s.chatVoterStatus?' · Chat · '+s.chatVoterStatus:'')
+   if(tally.textContent!==results)tally.textContent=results
+  }else if(tally.textContent)tally.textContent=''
   const hasVideo=!!s.videos?.length
   $('cmBumper').hidden=!hasVideo||busy
   $('cmSampleBtn').disabled=false

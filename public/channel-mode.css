@@ -65,7 +65,7 @@ body.daylight .tipDot{background:#e7e2f8;border-color:#4b2ab3;color:#2e147d}
 body.daylight .tipDot:hover::after,.body.daylight .tipDot:focus-visible::after{background:#12101c;color:#fff}
 body.daylight{background:#f3f3f7;color:#0a0a10}
 body.daylight header{background:#ffffff;border-bottom:1px solid #201f30}
-body.daylight header a,body.daylight .studioTop h2,body.daylight .studioTop nav a{color:#0a0a10}
+body.daylight header a{color:#0a0a10}
 body.daylight .brand path[fill="#FAF9FF"]{fill:#0a0a10}
 body.daylight .modeSwitch{background:#e7e6f0;border-color:#2d2c3f}
 body.daylight .modeSwitch button{color:#2d2c3f}
@@ -85,7 +85,7 @@ body.daylight .cmStatus{color:#4121a3}
 
 @media(max-width:960px){.cmGrid,.cmPlatGrid,.cmEpgRow{grid-template-columns:1fr}}
 
-body.channelMode #launch>section, body.channelMode .studioTop nav a[href^="#"],#channelMode [hidden],#channelMode :is(.cmStatus,.cmClips,.cmPills):empty{display:none}
+body.channelMode #launch>section, #channelMode [hidden],#channelMode :is(.cmStatus,.cmClips,.cmPills):empty{display:none}
 .cmGrid *,.cmPanel,.cmTools{min-width:0;overflow-wrap:anywhere}
 .cmTool+.cmTool{border-top:1px solid #292833}
 .cmTool summary{cursor:pointer;font-weight:550;font-size:15px;list-style:none}
@@ -94,7 +94,7 @@ body.channelMode #launch>section, body.channelMode .studioTop nav a[href^="#"],#
 .cmPanel{display:grid;gap:14px;padding:0 22px 22px}
 .cmRow input,.cmRow button,.cmLinks>*{max-width:100%}
 /* Channel workspace */
-#cmMenu,#cmBar,.channelMode .studioTop,.channelMode #jobs,.channelMode #qualitySummary,
+#cmMenu,#cmBar,.channelMode #jobs,.channelMode #qualitySummary,
 .channelMode header .wrap>a:not(.brand),.channelMode header .wrap>.tag{display:none}
 body.channelMode{--rail:220px;--top:68px;--paper:#101015;--surface:#19191f;--soft:#23232d;--edge:#303039;--ink:#f8f7fc;--muted:#abaab9;--accent:#bea8ff;--selected:#302744;--good:#72ddba;--warn:#ffb693;background:var(--paper);color:var(--ink)}
 body.channelMode.daylight{color-scheme:light;--paper:#efeff4;--surface:white;--soft:#efeff7;--edge:#cecedc;--ink:#11121b;--muted:#4c4b5a;--accent:#513199;--selected:#ece6fb;--good:#096046;--warn:#8f331a}
@@ -130,7 +130,6 @@ body.channelMode .dash{width:auto;margin:0 0 0 var(--rail);padding:32px clamp(24
 #cmNav :is(.sIco:nth-child(2),#cmNavCount){margin-left:auto}
 #cmNavCount:not(:empty){font-size:12px;font-variant-numeric:tabular-nums}
 #cmNav .cmNavFoot{margin-top:auto;padding-top:28px;display:grid;gap:6px}
-#cmNav #cmStudio{border:1px solid var(--edge);color:var(--ink);background:var(--surface)}
 .cmHeading,.cmHeading>div,.cmTitle,.cmTransport,.cmSources{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .cmHeading,.cmTitle{justify-content:space-between}
 #channelMode .cmTransport button,#channelMode .cmQuiet,#cmBumper{height:41px;font-size:14px;border-radius:9px;padding:0 15px;gap:7px;box-shadow:none}
@@ -322,7 +321,6 @@ body.channelMode.daylight #channelMode .cmPanel :is(label,small,span){color:#383
 .daylight #channelMode .cmOutput [data-tone=ok]{color:var(--good)}
 .daylight #channelMode .cmOutput [data-tone=warn]{color:var(--warn)}
 .daylight #channelMode .cmOutput .cmCause{color:#833011}
-body.daylight #cmNav #cmStudio{color:var(--ink)}
 body.daylight #channelMode #cmNav :is(button,a){color:var(--muted)}
 body.daylight #channelMode #cmNav [aria-current=page]{color:var(--accent)}
 @media(max-width:780px){
@@ -375,7 +373,20 @@ body.daylight #channelMode #cmNav [aria-current=page]{color:var(--accent)}
 #channelMode #cmRotForm input:not([type=checkbox]){flex-basis:auto;margin:0}
 #cmPairDialog,#cmShortcutsDialog,#cmEnhanceDialog{overflow-wrap:anywhere}
 #cmPairDialog h2,#cmShortcutsDialog h2,#channelMode #cmEnhanceDialog h2{font-size:22px;line-height:1.25;margin:0 34px 15px 0}
-#cmShortcutsDialog kbd{color:#fff}
+#cmShortcutsDialog kbd{font:550 13px Mono,monospace;padding:4px 9px;min-width:28px;text-align:center;border-radius:7px;background:var(--surface);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 0 var(--edge)}
+#cmShortcutsDialog .cmClip{padding:8px 0;background:none;border:none}
+#cmShortcutsDialog .cmClip strong{font-weight:500}
+#cmPairDialog .cmApproval{display:flex;align-items:center;gap:10px;margin-top:14px;padding:14px;border-radius:14px;background:var(--soft);font-size:14px;cursor:pointer}
+#cmPairDialog :is(#cmDevicesBox,#cmPendingBox)>strong{font-size:14px;color:var(--ink)}
+#channelMode #cmActions .cmClipActions button{border:0;background:transparent;border-radius:12px;gap:12px;font-weight:500}
+#channelMode #cmActions .cmClipActions button:enabled:hover{background:var(--soft)}
+#channelMode #cmActions .cmClipActions button:last-child{margin-top:6px;background:var(--paper)}
+#channelMode .cmLinks{align-items:center;border-color:var(--edge)}
+#channelMode .cmLinks :is(a,button,select){margin:0;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:14px}
+@media(max-width:600px){
+ #channelMode .cmLinks :is(a,button,select),#channelMode #cmObsPreset{width:100%}
+ #cmShortcutsDialog .cmClip{flex-wrap:nowrap}
+}
 #cmPairDialog #cmTopoRow button{white-space:normal}
 .daylight #cmPairDialog .cmCode{color:#392586}
 #channelMode #cmEnhanceDialog{background:var(--surface);color:var(--ink)}
@@ -482,17 +493,14 @@ body.studio #cmPalette{
 #cmNav .cmNavLabel{font:550 12px Geist,sans-serif;letter-spacing:0;text-transform:none;margin:24px 14px 8px}
 #cmNav :is(a,button){height:40px;min-height:40px;border-radius:12px;color:var(--ink);font-weight:450}
 #cmNav :is(a,button) svg{color:var(--muted)}
-#cmNav a[aria-current]{background:var(--selected);color:var(--ink);box-shadow:var(--rim)}
+#cmNav a[aria-current]{position:relative;isolation:isolate;background:none;color:var(--ink)}
+#cmNav a[aria-current]::before{content:'';position:absolute;inset:0;background:var(--selected);border-radius:inherit;box-shadow:var(--rim);z-index:-1;pointer-events:none}
 #cmNav a[aria-current] svg{color:var(--accent)}
-#cmNav #cmStudio{border-radius:var(--pill);box-shadow:var(--rim)}
 #cmNavCount:not(:empty){padding:2px 8px;background:var(--soft);border-radius:var(--pill)}
 #channelMode .cmTransport button,#channelMode #cmWelcome button,#studioBar button{border-radius:var(--pill)}
 #channelMode h1,#studioHeading{font-size:clamp(24px,2vw,28px);letter-spacing:-.04em;font-weight:600}
 #channelMode .cmCard,#channelMode .cmTools{border-radius:var(--corner);box-shadow:var(--rim)}
 body.studio:not(.channelMode) #studioBar{background:var(--float);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass)}
-body.studio:not(.channelMode) :is(#studioNav,#modeSwitch){background:var(--surface);border:1px solid var(--edge);padding:4px;border-radius:var(--pill);box-shadow:var(--rim)}
-body.studio:not(.channelMode) :is(#studioNav a,#modeSwitch button){border-radius:var(--pill);min-height:36px}
-body.studio:not(.channelMode) #studioNav a[aria-current]{background:var(--selected);color:var(--ink)}
 .studio .console{border-radius:var(--corner);box-shadow:var(--depth)}
 .studio .console .zoomBar{padding:4px;border-radius:var(--pill);background:#202026}
 body.studio .console .zoomBar button{border:0;background:transparent;border-radius:var(--pill)}
@@ -540,7 +548,6 @@ body.studio .console .zoomBar button:hover{background:#40404a}
 }
 @media(max-width:990px){
  #cmNav{background:var(--pane);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass)}
- body.studio:not(.channelMode) #studioNav{max-width:100%;border-radius:16px;flex-wrap:wrap;justify-content:center}
 }
 @media(max-width:780px){
  body.studio #cmJump :is(span,kbd){display:none}
@@ -562,4 +569,209 @@ body.studio .console .zoomBar button:hover{background:#40404a}
 @media(prefers-reduced-motion:reduce){
  html{scroll-behavior:auto}
  body.studio :is(button,a,#cmPlay){transition:none!important;transform:none!important}
+}
+
+/* A shared frame keeps navigation, search and device controls in the same place. */
+body.studio{--rail:232px;--top:64px;--settle:cubic-bezier(.2,.75,.24,1)}
+body.studio>header,body.studio:not(.channelMode)>header{position:sticky;top:0;z-index:20;background:var(--float)}
+body.studio>header .wrap,body.studio:not(.channelMode)>header .wrap{width:auto;margin:0;padding:0 18px;gap:10px;height:var(--top)}
+body.studio>header .brand{width:154px;margin:0}
+body.studio>header .wrap>a:not(.brand){display:none}
+body.studio #cmMenu{display:flex;flex:none;padding:0;min-width:40px;height:40px;background:transparent;border:0;color:var(--muted)}
+body.studio #cmMenu:hover{background:var(--soft);color:var(--ink)}
+#cmNav{padding:16px 12px;overscroll-behavior:contain;scrollbar-width:thin}
+#cmNav :is(#studioNav,#channelNav){display:grid;gap:2px}
+.channelMode #cmNav :is(#studioNav,#help247,.tag,[href="/source"]),body:not(.channelMode) #cmNav :is(#channelNav,[href="#channelTools"]){display:none}
+#cmNav #modeSwitch{display:flex;position:relative;isolation:isolate;padding:4px;border:1px solid var(--edge);border-radius:var(--pill);margin-bottom:14px;background:var(--paper);gap:0}
+#modeSwitch::before{content:'';position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);background:var(--soft);border-radius:inherit;box-shadow:var(--rim),0 1px 4px #0001;z-index:-1}
+body:not(.channelMode) #modeSwitch::before{transform:translateX(100%)}
+#cmNav #modeSwitch button{flex:1;gap:6px;justify-content:center;font-size:13px;min-height:34px;height:auto;padding:0 6px;border-radius:inherit;color:var(--muted);background:none}
+#cmNav #modeSwitch button[aria-pressed=true]{color:var(--ink);font-weight:600}
+#cmNav #modeSwitch button[aria-pressed=true] svg{color:var(--accent)}
+#cmNav .cmNavFoot{padding-top:16px;gap:2px}
+#cmNav .cmNavFoot a{letter-spacing:0;color:var(--muted)}
+#cmNav :is(a,button):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+body.studio:not(.channelMode) .dash{width:auto;margin:0 0 0 var(--rail);padding:0 clamp(24px,3.2vw,62px) 64px}
+body.studio:not(.channelMode) .dash>*{max-width:1380px;margin-inline:auto}
+body.studio:not(.channelMode) #studioBar{top:var(--top);padding:24px 0 20px}
+#studioBar[data-tone=warn] #state{color:var(--warn)}
+body.studio:not(.channelMode) .dash :is(a,button,input,summary,select){scroll-margin-block:170px 18px}
+body.studio #cmBack{min-height:28px;font-size:13px;gap:4px;color:var(--muted);margin-bottom:-12px}
+body.studio #cmBack:hover{color:var(--accent)}
+body.studio .dash #shield{border:0;padding:0;margin:0}
+body.studio .plans article,body.studio .dash :is(#pilot,#history,#samples,#library>section,#launch>section,#jobs:not(:empty)){
+ border-radius:var(--corner);box-shadow:var(--rim)
+}
+body.studio.channelMode .plans article{margin-inline:auto}
+body.studio .plans :is(input:not([type=checkbox]),select),body.studio .dash #pilot :is(select,input:not([type=checkbox])){
+ border-radius:12px;min-height:44px;border-color:var(--control);background:var(--paper);color:var(--ink)
+}
+body.studio .dash :is(.plans,#history,#samples,#pilot,#launch,.cmPanel) button:not(.close){
+ border-radius:14px;box-shadow:var(--rim)
+}
+body.studio .dash :is(.plans,#history,#samples,#pilot,#launch,.cmPanel) button.primary{border-radius:var(--pill);background:var(--accent);color:var(--paper)}
+body.studio .dash #library{box-shadow:none}
+#library .addMedia.drag{background:var(--selected);outline:2px dashed var(--accent);outline-offset:-6px}
+#library .dropHint{display:block;margin:10px auto 0;font-size:13px;color:var(--muted);text-align:center}
+#channelMode #channelTools .cmTool summary{gap:16px;padding:22px 24px;font-size:16px}
+#channelTools .cmTool summary small{display:block;color:var(--muted);font-size:14px;font-weight:400;line-height:1.45;margin-top:4px}
+#channelTools .cmTool summary svg{flex:none}
+#channelMode #channelTools .cmTool summary:after{display:grid;place-items:center;background:var(--soft);border-radius:50%;width:28px;height:28px;flex:none}
+#channelTools .cmTool[open] summary span{color:var(--accent)}
+#channelMode #channelTools .cmPanel{padding:0 24px 24px}
+#channelMode #channelTools .cmField input{width:100%;max-width:none;margin-top:7px}
+#channelMode #channelTools .cmField{min-width:min(100%,200px)}
+#channelMode #cmObsPreset{width:auto;max-width:100%;margin:0;min-height:44px}
+#cmOverlayStatus{user-select:all}
+body.studio dialog:not(#cmPalette){
+ background:var(--surface);color:var(--ink);border-radius:24px;border:1px solid var(--edge);box-shadow:var(--rim),0 24px 80px #0004;
+ max-height:90dvh;overscroll-behavior:contain;overflow:auto;overflow-wrap:anywhere
+}
+body.studio dialog::backdrop{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);background:#09091280}
+body.studio dialog :is(h2,h3){letter-spacing:-.03em}
+body.studio dialog button.close{border-radius:var(--pill);color:var(--ink);background:var(--soft);border:0;min-height:36px;min-width:36px}
+body.studio dialog button.primary{background:var(--accent);color:var(--paper);border-radius:var(--pill)}
+body.studio dialog .cmSources{background:var(--paper);border:1px solid var(--edge);border-radius:16px;gap:4px;padding:4px}
+body.studio dialog .cmSources button{background:none;color:var(--muted);border:0;box-shadow:none;border-radius:12px;flex:1}
+body.studio dialog .cmSources button[aria-pressed=true]{background:var(--selected);color:var(--ink);box-shadow:var(--rim)}
+body.studio dialog :is(input,select,textarea):not([type=checkbox]){border-radius:12px}
+body.studio :is(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(min-width:991px){
+ body.studio.railHidden .dash{margin-left:0}
+ body.studio.railHidden #cmNav{display:none}
+}
+@media(max-width:990px){
+ body.studio,body.studio.channelMode{--rail:0px;--top:60px}
+ body.studio>header .wrap,body.studio:not(.channelMode)>header .wrap{padding:0 10px;gap:4px}
+ body.studio>header .brand{width:auto;margin-right:auto}
+ body.studio:not(.channelMode) .dash{padding-inline:16px}
+ body.studio:not(.channelMode) #studioBar{padding:14px 0}
+ body.studio #cmNav{width:min(290px,90vw);z-index:24;border-radius:0 22px 0 0;border-top:1px solid var(--edge)}
+ body.studio.menuOpen{overflow:hidden}
+ .menuOpen #cmScrim{position:fixed;inset:var(--top) 0 0;background:#08080f57;z-index:22}
+ #cmNav :is(a,button),#cmNav #modeSwitch button,body.studio #cmBar button,body.studio #cmMenu{min-width:44px;min-height:44px}
+ body.studio #cmBack{min-height:44px}
+ body.studio #cmServer,#library .dropHint{display:none}
+ #channelMode #channelTools .cmTool summary{padding:18px 16px;gap:12px}
+ #channelMode #channelTools .cmPanel{padding:0 16px 16px}
+ body.studio dialog :is(button,button.close){min-height:44px}
+ body.studio dialog :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+}
+@media(max-width:500px){
+ body.studio #cmShortcutsBtn{display:none}
+ body.studio .dash #studioBar{gap:10px}
+ body.studio:not(.channelMode) .dash :is(a,button,input,summary,select){scroll-margin-block:200px 12px}
+ body.studio dialog:not(#cmPalette){max-height:92dvh;border-radius:22px 22px 0 0;width:100%!important;max-width:100%!important;margin:auto 0 0;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+}
+@media(max-height:540px){body.studio:not(.channelMode) #studioBar{position:static}}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){body.studio dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:#11111bdb}}
+
+/* A receipt confirms a server response. Live output health stays in the transport. */
+#cmUndoAction[hidden]{display:none}
+body.studio :is(#receipt,#cmUndoToast){
+ position:fixed;inset:auto 0 max(24px,env(safe-area-inset-bottom)) 0;transform:none;margin:auto;width:fit-content;max-width:min(92vw,520px);
+ z-index:90;display:flex;align-items:center;gap:12px;border-radius:24px;padding:8px 10px 8px 14px;color:var(--ink);
+ background:var(--pane);border:1px solid var(--edge);box-shadow:var(--rim),0 10px 36px #0003;backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+ font-size:14px;font-weight:500;line-height:1.45;overflow-wrap:anywhere
+}
+body.studio :is(#receipt,#cmUndoToast)[hidden]{display:none}
+#receiptIcon{display:grid;place-items:center;flex:none;width:28px;height:28px;color:var(--good);background:color-mix(in srgb,currentColor 12%,transparent);border-radius:50%}
+#receipt[data-tone=error] #receiptIcon{color:var(--warn)}
+#receipt[data-tone=info] #receiptIcon{color:var(--accent)}
+body.studio #receipt button{background:none;border:none;padding:0;width:36px;height:36px;flex:none;color:var(--muted);border-radius:50%}
+body.studio #receipt button:hover{background:var(--soft);color:var(--ink)}
+body.studio #cmUndoAction{color:var(--paper);background:var(--accent);border-radius:var(--pill);margin:0}
+body.studio #uploadMeter{display:block;width:100%;height:6px;border:0;grid-column:1/-1;border-radius:var(--pill);overflow:hidden;accent-color:var(--accent);margin:10px 0}
+body.studio #playlist>#uploadMeter{width:calc(100% - 44px);margin:8px 22px}
+#uploadMeter::-webkit-progress-bar{background:var(--soft)}
+#uploadMeter::-webkit-progress-value{background:var(--accent);border-radius:var(--pill)}
+#channelMode #cmSetupCount:not([hidden]){display:flex;align-items:center;gap:8px}
+#cmSetupCount circle{stroke-width:3;stroke:var(--edge)}
+#cmSetupCount circle:last-child{stroke:var(--accent);stroke-dasharray:3;stroke-dashoffset:3}
+#cmSetupCount[data-steps="0"] circle:last-child{visibility:hidden}
+#cmSetupCount[data-steps="1"] circle:last-child{stroke-dashoffset:2}
+#cmSetupCount[data-steps="2"] circle:last-child{stroke-dashoffset:1}
+body.studio #pilot #wfNotice[data-failed=false]:not(:empty){color:var(--good)}
+body.studio #pilot #wfNotice[data-failed=true]:not(:empty){color:var(--warn)}
+body.studio .dash #pilot .wfPath section{border-radius:16px;padding:18px}
+body.studio .dash #pilot .wfPath section:focus-within{box-shadow:inset 0 0 0 1px var(--control)}
+body.studio #pilot #wfTrace:not(:empty){font-size:15px;line-height:1.6;background:var(--selected);padding:14px 16px;border-radius:14px;color:var(--ink)}
+body.studio #pilot #wfBadge{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:var(--pill);padding:4px 10px;font-size:13px;color:var(--muted)}
+#pilot:has(#wfPause:not([hidden])) #wfBadge{color:var(--good)}
+body.studio #shieldSteps{display:flex;gap:12px;list-style:none;counter-reset:stage;padding:0;margin:20px 0}
+#shieldSteps li{flex:1;display:flex;gap:9px;align-items:center;font-size:14px;line-height:1.4}
+#shieldSteps li:before{counter-increment:stage;content:counter(stage);display:grid;place-items:center;width:28px;height:28px;flex:none;background:var(--soft);border-radius:50%;color:var(--muted)}
+#shieldSteps li.done:before{background:var(--selected);color:var(--accent)}
+body.studio .dash #shieldSteps li.done{color:var(--good)}
+#channelMode .cmTool summary{scroll-margin-top:calc(var(--top) + 12px)}
+@media(max-width:720px){
+ body.studio #shieldSteps{flex-direction:column}
+ body.studio #receipt button,body.studio #cmUndoAction{min-height:44px;min-width:44px}
+ body.studio :is(#receipt,#cmUndoToast){bottom:max(16px,env(safe-area-inset-bottom));padding-block:6px}
+}
+/* Transitions are triggered by user actions, never the polling clock. */
+@keyframes arrive{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@keyframes revealPanel{from{opacity:0;scale:.977;translate:0 10px}to{opacity:1;scale:1;translate:0 0}}
+@keyframes revealSheet{from{opacity:.4;translate:0 44px}to{opacity:1;translate:0 0}}
+@keyframes slideNav{from{opacity:.5;translate:-38px 0}to{opacity:1;translate:0 0}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes spring{0%{scale:.74}60%{scale:1.09}100%{scale:1}}
+@keyframes rotateBusy{to{rotate:1turn}}
+@media(prefers-reduced-motion:no-preference){
+ #modeSwitch:before{transition:transform .29s var(--settle)}
+ #cmSetupCount circle{transition:stroke-dashoffset .5s var(--settle)}
+ #cmNav a[aria-current] svg,#cmSteps .done b,#receiptIcon{animation:spring .38s var(--settle)}
+ #cmSteps .done polyline,#receiptIcon polyline{stroke-dasharray:24;animation:tick .34s .06s var(--settle) backwards}
+ body.studio dialog[open]{animation:revealPanel .24s var(--settle)}
+ body.studio dialog[open]::backdrop,.menuOpen #cmScrim{animation:fadeIn .2s ease-out}
+ body.studio.menuOpen #cmNav{animation:slideNav .26s var(--settle)}
+ body.studio :is(#receipt,#cmUndoToast):not([hidden]){animation:revealSheet .34s var(--settle)}
+ body.studio :is(#channelTools,#pilot,#history,#samples,#canvas,#library,.plans>article:last-child,.cmGrid,.arPanel,#wfPanel,#wfVisits,.cmPanel,[data-source],.formFeedback:not(:empty),.cmStatus:not(:empty)){animation:arrive .24s var(--settle)}
+ body.studio .cmCard,body.studio .cmTool summary,body.studio .console .surface,body.studio .wfPath section{transition:box-shadow .24s,border-color .24s}
+ body.studio .console .surface:hover{border-color:#757582;box-shadow:0 8px 18px #0004}
+ body.studio :is(button,a.button){transition:scale .16s var(--settle),background-color .16s,box-shadow .18s,color .16s}
+ body.studio :is(button:enabled,a.button):active{scale:.975}
+ body.studio button.primary:enabled:hover{box-shadow:0 5px 15px #0002,var(--rim)}
+ #uploadMeter::-webkit-progress-value{transition:width .18s ease-out}
+ body.studio button[aria-busy=true]:before{content:'';width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:rotateBusy .85s linear infinite}
+}
+@media(max-width:500px) and (prefers-reduced-motion:no-preference){
+ body.studio dialog[open]:not(#cmPalette){animation:revealSheet .3s var(--settle)}
+}
+
+/* Shared modal typography and action alignment, including daylight in Channel. */
+body.studio :is(#connect,#clipPlayer,#launch dialog) h2{font-size:clamp(21px,3vw,25px);line-height:1.2;overflow-wrap:anywhere;margin:0 28px 14px 0}
+body.studio #connect .eyebrow{color:var(--accent);margin-bottom:12px}
+body.studio #connect p,body.studio #clipPlayer p{color:var(--muted);font-size:14px;line-height:1.55;margin:16px 0}
+body.studio #connect :is(.row a,button:not(.close)){margin:0;border-radius:12px;min-height:44px}
+body.studio #connect #copyUrl{margin-top:10px}
+body.studio #connect #vscode{background:var(--accent);color:var(--paper);box-shadow:var(--rim)}
+body.studio #connect .row{gap:8px}
+body.studio #launch .launchActions{align-items:center;gap:10px}
+body.studio #launch .launchActions :is(form,button,a){margin:0;min-height:44px}
+body.studio #launch .launchActions a{display:inline-flex;align-items:center}
+body.studio #launch .launchActions button{white-space:normal;height:auto;padding:10px 16px}
+body.studio #review #sendList{list-style:decimal inside;background:var(--soft);border-radius:12px;padding:10px 12px;margin:14px 0;font-size:14px;font-weight:550}
+body.studio #review #reviewError{color:var(--warn)}
+body.studio #launch dialog p:empty{display:none}
+@media(max-width:500px){
+ body.studio #launch dialog .launchActions :is(form,button){width:100%}
+ body.studio #launch dialog .launchActions form{order:1}
+ body.studio #launch dialog .launchActions form button{background:var(--soft);color:var(--ink);border:none}
+ body.studio #channelMode :is(#cmAddDialog,#cmConnectDialog,#cmActions){border-radius:22px 22px 0 0}
+ body.studio #channelMode dialog button.close{width:44px;height:44px;right:8px;top:8px}
+}
+
+/* One quiet reveal on the welcome screen. The underlying SVG remains static afterwards. */
+@media(prefers-reduced-motion:no-preference){
+ @keyframes sunrise{from{transform:translateY(76px)}to{transform:translateY(0)}}
+ @keyframes glint{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:translateX(0)}}
+ @keyframes glide{from{transform:translate(-62px,14px)}to{transform:translate(0,0)}}
+ @keyframes drift{from{transform:translateX(24px)}to{transform:translateX(0)}}
+ .cmFirst .cmSun{animation:sunrise 1.4s var(--settle)}
+ .cmFirst .cmReflection{animation:glint 1.1s .25s var(--settle) backwards}
+ .cmFirst .cmBirds{animation:glide 3.6s ease-out}
+ .cmFirst .cmCloud{animation:drift 4s ease-out}
+ .cmFirst #cmWelcome{animation:arrive .45s .08s var(--settle) backwards}
 }

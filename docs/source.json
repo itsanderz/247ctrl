@@ -202,6 +202,7 @@
   "desktop/build-deb.sh",
   "desktop/check.py",
   "desktop/first-play.py",
+  "desktop/workspace.py",
   ".github/workflows/desktop.yml",
   "desktop/app/package.json",
   "desktop/app/package-lock.json",

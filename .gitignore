@@ -10,6 +10,7 @@ data/
 local.env
 .DS_Store
 
+desktop/__pycache__/
 desktop/app/node_modules/
 desktop/app/dist/
 desktop/app/runtime/

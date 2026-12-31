@@ -1,6 +1,8 @@
 // 247ctrl Custom Precision SVG Icon Registry (zero emojis, 1.75px broadcast stroke)
 ;(()=>{
  const PATHS={
+  progress:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" pathLength="3" transform="rotate(-90 12 12)"/>',
+  remove:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 4v5m4-5v5"/>',
   archive:'<path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/>',
   fullscreen:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   up:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
@@ -81,7 +83,7 @@
    node.insertAdjacentHTML('afterbegin',svg(name,size)+' ')
   })
  }
- // A stationary off-air illustration. A recording replaces it when available.
+ // The off-air illustration is replaced by a recording when available.
  function landscape(){
   let seed=247
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -104,15 +106,15 @@
    <circle cx="477" cy="238" r="150" fill="#b072bd"/>
    ${range(100,()=>'<circle fill="#f9e9ff" cx="'+Math.round(rand()*800)+'" cy="'+Math.round(rand()*200)+'" r="'+(rand()+.3).toFixed(1)+'" opacity="'+(.3+rand()*.65).toFixed(2)+'"/>')}
    <path d="M166 121l69-35-65 36zm412-55 26-14-24 14z" fill="#ead8ff"/>
-   <circle cx="477" cy="199" r="82" fill="#ffbd9b"/>
-   <path fill="#ffd9ab" d="M397 181a82 82 0 0 1 160 0z"/>
-   <path fill="#ef9db4" d="M591 217h175l-48-9h-69l-18 4h-19zM260 168h152l-23-4-65-2-22 3zM500 194h129l-11-4-31-1-17 3h-52Z"/>
+   <g class="cmSun"><circle cx="477" cy="199" r="82" fill="#ffbd9b"/>
+   <path fill="#ffd9ab" d="M397 181a82 82 0 0 1 160 0z"/></g>
+   <path class="cmCloud" fill="#ef9db4" d="M591 217h175l-48-9h-69l-18 4h-19zM260 168h152l-23-4-65-2-22 3zM500 194h129l-11-4-31-1-17 3h-52Z"/>
    ${ridge([[0,175],[130,201],[216,154],[286,190],[342,172],[410,215],[444,205],[497,223],[565,193],[625,151],[687,195],[805,122]],'#8456a4',7)}
    ${ridge([[0,188],[122,113],[247,201],[292,199],[404,242],[475,228],[510,235],[660,159],[703,178],[805,129]],'#573d8a',9)}
    <path fill="#a878c8" d="M118 113l62 43-24-9 35 28-61-31 8 1zm542 46-37 28 25-10-9 10 34-20z"/>
    ${ridge([[0,125],[66,155],[156,208],[209,215],[275,235],[357,254],[599,255],[687,207],[805,176]],'#392866',6)}
    <path d="M0 249h800v161H0z" fill="#8155a0"/>
-   <path d="M350 249h234l-46 7h-78l45 3-111 5h-77l95-11zm-21 39 104-8h-93l166-8-79 6h85l-143 10zm-25 26 52-8 106-4-81 8z" fill="#f99fb6"/>
+   <path class="cmReflection" d="M350 249h234l-46 7h-78l45 3-111 5h-77l95-11zm-21 39 104-8h-93l166-8-79 6h85l-143 10zm-25 26 52-8 106-4-81 8z" fill="#f99fb6"/>
    ${range(85,()=>'<path d="M'+Math.round(rand()*800)+' '+Math.round(250+rand()*108)+'h'+Math.round(5+rand()*89)+'" stroke="#e0a8ec" opacity=".45"/>')}
    ${ridge([[0,161],[50,201],[119,226],[273,266],[326,275],[0,276]],'#231d4f',5).replace('L802 420Z','L335 276H0Z')}
    <path fill="#261f51" d="M800 173 706 214 622 236 573 258 495 268 800 274Z"/>
@@ -121,7 +123,7 @@
    <g fill="#15142e">${range(100,i=>pines(i*3,260+Math.sqrt(i)*14,(.2+rand()*(1.5-i*.012)).toFixed(2)))}
    ${range(105,i=>pines(485+i*3,389-i*.98,(.3+rand()*(.4+i*.011)).toFixed(2)))}
    ${pines(37,316,3.1)}${pines(89,341,2.35)}${pines(763,327,2.7)}${pines(692,336,1.9)}</g>
-   <path d="M365 133q9-3 14 4 4-8 14-7-9 2-13 11-6-7-15-8m-35-18q7-2 11 3 4-5 11-5-7 2-11 9-3-6-11-7" fill="#211838"/>
+   <path class="cmBirds" d="M365 133q9-3 14 4 4-8 14-7-9 2-13 11-6-7-15-8m-35-18q7-2 11 3 4-5 11-5-7 2-11 9-3-6-11-7" fill="#211838"/>
   </svg>`
  }
  window.Ico={svg,el,hydrate,landscape}

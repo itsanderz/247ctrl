@@ -1,5 +1,11 @@
 # Patch notes
 
+## Unreleased
+
+- Channel and Studio share a collapsible sidebar, phone drawer and workspace search. Uploads show progress, completed actions show confirmations and reduced motion is respected.
+- Archive keeps the playhead and unfinished edits while switching views. Failed tab loads offer a retry and leaving the editor silences the preview.
+- Studio keeps upload controls in view, supports dropping MP4s and flags stalled or unconfirmed output. Phone pairing rolls back failed settings and clears expired invitations.
+
 ## 0.10.0 — Private playback and a redesigned control room
 
 - Channel mode brings the preview, playlist and destination status together. Studio mode groups editing, routing, scheduling and recovery tools by task.

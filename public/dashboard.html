@@ -1,16 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/mark.svg"><title>Mission Control · 247ctrl</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/channel-mode.css"><script src="/icons.js" defer></script><script src="/intake.js" defer></script><script defer src="/launch.js"></script><script defer src="/state.js"></script><script src="/dashboard.js" defer></script><script defer src="/channel-mode.js"></script><link rel="stylesheet" href="/workflow.css"><script defer src="/workflow.js"></script><link rel="stylesheet" href="/archive.css"><script defer src="/archive.js"></script></head>
 <body class="studio"><a class="skipLink" href="#dashMain">Skip to Mission Control</a><header><div class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><a class="tag" href="/docs#server-setup">Server setup ↗</a><a href="/docs" class="source">Docs</a><a href="/source">Source ↗</a></div></header>
 <main class="wrap dash" id="dashMain">
-<div class="studioTop">
-<div class="modeSwitch" id="modeSwitch" role="group" aria-label="Dashboard view"><button type="button" data-uimode="channel" aria-pressed="true" data-sico="room">Channel mode</button><button type="button" data-uimode="studio" aria-pressed="false" data-sico="stack">Studio mode</button></div>
-<nav id="studioNav" aria-label="Studio">
+<div class="modeSwitch" id="modeSwitch" role="group" aria-label="Dashboard view"><button type="button" data-uimode="channel" aria-pressed="true" data-sico="room">Channel</button><button type="button" data-uimode="studio" aria-pressed="false" data-sico="stack">Studio</button></div>
+<div id="studioNav">
 <a href="#canvas" data-sico="room">Overview</a>
 <a href="#library" data-sico="playlist">Playlist</a>
 <a href="#routes" data-sico="signal">Destinations</a>
 <a href="#pilot" data-sico="calendar">Autopilot</a>
 <a href="#shield" data-sico="shield">Shield</a>
 <a href="#history" data-sico="pulse">Activity</a>
-</nav>
 </div>
 <div id="studioBar" class="boardTop">
 <div><h1 id="studioHeading" tabindex="-1">Studio</h1><strong id="state" role="status">Connecting…</strong></div>
@@ -54,12 +52,7 @@
 <div class="dock"><div id="advice" role="status"></div><button id="editFlow" data-sico="calendar">Edit workflow</button></div>
 </section>
 <div hidden id="qualitySummary"></div><div id="jobs"></div>
-<nav class="studioLinks" aria-label="More tools">
-<a href="/watch" target="_blank" rel="noopener" data-sico="monitor">TV guide ↗</a>
-<button id="studioPair" data-sico="phone">Pair phone</button>
-<a href="/remote" target="_blank" rel="noopener" data-sico="target">Remote ↗</a>
 <button id="help247" data-sico="message">Connect assistant</button>
-</nav>
 <details id="samples"><summary>Receiver history</summary>
 <p>Each sample checks a playback address. Slot numbers refer to the output order at the time of the check.</p>
 <button id="reloadSamples">Refresh samples</button> <a href="/api/receivers" download="receiver-history.json">Export JSON</a>
@@ -73,7 +66,7 @@
 <button id="audit">Check library</button><p id="auditResult" role="status"></p>
 </section>
 <section class="addMedia"><h2>Add video</h2><p>Choose an MP4 up to 100 GB. The first clip sets the video and audio format for this playlist.</p>
-<label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="auto">Auto · keep original up to 1080p</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p id="qualityHint"></p><button id="pickFile" data-sico="upload" class="primary">Choose MP4</button><input type="file" accept="video/mp4" id="upload" hidden>
+<label>Upload quality<select id="quality"><option value="original">Original · no re-encoding</option><option value="auto">Auto · keep original up to 1080p</option><option value="1080">Optimize · up to 1080p</option><option value="720">Optimize · up to 720p</option></select></label><p id="qualityHint"></p><button id="pickFile" data-sico="upload" class="primary">Choose MP4</button><small class="dropHint">or drop one MP4 here</small><input type="file" accept="video/mp4" id="upload" hidden>
 <p id="uploadStatus" role="status"></p>
 <button id="pauseUpload" hidden>Pause upload</button>
 <button id="discardUpload" hidden>Discard paused upload</button>
@@ -87,7 +80,7 @@
 <ol id="shieldSteps"><li>Choose a backup video</li><li>Connect a live source</li><li>Rehearse a disconnect</li></ol>
 <p role="status" id="drillStatus"></p><button id="drillGo">Choose backup</button>
 <h3>Live input</h3><p id="source"></p>
-<p>Pull RTMP, RTMPS or SRT from your ingest server. Use Test privately to rehearse a disconnect privately. Keep the playlist running as backup. Match H.264 encoder settings and AAC audio. Use two-second keyframes.</p>
+<p>Use RTMP, RTMPS or SRT from your ingest server. Match your playlist’s H.264 and AAC settings and use two-second keyframes.</p>
 <form id="live"><label>Live source URL<input type="password" autocomplete="off" required placeholder="rtmp://host/live/key"></label><button>Save source</button></form>
 <details id="obsPanel" hidden><summary>Connect local OBS Studio</summary>
 <p>Enable OBS WebSocket with a password on port 4455. Use your relay’s publish address here. Save its playback address above for Shield.</p>

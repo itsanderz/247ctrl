@@ -19,13 +19,27 @@
  const media=id=>'/api/archive/media/'+encodeURIComponent(id)
  const icon=name=>window.Ico.el(name,18)
  const panel=(title,...nodes)=>{const s=el('section',null,'arPanel');s.append(el('h2',title),...nodes);return s}
+ const link=(text,href)=>Object.assign(el('a',text,'arLink'),{href})
+ const pauseMedia=()=>root.querySelectorAll('video').forEach(v=>v.pause())
+ const drafts=new Map()
  let busy=false,tab='Review',selected,showHidden=false,record,program
  const menu=el('div',null,'arTabs'),status=el('p',null,'arStatus'),content=el('div')
+ menu.setAttribute('role','group');menu.setAttribute('aria-label','Archive views')
  status.setAttribute('role','status')
  root.append(menu,status,content)
- for(const name of ['Review','Playlists','Delivery','Chat']){
-  const btn=button(name,()=>{tab=name;return refresh()})
+ for(const [name,glyph] of [['Review','archive'],['Playlists','playlist'],['Delivery','signal'],['Chat','message']]){
+  const btn=button(name,()=>openTab(name))
+  btn.dataset.tab=name;btn.prepend(icon(glyph))
   menu.append(btn)
+ }
+ async function openTab(name){
+  if(name===tab&&content.childElementCount)return
+  pauseMedia();clearTimeout(chatTimer)
+  tab=name
+  content.replaceChildren()
+  tell('Loading '+name.toLowerCase()+'…')
+  try{await refresh();tell('')}
+  catch(error){content.append(button('Try again',()=>{content.replaceChildren();return openTab(name)}));throw error}
  }
  async function api(path,body){
   const res=await fetch('/api/'+path,body?{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)}:{})
@@ -41,7 +55,7 @@
   finally{busy=false;root.removeAttribute('aria-busy')}
  }
  async function refresh(){
-  for(const btn of menu.children)btn.setAttribute('aria-pressed',String(btn.textContent===tab))
+  for(const btn of menu.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab))
   if(tab==='Review'){record=await api('archive');review()}
   if(tab==='Playlists'){program=await api('program');playlists()}
   if(tab==='Delivery')await delivery()
@@ -55,6 +69,9 @@
   return result
  }
  function review(){
+  const ids=new Set(record.inbox.map(v=>v.id))
+  for(const id of drafts.keys())if(!ids.has(id))drafts.delete(id)
+  pauseMedia()
   const files=input('','file')
   files.accept='video/*';files.multiple=true;files.hidden=true
   files.onchange=()=>run(async()=>{
@@ -71,6 +88,9 @@
     selected=null
     await refresh()
     tell('Saved for private review. Nothing has been added to playback.')
+   }catch(error){
+    await refresh()
+    throw error
    }finally{cancel.remove();files.value=''}
   })
   const add=button('Add recordings',()=>files.click(),'primary')
@@ -136,13 +156,20 @@
   const list=el('div',null,'arList')
   const v=items.find(x=>x.id===selected)||items.find(x=>!x.approved)||items[0]
   for(const item of items){
-   const b=button('',()=>{selected=item.id;review()})
+   const b=button('',()=>{
+    if(item!==v){selected=item.id;review()}
+    const heading=content.querySelector('.arPanel:last-child h2')
+    heading.tabIndex=-1;heading.focus({preventScroll:true})
+    if(heading.getBoundingClientRect().top>innerHeight/2)heading.scrollIntoView({block:'start'})
+   })
    b.append(el('strong',item.name),el('span',[item.source,duration(item.duration),size(item.size),item.approved?'Approved':item.edit?'Prepared':'Needs review'].join(' · ')))
    b.setAttribute('aria-pressed',String(item===v));list.append(b)
   }
   sources.append(box(el('h3',showHidden?'Set aside':'Recordings · '+items.length),button(showHidden?'Back to inbox':'Set aside ('+record.inbox.filter(x=>x.hidden).length+')',()=>{showHidden=!showHidden;review()})),list)
   const layout=el('div',null,'arLayout')
-  layout.append(sources,v?editor(v):panel('Review a recording',sub('Choose video files or an authorized Twitch recording. Originals stay on this host. You can prepare several sections as one replay.')))
+  const detail=v?editor(v):panel(showHidden?'Nothing set aside':'Review a recording',sub(showHidden?'Recordings you set aside will appear here. Return to the inbox to review new arrivals.':'Add a recording to trim breaks and preview the replay. Your original stays on this host. You choose when to add the replay to your playlist.'))
+  if(!v){detail.classList.add('arEmpty');detail.prepend(icon('archive'))}
+  layout.append(sources,detail)
   content.replaceChildren(layout)
  }
  function editor(v){
@@ -151,12 +178,36 @@
   const aside=button(v.hidden?'Restore to inbox':'Set aside',()=>action('hide',{id:v.id}))
   const view=panel(v.name,player,box(el('span','Original · '+duration(v.duration)),aside))
   if(v.approved){view.append(sub('Approved version saved. The original remains here.'));return view}
-  const name=input(v.edit?.name||v.name),date=input(v.edit?.airDate||v.airDate||'','date')
-  const game=input(v.edit?.game),gameId=input(v.edit?.gameId)
+  // Keep unfinished edits in this tab only, and never overlay a new prepared version.
+  if(drafts.get(v.id)?.token!==v.edit?.token)drafts.delete(v.id)
+  const draft=drafts.get(v.id),initial=draft||v.edit
+  const name=input(initial?.name??v.name),date=input(initial?.airDate??v.airDate??'','date')
+  const game=input(initial?.game),gameId=input(initial?.gameId)
   view.append(box(field('Replay title',name),field('Recorded on',date)),box(field('Game or series',game),field('Twitch game ID (optional)',gameId)))
   const timeline=el('div'),output=el('div')
-  let ranges=v.edit?.keeps.map(x=>({...x}))||[{start:0,end:v.duration}]
-  const invalidate=()=>{output.replaceChildren();player.src=media(v.id)}
+  let ranges=initial?.keeps.map(x=>({...x}))||[{start:0,end:v.duration}]
+  const normalize=check('Re-encode the full recording with the standard replay settings',draft?.normalize)
+  const values=()=>({name:name.value,airDate:date.value,game:game.value,gameId:gameId.value,keeps:ranges,normalize:checked(normalize)})
+  const invalidate=()=>{
+   output.querySelector('video')?.pause()
+   output.replaceChildren()
+   drafts.set(v.id,{...values(),token:v.edit?.token})
+   validate()
+  }
+  function validate(){
+   const valid=ranges.length>0&&ranges.length<=64&&ranges.every(({start,end},i)=>start>=(ranges[i-1]?.end??0)&&end-start>=0.1&&end<=v.duration)
+   prepare.disabled=!valid
+   add.disabled=!valid||ranges.length===64||v.duration-ranges.at(-1).end<0.1
+   hint.textContent=!valid?'Keep 1–64 sections in order, at least 0.1 seconds each, without overlaps.':ranges.length===64?'You have reached the limit of 64 sections.':add.disabled?'Shorten the last section to add another.':'Add the remaining time as another section, then adjust its start.'
+  }
+  function playSection(range){
+   if(!(range.start>=0&&range.end>range.start&&range.end<=v.duration))throw Error('Check the start and end of this section.')
+   output.querySelector('video')?.pause()
+   player.currentTime=range.start
+   player.ontimeupdate=()=>{if(player.currentTime>=range.end){player.ontimeupdate=null;player.pause()}}
+   player.onpause=()=>{player.ontimeupdate=null}
+   return player.play()
+  }
   function sections(){
    timeline.replaceChildren()
    for(const [i,k] of ranges.entries()){
@@ -164,8 +215,10 @@
     for(const n of [start,end]){n.min=0;n.max=v.duration;n.step='any'}
     start.oninput=()=>k.start=start.valueAsNumber
     end.oninput=()=>k.end=end.valueAsNumber
-    const seek=button('Play',()=>{player.src=media(v.id);player.currentTime=k.start;return player.play()})
-    timeline.append(box(field('From (s)',start),field('To (s)',end),seek,button('Remove',()=>{ranges.splice(i,1);invalidate();sections()})))
+    const seek=button('Play',()=>playSection(k))
+    const remove=button('Remove',()=>{ranges.splice(i,1);invalidate();sections()})
+    remove.disabled=ranges.length===1
+    timeline.append(box(field('From (s)',start),field('To (s)',end),seek,remove))
    }
   }
   const scan=button('Scan for breaks',async()=>{
@@ -182,26 +235,34 @@
    if(!item.suggestions.length)markers.append(sub('No breaks of 15 seconds or longer found.'))
    for(const gap of item.suggestions){
     const skip=button('Exclude',()=>{
-     ranges=ranges.flatMap(({start,end})=>[{start,end:Math.min(end,gap.start)},{start:Math.max(start,gap.end),end}].filter(r=>r.end-r.start>=0.1))
+     const next=ranges.flatMap(({start,end})=>[{start,end:Math.min(end,gap.start)},{start:Math.max(start,gap.end),end}].filter(r=>r.end-r.start>=0.1))
+     if(!next.length||next.length>64)throw Error('Excluding this break would leave an invalid number of sections. Keep 1–64 sections.')
+     ranges=next
      invalidate();sections()
     })
-    markers.append(box(el('span',gap.reasons.join(' / ')+' · '+gap.start+'–'+gap.end+'s'),button('Inspect',()=>{player.src=media(v.id);player.currentTime=gap.start;return player.play()}),skip))
+    markers.append(box(el('span',gap.reasons.join(' / ')+' · '+gap.start+'–'+gap.end+'s'),button('Inspect',()=>playSection(gap)),skip))
    }
    if(item.more)markers.append(sub('Only the first 200 suggestions are shown.'))
   }
   sections();suggestions(v)
   view.oninput=invalidate
-  const normalize=check('Re-encode the full recording with the standard replay settings')
+  const hint=sub('')
+  const add=button('Add section',()=>{
+   ranges.push({start:ranges.at(-1).end,end:v.duration});invalidate();sections()
+   timeline.lastElementChild.querySelector('input').focus()
+  })
   const prepare=button('Prepare replay',async()=>{
-   const result={name:name.value,airDate:date.value,game:game.value,gameId:gameId.value,keeps:ranges,normalize:checked(normalize)}
    tell('Preparing a private preview. The original stays intact.')
-   await action('prepare',{id:v.id,...result},'Preview ready. Check picture and sound before approval.')
+   await action('prepare',{id:v.id,...values()},'Preview ready. Check picture and sound before approval.')
    root.querySelector('.arPreview')?.scrollIntoView({block:'center'})
   },'primary')
-  view.append(box(el('h3','Sections to keep'),scan),markers,timeline,normalize,box(button('Add section',()=>{ranges.push({start:ranges.at(-1)?.end||0,end:v.duration});invalidate();sections()}),button('Keep entire recording',()=>{ranges=[{start:0,end:v.duration}];invalidate();sections()}),prepare),output)
-  if(v.edit){
+  validate()
+  view.append(box(el('h3','Sections to keep'),scan),markers,timeline,hint,box(add,button('Keep entire recording',()=>{ranges=[{start:0,end:v.duration}];invalidate();sections()})),normalize,prepare,output)
+  if(v.edit&&!draft){
    const preview=el('video',null,'arPreview')
    preview.controls=true;preview.playsInline=true;preview.preload='metadata';preview.src=media(v.edit.id)
+   preview.onplay=()=>player.pause()
+   player.onplay=()=>preview.pause()
    const permission=check('I reviewed this version and have permission to replay it.')
    permission.oninput=e=>e.stopPropagation()
    const approve=button('Approve and add to playlist',async()=>{
@@ -222,23 +283,39 @@
  }
  function playlists(){
   const p=program
+  if(!p.clips.length&&!p.programs.length&&!p.policy){
+   const empty=panel('Build your first playlist',sub('Add a video to your channel or approve a replay in Review. Then save a play order or schedule a recurring block.'),box(link('Add a video','#playlist'),button('Review recordings',()=>openTab('Review'))))
+   empty.classList.add('arEmpty');empty.prepend(icon('playlist'))
+   content.replaceChildren(empty)
+   return
+  }
   const cmd=async(action,data={})=>{
    const result=await api('program',{action,review:p.review,...data})
-   await refresh();tell(result.message||'Saved.')
+   await refresh()
+   if(result.message)tell(result.message)
+   else window.dashboardNotice?.(action==='save'?'Playlist saved':action==='load'?'Playlist loaded':action==='remove'?'Saved playlist deleted':'Settings saved')
   }
   const saved=panel('Saved playlists',sub('Reuse approved recordings without duplicating media. Loading a list replaces the saved order. During playback it waits for the current clip to finish.'))
   if(p.offer&&!p.policy)saved.append(button('Vote on the new approval',()=>cmd('offer',{id:p.offer})))
   const edit=panel('New playlist')
-  function compose(item){
+  function compose(item,focus=false){
    const name=input(item?.name),time=input(item?.time,'time')
+   name.maxLength=80
    const order=(item?.ids||p.order).slice()
    const byId=new Map(p.clips.map(v=>[v.id,v]))
    const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day,i)=>check(day,item?.days.includes(i)))
    const queue=el('div',null,'arScroll'),picker=el('select')
+   const add=button('Add',()=>{if(picker.value)order.push(picker.value);update()})
+   const clear=button('Clear selection',()=>{order.length=0;update()})
+   const save=button('Save playlist',()=>cmd('save',{id:item?.id,name:name.value,ids:order,time:time.value,days:days.flatMap((d,i)=>checked(d)?[i]:[])}),'primary')
    function update(){
     queue.replaceChildren()
     const picked=new Set(order)
     picker.replaceChildren(...p.clips.filter(x=>!picked.has(x.id)).map(v=>new Option(v.name,v.id)))
+    picker.disabled=add.disabled=!picker.options.length
+    if(picker.disabled)picker.add(new Option('All recordings added',''))
+    clear.disabled=!order.length
+    save.disabled=!order.length||!!p.policy
     for(const [i,id] of order.entries()){
      const up=button('Up',()=>{[order[i-1],order[i]]=[id,order[i-1]];update()});up.disabled=!i
      queue.append(box(el('span',(i+1)+'. '+(byId.get(id)?.name||'Unavailable')),up,button('Remove',()=>{order.splice(i,1);update()})))
@@ -246,20 +323,29 @@
    }
    update()
    edit.replaceChildren(el('h2',item?'Edit playlist':'New playlist'),field('Name',name),box(field('Start block at UTC (optional)',time)),box(...days),queue,
-    box(field('Approved recording',picker),button('Add',()=>{if(picker.value)order.push(picker.value);update()})),
-    box(button('Clear selection',()=>{order.length=0;update()}),button('Save playlist',()=>cmd('save',{id:item?.id,name:name.value,ids:order,time:time.value,days:days.flatMap((d,i)=>checked(d)?[i]:[])}),'primary')))
+    box(field('Approved recording',picker),add),box(clear,save))
+   if(p.policy)edit.append(sub('Turn off session automation to save changes.'))
+   if(focus)name.focus()
   }
   for(const item of p.programs)saved.append(box(el('span',item.name+' · '+item.ids.length+' clips'+(item.time?' · '+item.time+' UTC':'')),
-   button('Edit',()=>compose(item)),button('Load',()=>{if(confirm('Replace this playlist with '+item.name+'?'))return cmd('load',{id:item.id})}),
+   button('Edit',()=>compose(item,true)),button('Load',()=>{if(confirm('Replace this playlist with '+item.name+'?'))return cmd('load',{id:item.id})}),
    button('Delete list',()=>{if(confirm('Delete just this saved list?'))return cmd('remove',{id:item.id})})))
-  saved.append(button('New playlist',()=>compose()))
+  saved.append(button('New playlist',()=>compose(null,true)))
   compose()
   const blocks=check('Switch at scheduled blocks',p.policy?.blocks),vote=check('Run a viewer vote each clip',p.policy?.vote),games=check('Vote by game or series',p.policy?.games)
   const seconds=input(p.policy?.seconds||60,'number'),cooldown=input(p.policy?.cooldown||0,'number')
   if(p.closes)saved.append(sub('Vote closes at '+new Date(p.closes).toLocaleTimeString()+'. Close or apply early in Channel tools.'))
+  const enable=button(p.policy?'Turn off automation':'Enable for this session',()=>cmd('automation',p.policy?{}:{blocks:checked(blocks),vote:checked(vote),games:checked(games),seconds:seconds.valueAsNumber,cooldown:cooldown.valueAsNumber}))
+  const updateAutomation=()=>{
+   enable.disabled=!p.policy&&!checked(blocks)&&!checked(vote)
+   for(const node of [blocks.firstChild,vote.firstChild,seconds,cooldown])node.disabled=!!p.policy
+   games.firstChild.disabled=!!p.policy||!checked(vote)
+  }
+  blocks.onchange=vote.onchange=updateAutomation
+  updateAutomation()
   saved.append(el('h3','Session automation'),sub('Use a running, editable playlist. Blocks start at the next clip boundary. Ties and empty votes keep the schedule. Stop or restart clears automation.'),blocks,vote,games,
    box(field('Vote length (seconds)',seconds),field('Replay cooldown (hours)',cooldown)),
-   button(p.policy?'Turn off automation':'Enable for this session',()=>cmd('automation',p.policy?{}:{blocks:checked(blocks),vote:checked(vote),games:checked(games),seconds:seconds.valueAsNumber,cooldown:cooldown.valueAsNumber})))
+   enable)
   const layout=el('div',null,'arLayout')
   layout.append(saved,edit);content.replaceChildren(layout)
  }
@@ -297,7 +383,7 @@
      actions.append(button('Cancel event',()=>act('cancel','Delete this upcoming YouTube event and cancel future repeats?')))
     }
    }
-   section.append(actions)
+   if(!pending)section.append(actions)
   }
   if(!connected||pending||e&&!['created','ready'].includes(e.status))return section
   const title=input(e?.title||o.preview.slice(0,100)),description=el('textarea')
@@ -327,7 +413,7 @@
    tell(action==='prepare'?result.created+' prepared · '+result.reused+' reused':'Destination saved.')
   }
   const settings=panel('Destination settings',sub('Preview for '+(d.preview||'your next recording')+'. Event names are private reminders. Apply platform labels and any manual fields in the destination dashboard.'),button('Refresh',refresh))
-  if(!d.outputs.length)settings.append(sub('Add a destination in Destinations to configure it here.'))
+  if(!d.outputs.length)settings.append(sub('Connect a destination to choose video quality and configure delivery.'),link('Connect a destination','#destinations'))
   if(d.watching)settings.append(sub('Encore watches '+d.watching+'. Use a separate replay destination.'))
   const connected=Object.entries(d.channels).filter(([,id])=>id).map(([platform,id])=>platform+' · '+id)
   if(connected.length)settings.append(sub('Chat readers · '+connected.join(' / ')))
@@ -384,7 +470,7 @@
  async function chat(){
   const d=await api('chat')
   const act=async(action,data={})=>{await api('desk',{action,...data});await chat()}
-  const controls=panel('Combined chat',sub('Connect Twitch, Kick or YouTube in chat voting settings. Start reading to connect TikTok. Reply buttons appear for configured destinations. Read the last 150 messages received while enabled. Messages stay in memory. Hiding someone here leaves public chat and voting unchanged.'),
+  const controls=panel('Combined chat',sub('Connect Twitch, Kick or YouTube in Channel tools. Start reading to connect TikTok. Replies require a configured destination. Only the latest 150 messages are kept in memory. Hiding someone here leaves public chat and voting unchanged.'),link('Open Channel tools','#channelTools'),
    box(button(d.reading?'Stop and clear':'Start reading',()=>act('listen',{enabled:!d.reading})),button('Clear messages',()=>act('clear'))))
   const readers=sub(''),list=el('div',null,'arScroll')
   const composer=el('div')
@@ -436,7 +522,10 @@
    try{
     const data=await api('chat')
     if(!controls.isConnected)return
-    if(data.reading!==d.reading||data.tiktok!==d.tiktok||data.session!==d.session)return run(chat)
+    if(data.reading!==d.reading||data.tiktok!==d.tiktok||data.session!==d.session){
+     if(busy){chatTimer=setTimeout(poll,3000);return}
+     return run(chat)
+    }
     paint(data)
    }catch{readers.textContent='Chat unavailable. Retrying…'}
    chatTimer=setTimeout(poll,3000)
@@ -446,8 +535,9 @@
  }
  function route(){
   if(location.hash==='#archive')run(refresh)
-  else root.querySelectorAll('video').forEach(v=>v.pause())
+  else{pauseMedia();clearTimeout(chatTimer)}
  }
  window.addEventListener('hashchange',route)
+ window.addEventListener('workspacechange',()=>{if(location.hash!=='#archive'){pauseMedia();clearTimeout(chatTimer)}})
  route()
 })()

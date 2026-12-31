@@ -69,7 +69,7 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 ## Your first stream
 
-Select **Search workspace** or press **Ctrl+K** (**⌘K** on Mac) to find a tool in Channel or Studio mode. Type a name, use the arrow keys to select a result and press Enter. Escape closes search.
+Choose **Channel** or **Studio** at the top of the sidebar. The menu beside the logo hides or shows the sidebar and opens it on a phone. Select **Search workspace** or press **Ctrl+K** (**⌘K** on Mac) to find a tool. Results in your current mode appear first. Use the arrow keys to select a result and press Enter. Escape closes search.
 
 With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
 
@@ -356,7 +356,7 @@ The receiver summary counts successful, recent audio and video checks for health
 
 In Channel mode, look at each destination’s local queue, progress and receiver check separately. Expand **Session history** for recent congestion, retries and recoveries. A sender can recover before a fresh receiver sample arrives. History resets when the session ends.
 
-In **Studio mode → Overview**, follow the cables to see which inputs feed Shield. Moving lines indicate local progress. **Preview first file** opens the first recording in the saved queue. Check your platform player for what viewers receive. Choose **Edit workflow** to schedule playback.
+In **Studio → Overview**, follow the cables to see which inputs feed Shield. Moving lines indicate local progress. **Preview first file** opens the first recording in the saved queue while idle. During playback, **Preview current file** opens the identified recording from the beginning. Check your platform player for what viewers receive. Choose **Edit workflow** to schedule playback.
 
 If a destination or the playlist changes while you review a broadcast, close the review and reopen it to check the new details. Do the same after a connection loss. **Review & go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
 
