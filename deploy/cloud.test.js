@@ -19,19 +19,36 @@ const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
 const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
 const bash=gitBash&&existsSync(gitBash)?gitBash:'bash'
 
+// Fixed 33xxx ports can already belong to outbound connections on Linux CI.
+// Keep delayed listeners reserved until the child process takes over.
+async function reserveLoopback(t){
+ const server=createServer(socket=>socket.destroy()).listen(0,'127.0.0.1')
+ await once(server,'listening')
+ const release=async()=>{
+  if(!server.listening)return
+  const closed=once(server,'close')
+  server.close()
+  await closed
+ }
+ t.after(release)
+ return {port:server.address().port,release}
+}
+
 // Ubuntu CI exercises the installer’s actual virtual host on unprivileged
 // loopback ports. Trust only this fixture certificate, including its IP SAN.
-async function proxyFixture(t,cwd,script){
+async function proxyFixture(t,cwd,script,appPort){
  const cert=join(cwd,'fixture.crt'),key=join(cwd,'fixture.key')
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
   '-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'})
  const ca=readFileSync(cert)
+ const proxy=await reserveLoopback(t)
+ const listen='listen 127.0.0.1:'+proxy.port+' ssl;'
  const host=script.split("stream247.conf.tmp <<'NGINX'\n")[1].split('\nNGINX')[0]
-  .replace('listen 443 ssl;', 'listen 127.0.0.1:33274 ssl;')
+  .replace('listen 443 ssl;',listen)
   .replace('/etc/letsencrypt/live/stream247/fullchain.pem',cert)
   .replace('/etc/letsencrypt/live/stream247/privkey.pem',key)
-  .replaceAll('127.0.0.1:3247','127.0.0.1:33273')
- assert.match(host,/listen 127\.0\.0\.1:33274 ssl;/)
+  .replaceAll('127.0.0.1:3247','127.0.0.1:'+appPort)
+ assert.ok(host.includes(listen))
  writeFileSync(join(cwd,'nginx.conf'),`daemon off; pid nginx.pid; error_log stderr;
  events {}
  http {
@@ -43,11 +60,12 @@ async function proxyFixture(t,cwd,script){
   scgi_temp_path scgi;
   ${host}
  }`)
+ await proxy.release()
  const nginx=spawn(process.env.TEST_NGINX,['-p',cwd+'/','-c','nginx.conf','-e','stderr'],{cwd,stdio:'inherit'})
  await once(nginx,'spawn')
  t.after(async()=>{if(nginx.exitCode===null&&nginx.kill())await once(nginx,'exit')})
  const send=(path,{method='GET',headers={},body}={})=>new Promise((resolve,reject)=>{
-  const req=httpsRequest({host:'127.0.0.1',port:33274,path,method,ca,agent:false,headers},res=>{
+  const req=httpsRequest({host:'127.0.0.1',port:proxy.port,path,method,ca,agent:false,headers},res=>{
    const chunks=[]
    res.on('data',chunk=>chunks.push(chunk))
    res.on('error',reject)
@@ -273,16 +291,18 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
   const blocks=[{startHour:0,endHour:24,rule:'top-rated'}]
   assert.equal(buildEpg({videos,blocks,ratings:{4999:{avg:5},4998:{avg:4}}}).slots[1].videoId,4998)
  `],{cwd})
- const base='http://127.0.0.1:33273',issuer=process.env.TEST_NGINX?'https://127.0.0.1':base.replace('http:','https:')
+ const packed=await reserveLoopback(t)
+ const base='http://127.0.0.1:'+packed.port,issuer=process.env.TEST_NGINX?'https://127.0.0.1':base.replace('http:','https:')
  const login='247:'+randomBytes(24).toString('hex')
  const headers={Authorization:'Basic '+Buffer.from(login).toString('base64'),'X-247':'1',Origin:issuer}
- const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:'33273',BIND:'127.0.0.1',SITE_ONLY:'0',
+ await packed.release()
+ const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:String(packed.port),BIND:'127.0.0.1',SITE_ONLY:'0',
   DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:createHash('sha256').update(login).digest('hex')}})
  t.after(async()=>{if(app.exitCode===null){app.kill();await once(app,'exit')}})
  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Packaged app exited before startup')})])
  let send
  try{
-  send=process.env.TEST_NGINX?await proxyFixture(t,cwd,files['deploy/install.sh']):(path,opts)=>fetch(base+path,opts)
+  send=process.env.TEST_NGINX?await proxyFixture(t,cwd,files['deploy/install.sh'],packed.port):(path,opts)=>fetch(base+path,opts)
  }finally{t.after(()=>rmSync(cwd,{recursive:true,force:true}))}
  assert.equal((await send('/dashboard')).status,401)
  assert.equal((await send('/dashboard',{headers})).status,200)
@@ -344,10 +364,11 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
 
 test('cloud login, cross-origin rejection and restart intent',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'247-cloud-')),secret='247:'+randomBytes(24).toString('hex')
- const env={...process.env,DATA_DIR:dir,PORT:'33261',BIND:'127.0.0.1',SITE_ONLY:'0',
-  PUBLIC_ORIGIN:'https://127.0.0.1:33261',ADMIN_DIGEST:createHash('sha256').update(secret).digest('hex'),RESUME_BROADCAST:'1'}
+ const appSocket=await reserveLoopback(t),rtmp=await reserveLoopback(t)
+ const env={...process.env,DATA_DIR:dir,PORT:String(appSocket.port),BIND:'127.0.0.1',SITE_ONLY:'0',
+  PUBLIC_ORIGIN:'https://127.0.0.1:'+appSocket.port,ADMIN_DIGEST:createHash('sha256').update(secret).digest('hex'),RESUME_BROADCAST:'1'}
  const headers={Authorization:'Basic '+Buffer.from(secret).toString('base64'),'X-247':'1',Origin:env.PUBLIC_ORIGIN}
- const url='http://127.0.0.1:33261'
+ const url='http://127.0.0.1:'+appSocket.port
  let app
  const start=async()=>{
   app=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
@@ -357,6 +378,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  t.after(async()=>{await halt();rmSync(dir,{recursive:true,force:true,maxRetries:5})})
  const post=(path,data={},h=headers)=>fetch(url+'/api/'+path,{headers:h,method:'POST',body:JSON.stringify(data)})
  const state=async()=> (await fetch(url+'/api/state',{headers})).json()
+ await appSocket.release()
  await start()
  for(const path of ['/launch.js','/api/receivers','/api/workflow','/workflow.js','/api/state','/dashboard','/source','/api/health','/video/1'])assert.equal((await fetch(url+path)).status,401)
  assert.equal((await fetch(url+'/api/diagnostics',{headers})).status,404)
@@ -372,7 +394,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal((await fetch(url+'/api/state',{headers:{Authorization:'Basic YWJj'}})).status,401)
  await halt()
  const file=join(dir,'state.json')
- const fixture={videos:[{id:'fixture'}],outputs:[{id:'o',name:'mock',url:'rtmp://127.0.0.1:33262/live/test'}]}
+ const fixture={videos:[{id:'fixture'}],outputs:[{id:'o',name:'mock',url:'rtmp://127.0.0.1:'+rtmp.port+'/live/test'}]}
  const saved=()=>JSON.parse(readFileSync(file,'utf8'))
  // A missing clip during restart must not leave a latent broadcast that
  // targets destinations edited by the operator while the room looks idle.
@@ -408,6 +430,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  await halt()
  // Start a fresh receiver only after terminating the original sender. Decode
  // past two loops of our one-second clip, independently of the job counter.
+ await rtmp.release()
  const receiver=spawn('ffmpeg',['-nostdin','-v','error','-listen','1','-timeout','15',
   '-analyzeduration','200000','-i',fixture.outputs[0].url,'-t','2.5',
   '-map','0:v:0','-map','0:a:0','-threads','1','-f','framecrc','pipe:1'],
