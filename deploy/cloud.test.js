@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import {createServer} from 'node:net'
+import {setTimeout as delay} from 'node:timers/promises'
 import {spawn,execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
@@ -170,10 +172,10 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  let app
  const start=async()=>{
   app=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
-  await once(app.stdout,'data')
+  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Cloud app exited before startup')})])
  }
  const halt=async()=>{if(app?.exitCode===null){app.kill();await once(app,'exit')}}
- t.after(async()=>{await halt();rmSync(dir,{recursive:true,force:true})})
+ t.after(async()=>{await halt();rmSync(dir,{recursive:true,force:true,maxRetries:5})})
  const post=(path,data={},h=headers)=>fetch(url+'/api/'+path,{headers:h,method:'POST',body:JSON.stringify(data)})
  const state=async()=> (await fetch(url+'/api/state',{headers})).json()
  await start()
@@ -220,12 +222,41 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal((await state()).jobs.length,0)
  assert.equal((await post('start',{review:(await state()).review})).status,200)
  assert.equal(saved().broadcast,true)
- await halt();await start()
+ // Make sure the first FFmpeg process has exited before starting a listener.
+ // On Windows, killing the Node parent alone can leave a child running.
+ for(let i=0;i<100&&(await state()).jobs[0]?.status!=='retrying';i++)await delay(50)
+ assert.equal((await state()).jobs[0]?.status,'retrying')
+ await halt()
+ // Start a fresh receiver only after terminating the original sender. Decode
+ // past two loops of our one-second clip, independently of the job counter.
+ const receiver=spawn('ffmpeg',['-nostdin','-v','error','-listen','1','-timeout','15',
+  '-analyzeduration','200000','-i',fixture.outputs[0].url,'-t','2.5',
+  '-map','0:v:0','-map','0:a:0','-threads','1','-f','framecrc','pipe:1'],
+  {stdio:['ignore','pipe','inherit'],timeout:25000})
+ t.after(()=>{if(receiver.exitCode===null)receiver.kill()})
+ let frames=''
+ receiver.stdout.on('data',chunk=>{frames+=chunk})
+ const closed=once(receiver,'close')
+ await start()
  assert.equal((await state()).jobs.length,1)
+ assert.equal((await closed)[0],0,'RTMP receiver did not finish decoding')
+ assert.ok((frames.match(/^0,/gm)||[]).length>50,'decoded video must cross two loop boundaries')
+ assert.ok((frames.match(/^1,/gm)||[]).length>94,'decoded audio must cross two loop boundaries')
  assert.equal((await post('stop')).status,200)
  assert.equal(saved().broadcast,false)
- await halt();await start()
+ await halt()
+ // The receiver just disconnected. Neither a pending retry nor a fresh
+ // process should open another connection after an explicit Stop.
+ let attempts=0
+ const guard=createServer(socket=>{attempts++;socket.destroy()})
+ t.after(()=>guard.close())
+ guard.listen(Number(new URL(fixture.outputs[0].url).port),'127.0.0.1')
+ await once(guard,'listening')
+ await start()
+ assert.equal((await state()).mode,'idle')
+ await delay(2500)
  assert.equal((await state()).jobs.length,0)
+ assert.equal(attempts,0)
 })
 
 const found={name:'stream-247',labels:{app:'stream247'},public_net:{ipv4:{ip:'192.0.2.1'}}}
