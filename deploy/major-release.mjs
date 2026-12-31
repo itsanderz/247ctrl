@@ -26,9 +26,10 @@ export function authorize(env,release=version){
   'Requires a manually confirmed first run for the matching vX.0.0 release tag')
 }
 
-export function fixtures(){
+export function fixtures({requirePin=true}={}){
  const payload=read('payload.js')
- check(payload.startsWith('const installerReady=true\nconst cloudInit='),'Inactive guided deployment pin')
+ check(/^const installerReady=(true|false)\nconst cloudInit=/.test(payload),'Malformed deployment payload')
+ if(requirePin)check(payload.startsWith('const installerReady=true\n'),'Inactive guided deployment pin')
  const pass=randomBytes(24).toString('base64url')
  const digest=createHash('sha256').update('247:'+pass).digest('hex')
  const installer=JSON.parse(payload.split('const cloudInit=')[1])

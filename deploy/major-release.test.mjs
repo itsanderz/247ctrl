@@ -26,7 +26,10 @@ test('only an explicitly confirmed, first manual dispatch on the matching stable
 })
 
 test('offline preflight packs the actual installer, isolated receiver and two synthetic clips',()=>{
- const {clips,pass,sender,receiver}=fixtures()
+ // Runtime changes are tested before their Git SHA can be pinned. Only this
+ // local packaging check may inspect a disabled installer.
+ if(read('payload.js').startsWith('const installerReady=false'))assert.throws(()=>fixtures(),/Inactive/)
+ const {clips,pass,sender,receiver}=fixtures({requirePin:false})
  assert.deepEqual(clips.map(c=>c.name),['Night','Day'])
  assert.ok(clips.every(c=>c.bytes.length>10000))
  assert.notDeepEqual(clips[0].bytes,clips[1].bytes)
