@@ -57,3 +57,13 @@ test('a static slate with sound lasting exactly the default threshold is flagged
  assert.deepEqual(result.suggestions,[{start:0,end:15,duration:15,reasons:['freeze']}])
  assert.deepEqual(result.suggestedKeeps,[])
 })
+
+test('simultaneous silence and freeze markers close at EOF without a supplied duration',async t=>{
+ const file=recording(t,'color=c=navy',4,['-af','volume=0'])
+ const scan=await detectDeadAir(file,{minDuration:1})
+ for(const ranges of [scan.silences,scan.freezes]){
+  assert.equal(ranges.length,1)
+  assert.equal(ranges[0].start,0)
+  assert.ok(Math.abs(ranges[0].end-4)<0.1)
+ }
+})

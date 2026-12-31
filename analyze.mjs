@@ -5,7 +5,7 @@ const run=promisify(execFile)
 
 // Keep the original audio-only report intact. A still picture can be an
 // intentional slide, so combined suggestions are for manual review only.
-function intervals(stderr,kind,minSec,total){
+function intervals(metadata,kind,minSec,total){
  const gaps=[]
  let start=null
  function finish(end){
@@ -14,8 +14,8 @@ function intervals(stderr,kind,minSec,total){
   if(end-start>=minSec-0.01)gaps.push({start:+start.toFixed(2),end:+end.toFixed(2),duration:+(end-start).toFixed(2)})
   start=null
  }
- for(const line of stderr.split('\n')){
-  const event=line.match(/^\[(?:Parsed_)?(?:silencedetect|freezedetect)[^\]]*\]\s+(?:lavfi\.freezedetect\.)?(silence|freeze)_(start|end):\s*([-+\d.eE]+)/)
+ for(const line of metadata.split(/\r?\n/)){
+  const event=line.match(/^lavfi\.(?:freezedetect\.)?(silence|freeze)_(start|end)=([-+\d.eE]+)$/)
   if(!event||event[1]!==kind||!Number.isFinite(+event[3]))continue
   if(event[2]==='start')start=Math.max(0,+event[3])
   else finish(+event[3])
@@ -60,16 +60,23 @@ export async function detectDeadAir(file,{noiseDb=-42,minDuration=15,totalDurati
  // At 1 fps a final 15 s slate has only 14 s between its first and last
  // samples. Open a candidate one frame early and check its full span above.
  const freezeThreshold=Math.max(0.5,minSec-1)
- const {stderr}=await run('ffmpeg',[
-  '-nostdin','-hide_banner','-nostats','-protocol_whitelist','file','-threads','2','-filter_threads','1',
+ // Human-readable diagnostics can interleave with the muxer's header on
+ // stderr. Print only the four filter keys as structured records on stdout.
+ const markers=(filter,key)=>['start','end'].map(edge=>
+  `${filter}=mode=print:key=lavfi.${key}_${edge}:file='pipe\\:1':direct=1`).join(',')
+ const {stdout}=await run('ffmpeg',[
+  '-nostdin','-v','error','-nostats','-protocol_whitelist','file','-threads','2','-filter_threads','1',
+  ...totalDuration>0?[]:['-progress','pipe:1'],
   '-i',file,'-map','0:v:0?','-map','0:a:0?',
-  '-vf',`fps=1,scale=160:90:flags=fast_bilinear,format=gray,freezedetect=n=-55dB:d=${freezeThreshold}`,
-  '-af',`silencedetect=noise=${db}dB:d=${minSec}`,
+  '-vf',`fps=1,scale=160:90:flags=fast_bilinear,format=gray,freezedetect=n=-55dB:d=${freezeThreshold},${markers('metadata','freezedetect.freeze')}`,
+  '-af',`silencedetect=noise=${db}dB:d=${minSec},${markers('ametadata','silence')}`,
   '-f','null','-'
  ],{signal,timeout:10*60*1000,maxBuffer:8*1024*1024,killSignal:'SIGKILL'})
 
- const silences=intervals(stderr,'silence',minSec,totalDuration)
- const freezes=intervals(stderr,'freeze',minSec,totalDuration)
+ // An interval that reaches EOF has no following frame to carry an end key.
+ const end=totalDuration>0?totalDuration:Number([...stdout.matchAll(/^out_time_us=(\d+)/gm)].at(-1)?.[1]||0)/1e6
+ const silences=intervals(stdout,'silence',minSec,end)
+ const freezes=intervals(stdout,'freeze',minSec,end)
  const totalSilenceSeconds=+silences.reduce((s,x)=>s+x.duration,0).toFixed(2)
  const keptRanges=complements(silences,totalDuration)
  const bestSegment=keptRanges.slice().sort((a,b)=>b.duration-a.duration)[0]||null
