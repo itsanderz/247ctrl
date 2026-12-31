@@ -104,6 +104,29 @@ class Client247:
     def retry_output(self, output_id: str) -> Dict[str, Any]:
         return self._request("POST", "/api/retry", {"id": output_id})
 
+    def archive(self, command: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if command is not None:
+            return self._request("POST", "/api/archive", command, default_timeout=86400)
+        return self._request("GET", "/api/archive")
+
+    def program(self, command: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if command is not None:
+            return self._request("POST", "/api/program", command)
+        return self._request("GET", "/api/program")
+
+    def desk(self, command: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if command is not None:
+            return self._request("POST", "/api/desk", command, default_timeout=86400)
+        return self._request("GET", "/api/desk")
+
+    def youtube(self, command: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", "/api/youtube", command, default_timeout=120)
+
+    def chat(self, command: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if command is not None:
+            return self._request("POST", "/api/chat", command, default_timeout=30)
+        return self._request("GET", "/api/chat")
+
     def workflow(self) -> Dict[str, Any]:
         return self._request("GET", "/api/workflow")
 

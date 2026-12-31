@@ -96,6 +96,40 @@ export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
+// One gate for all encoded versions. A failed/cancelled warm-up invalidates
+// the whole switch. No reader retires its current source before commit.
+export function replaceReaders(entries,commit,done,options){
+ const members=[]
+ let finished=false
+ function abort(cancelled=false){
+  if(finished)return
+  finished=true
+  for(const member of members)member.cancel()
+  done(false,cancelled)
+ }
+ const group={
+  join(member){members.push(member)},
+  switch(){
+   if(finished)return
+   if(members.length!==entries.length||!members.every(m=>m.ready())){
+    if(options.when==='now'&&!members.every(m=>m.held()))return
+    return abort()
+   }
+   try{commit()}catch{return abort()}
+   finished=true
+   for(const member of members)member.adopt()
+   done(true)
+   for(const member of members)member.release()
+  }
+ }
+ try{
+  for(const {reader,path} of entries){
+   reader.replace(path,()=>{},(ok,cancelled)=>{if(!ok)abort(cancelled)},{...options,group})
+   if(finished)break
+  }
+ }catch(e){abort();throw e}
+}
+
 export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false,resume=null){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
  if(rehearse&&url)state.drill='waiting'
@@ -109,11 +143,25 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  const live={}
  // Warm an isolated reader. Only publish after both tracks and a compatible
  // keyframe arrive. The old reader remains the recovery path until commit.
- function replace(path,commit,done,{when='now',at,clips=[],persistent=false,restore=false}={}){
+ function replace(path,commit,done,{when='now',at,clips=[],persistent=false,restore=false,group}={}){
   if(stopped||pending||!restore&&state.backup!=='ready')throw Error('Wait for the current playlist to be ready.')
   if(when==='end'&&!state.clip)throw Error('The current clip length is unknown. Use Apply now.')
   const candidate={clips}
-  const task=pending={candidate,commit,done,when,path,at}
+  const task=pending={candidate,commit,done,when,path,at,group}
+  if(group)group.join({
+   cancel:()=>reject(candidate,true),
+   held:()=>!!candidate.held,
+   ready:()=>pending===task&&candidate.held?.length&&candidate.proc?.exitCode===null&&
+    state.backup==='ready'&&matches(candidate),
+   adopt:()=>adopt(candidate),
+   release:()=>{
+    candidate.v=candidate.a=performance.now()
+    candidate.epoch=performance.now()-candidate.clock
+    candidate.buffer=candidate.held
+    candidate.held=null
+    drain(candidate)
+   }
+  })
   state.pending={id:randomUUID(),when,persistent,at:when==='time'?at:null}
   state.update='scheduled'
   if(when==='time')arm(task)
@@ -145,7 +193,10 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   const timed=pending?.when==='time'&&Date.now()>=pending.at
   if(timed||boundary&&pending?.when==='end'){
    const next=pending.candidate
-   if(next.held?.length&&s.video&&s.audio){
+   if(pending.group){
+    pending.group.switch()
+    if(s.retired)return
+   }else if(next.held?.length&&s.video&&s.audio){
     const held=next.held
     next.held=null
     next.v=next.a=performance.now()
@@ -215,11 +266,17 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   state.update=cancelled?'cancelled':'rejected'
   task.done(false,cancelled)
  }
+ function matches(s){
+  const a=vod.video&&avc(vod.video),b=s.video&&avc(s.video)
+  return a&&b&&a.equals(b)&&vod.audio&&s.audio&&config(vod.audio).equals(config(s.audio))
+ }
  function activate(s){
+  if(!matches(s))return reject(s)
+  try{pending.commit()}catch{return reject(s)}
+  adopt(s)
+ }
+ function adopt(s){
   const task=pending
-  const a=vod.video&&avc(vod.video),b=avc(s.video)
-  if(!a||!b||!a.equals(b)||!vod.audio||!config(vod.audio).equals(config(s.audio)))return reject(s)
-  try{task.commit()}catch{return reject(s)}
   clearPlan(task)
   retire(vod)
   if(active===vod)active=null
@@ -307,9 +364,10 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   s.clock=Math.max(s.clock,pts)
   if(s===pending?.candidate){
    if(!key||!ready(s,now))return
-   if(pending.when!=='now'){
+   if(pending.when!=='now'||pending.group){
     s.held=[t]
     s.proc.stdout.pause()
+    if(pending.when==='now')pending.group.switch()
     return
    }
    activate(s)

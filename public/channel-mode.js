@@ -15,7 +15,7 @@
   localStorage.setItem('247_ui_mode',channel?'channel':'studio')
   window.syncStudio?.(channel)
  }
- const panels=new Map([['automation','Autopilot'],['protection','Shield'],['events','Activity'],['channelTools','Channel tools'],['custom','Custom destination']])
+ const panels=new Map([['archive','Archive'],['automation','Autopilot'],['protection','Shield'],['events','Activity'],['channelTools','Channel tools'],['custom','Custom destination']])
  function route(){
   const id=location.hash.slice(1),target=document.getElementById(id)
   const pane=panels.has(id)?id:''
@@ -56,6 +56,7 @@
  <nav id="cmNav" aria-label="Channel navigation">
   <div class="cmNavLabel">Workspace</div>
   <a href="#room" aria-current="page">${svg('room',18)} Control room</a>
+  <a href="#archive">${svg('archive',18)} Archive</a>
   <a href="#playlist">${svg('playlist',18)} Playlist <span id="cmNavCount"></span></a>
   <a href="#destinations">${svg('signal',18)} Destinations</a>
   <a href="#automation">${svg('calendar',18)} Autopilot</a>
@@ -205,6 +206,7 @@
   <button class="close icon" aria-label="Close" data-dismiss>${svg('close',18)}</button><h2 id="cmActionsTitle">Recording</h2><p id="cmFileInfo" class="cmSub"></p>
   <div id="cmActionList"></div>
  </dialog>
+ <section id="archive" aria-label="Archive tools"></section>
  <section id="channelTools" tabindex="-1"><h2>Channel tools</h2><div class="cmTools">
 <details class="cmTool"><summary>${svg('sliders',18)}Channel identity, chat &amp; affiliate links</summary><div class="cmPanel">    <form id="cmSettingsForm" style="display:grid;gap:10px">
      <div class="cmRow">
@@ -1642,7 +1644,7 @@
   $('cmClosePoll').hidden=!poll
   if(poll){
    const [a,b]=poll.options
-   $('cmPollStatus').textContent='Live vote ('+poll.totalVotes+'): 1. '+a.name+' ('+a.pct+'%) vs 2. '+b.name+' ('+b.pct+'%)'+(s.chatVoterStatus?' · Twitch chat: '+s.chatVoterStatus:'')
+   $('cmPollStatus').textContent='Live vote ('+poll.totalVotes+'): 1. '+a.name+' ('+a.pct+'%) vs 2. '+b.name+' ('+b.pct+'%)'+(poll.closes?' · closes '+new Date(poll.closes).toLocaleTimeString():'')+(s.chatVoterStatus?' · Chat · '+s.chatVoterStatus:'')
   }
 
 

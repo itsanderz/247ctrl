@@ -17,6 +17,16 @@
 #pilot select,#pilot input:not([type=checkbox]):not([hidden]){appearance:auto;min-width:0;width:100%;height:44px;border-radius:8px;border:1px solid var(--wf-input);background:var(--paper,#101016);color:var(--wf-ink);margin-top:6px;padding:4px 8px;font:inherit;color-scheme:dark}
 #pilot #wfPreset,#pilot .wfBar label{width:auto;max-width:100%;margin:0}
 #pilot #wfTrace{margin:16px 0;scroll-margin-top:160px}
+#wfVisits{margin-bottom:16px;padding:16px;background:var(--wf-surface);color:var(--wf-ink);border-radius:12px}
+#wfLineup{list-style:none;margin:16px 0 0;padding:0;font-size:14px;line-height:1.5}
+#wfLineup li{display:grid;grid-template-columns:64px minmax(0,1fr);padding:8px 0;border-top:1px solid var(--wf-edge)}
+#wfLineup b{font:500 14px/1.5 Mono,monospace}
+#wfCompare:focus-visible{outline:2px solid var(--wf-accent);outline-offset:4px}
+@container (min-width:800px){
+ #wfLineup{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
+ #wfLineup li{display:block;padding-bottom:0}
+ #wfLineup b{display:block;margin-bottom:4px}
+}
 #pilot #wfNotice:not(:empty){margin-top:12px;color:var(--warn,#f9cf95)}
 #pilot #wfFiles{margin:16px 0 0;border-color:var(--wf-edge);padding:0}
 #pilot #wfFiles .wfBar{justify-content:flex-start;gap:8px;margin-top:12px}

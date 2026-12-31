@@ -1,4 +1,6 @@
 data
+output/playwright
+research
 .fonts
 .git
 *.log

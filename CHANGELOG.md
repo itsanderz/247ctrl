@@ -4,11 +4,17 @@
 
 - After a reboot, guided setup restores a pending certificate retry before downloading packages. Waiting for the issuer no longer uses up the installer's restart allowance.
 
+- Prepared qualities now switch together for edits, votes and scheduled blocks. Combined chat supports optional TikFinity and confirmed replies to one room at a time. YouTube outputs can manage one-off, daily or weekly events with a matching reusable stream.
+
 - If a newly assigned IP has reached its certificate limit, guided setup waits for the retry time reported by the certificate authority and resumes automatically.
 
 - Guided setup checks for unfinished Ubuntu package transactions after a reboot, repairs missing dependencies without allowing removals, and verifies package health before starting the stream service.
 
+- Archive adds a private review inbox, multi-section replay edits, Twitch discovery, reusable playlists, scheduled blocks and boundary voting. Delivery adds per-output versions, optional Twitch metadata, receiver picture comparisons and a separate heartbeat observer. Connected chat readers can share a private conversation view.
+
 - Guided setup reuses verified downloads after a reboot and writes replacement files before switching them into place. An interrupted package installation can resume without manual repair.
+
+- Autopilot can preview what a returning viewer would see over seven days. Choose Weekly variety for an always-on channel to shift repeat times without cutting episodes or restarting playback between passes.
 
 - Silent publisher stalls now count from the last media progress when reporting recovery time. Channel mode keeps the warning visible during a receiver recheck and after a reconnect until a new sample confirms healthy playback.
 

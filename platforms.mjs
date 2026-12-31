@@ -172,7 +172,7 @@ export function parseTwitchVoteLine(raw){
 }
 
 // Parse Kick Pusher WebSocket ChatMessageEvent payload.
-export function parseKickChatMessage(rawFrame){
+export function parseKickChatMessage(rawFrame,onMessage){
  let frame
  try{frame=typeof rawFrame==='string'?JSON.parse(rawFrame):rawFrame}catch{return null}
  if(!frame||frame.event!=='App\\Events\\ChatMessageEvent')return null
@@ -181,17 +181,19 @@ export function parseKickChatMessage(rawFrame){
   try{payload=JSON.parse(payload)}catch{return null}
  }
  const user=payload?.sender?.slug||payload?.sender?.username||'kick_viewer'
+ if(payload?.content)onMessage?.({user,text:payload.content,remoteId:payload.id})
  return parseChatCommand(payload?.content||'',user)
 }
 
 // Parse YouTube Live Chat API item into a unified command.
-export function parseYouTubeChatItem(item){
+export function parseYouTubeChatItem(item,onMessage){
  const text=item?.snippet?.displayMessage||item?.snippet?.textMessageDetails?.messageText||''
  const user=item?.authorDetails?.channelId||item?.authorDetails?.displayName||'yt_viewer'
+ if(text)onMessage?.({user,text,display:item?.authorDetails?.displayName,remoteId:item.id})
  return parseChatCommand(text,user)
 }
 
-export function createChatVoter(channel,{onVote,onRate,onReact,onStatus,WebSocketImpl=globalThis.WebSocket}={}){
+export function createChatVoter(channel,{onVote,onRate,onReact,onMessage,onStatus,WebSocketImpl=globalThis.WebSocket}={}){
  const clean=String(channel||'').trim().toLowerCase().replace(/^@/,'')
  if(!/^[a-z0-9_]{1,25}$/.test(clean))throw Error('Enter a valid Twitch channel login for chat voting.')
  if(typeof WebSocketImpl!=='function')throw Error('WebSocket runtime unavailable.')
@@ -206,6 +208,7 @@ export function createChatVoter(channel,{onVote,onRate,onReact,onStatus,WebSocke
    const nick='justinfan'+Math.floor(10000+Math.random()*89999)
    ws.send('PASS SCHMOOPIIE\r\n')
    ws.send('NICK '+nick+'\r\n')
+   ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands\r\n')
    ws.send('JOIN #'+clean+'\r\n')
    onStatus?.('connected')
   })
@@ -213,7 +216,14 @@ export function createChatVoter(channel,{onVote,onRate,onReact,onStatus,WebSocke
    const lines=String(ev.data||'').split('\r\n')
    for(const line of lines){
     if(line.startsWith('PING')){try{ws.send('PONG :tmi.twitch.tv\r\n')}catch{};continue}
-    const cmd=parseTwitchChatCommand(line)
+    if(stopped)return
+    const prefix=line.startsWith('@')?line.indexOf(' '):-1
+    const tags=new URLSearchParams(line.slice(1,prefix).replaceAll(';','&'))
+    const raw=line.slice(prefix+1)
+    const m=/^:([a-z0-9_]+)![^ ]+ PRIVMSG #([a-z0-9_]+) :(.+)$/i.exec(raw)
+    if(!m||m[2].toLowerCase()!==clean)continue
+    onMessage?.({user:m[1],text:m[3],room:prefix>0?tags.get('room-id'):null,remoteId:prefix>0?tags.get('id'):null})
+    const cmd=parseTwitchChatCommand(raw)
     if(!cmd)continue
     if(cmd.type==='vote')onVote?.({user:cmd.user,choice:cmd.choice})
     else if(cmd.type==='rate')onRate?.({user:cmd.user,stars:cmd.stars})
@@ -242,7 +252,7 @@ export function createChatVoter(channel,{onVote,onRate,onReact,onStatus,WebSocke
 }
 
 // Zero-OAuth Kick Pusher WebSocket Chat Listener (accepts numeric chatroom ID or channel slug).
-export function createKickChatVoter(channelOrId,{onVote,onRate,onReact,onStatus,WebSocketImpl=globalThis.WebSocket,request=fetch}={}){
+export function createKickChatVoter(channelOrId,{onVote,onRate,onReact,onMessage,onStatus,WebSocketImpl=globalThis.WebSocket,request=fetch}={}){
  const clean=String(channelOrId||'').trim().toLowerCase().replace(/^@/,'')
  if(!/^[a-z0-9_-]{1,36}$/.test(clean))throw Error('Enter a valid Kick channel slug or numeric chatroom ID.')
  if(typeof WebSocketImpl!=='function')throw Error('WebSocket runtime unavailable.')
@@ -279,7 +289,8 @@ export function createKickChatVoter(channelOrId,{onVote,onRate,onReact,onStatus,
     try{
      const parsed=JSON.parse(raw)
      if(parsed.event==='pusher:ping'){ws.send(JSON.stringify({event:'pusher:pong',data:{}}));return}
-     const cmd=parseKickChatMessage(parsed)
+     if(stopped)return
+     const cmd=parseKickChatMessage(parsed,msg=>onMessage?.({...msg,room:clean}))
      if(!cmd)return
      if(cmd.type==='vote')onVote?.({user:cmd.user,choice:cmd.choice})
      else if(cmd.type==='rate')onRate?.({user:cmd.user,stars:cmd.stars})
@@ -314,22 +325,26 @@ export function createKickChatVoter(channelOrId,{onVote,onRate,onReact,onStatus,
 }
 
 // YouTube Live Chat API Listener (accepts either a liveChatId or 11-char YouTube Video ID).
-export function createYouTubeChatVoter(videoOrChatId,{apiKey='',onVote,onRate,onReact,onStatus,request=fetch,pollIntervalMs=5000}={}){
+export function createYouTubeChatVoter(videoOrChatId,{apiKey='',google,onVote,onRate,onReact,onMessage,onStatus,request=fetch,pollIntervalMs=5000}={}){
  const clean=String(videoOrChatId||'').trim()
  if(!/^[a-zA-Z0-9._-]{8,140}$/.test(clean))throw Error('Enter a valid YouTube Video ID or Live Chat ID.')
- if(!apiKey){
+ if(!apiKey&&!google){
   onStatus?.('needs-api-key')
   return {channel:clean,stop(){onStatus?.('stopped')}}
  }
  let stopped=false,timer=null,pageToken='',liveChatId=clean.length===11?'':clean
  const seen=new Set()
 
+ async function read(path,params){
+  if(google)return google(path,params)
+  const u='https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams({...params,key:apiKey})
+  const r=await request(u,{redirect:'error',signal:AbortSignal.timeout(10000)})
+  if(!r.ok)throw Error('YouTube chat lookup failed.')
+  return r.json()
+ }
  async function resolveChatId(){
   if(liveChatId)return liveChatId
-  const u=`https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(clean)}&key=${encodeURIComponent(apiKey)}`
-  const r=await request(u,{redirect:'error',signal:AbortSignal.timeout(10000)})
-  if(!r.ok)throw Error('YouTube video lookup failed ('+r.status+').')
-  const d=await r.json()
+  const d=await read('videos',{part:'liveStreamingDetails',id:clean})
   const cid=d?.items?.[0]?.liveStreamingDetails?.activeLiveChatId
   if(!cid)throw Error('No active YouTube live chat found for that video.')
   liveChatId=cid
@@ -342,10 +357,8 @@ export function createYouTubeChatVoter(videoOrChatId,{apiKey='',onVote,onRate,on
   try{
    const cid=await resolveChatId()
    if(stopped)return
-   const u=`https://www.googleapis.com/youtube/v3/liveChat/messages?liveChatId=${encodeURIComponent(cid)}&part=snippet,authorDetails&key=${encodeURIComponent(apiKey)}${pageToken?'&pageToken='+encodeURIComponent(pageToken):''}`
-   const r=await request(u,{redirect:'error',signal:AbortSignal.timeout(10000)})
-   if(!r.ok)throw Error('YouTube chat poll failed ('+r.status+').')
-   const d=await r.json()
+   const d=await read('liveChat/messages',{liveChatId:cid,part:'snippet,authorDetails',...(pageToken?{pageToken}:{})})
+   if(stopped)return
    onStatus?.('connected')
    pageToken=d.nextPageToken||pageToken
    nextDelay=Math.max(1500,Math.min(30000,Number(d.pollingIntervalMillis)||pollIntervalMs))
@@ -353,7 +366,8 @@ export function createYouTubeChatVoter(videoOrChatId,{apiKey='',onVote,onRate,on
     const id=item.id
     if(id&&seen.has(id))continue
     if(id){seen.add(id);if(seen.size>500)seen.delete(seen.values().next().value)}
-    const cmd=parseYouTubeChatItem(item)
+    if(stopped)return
+    const cmd=parseYouTubeChatItem(item,msg=>onMessage?.({...msg,room:cid}))
     if(!cmd)continue
     if(cmd.type==='vote')onVote?.({user:cmd.user,choice:cmd.choice})
     else if(cmd.type==='rate')onRate?.({user:cmd.user,stars:cmd.stars})
@@ -379,7 +393,7 @@ export function createYouTubeChatVoter(videoOrChatId,{apiKey='',onVote,onRate,on
 }
 
 // Unified Cross-Platform Chat Hub: runs Twitch + Kick + YouTube simultaneously into one room.
-export function createChatHub({twitchChannel='',kickChannel='',youtubeChatId='',youtubeApiKey='',onVote,onRate,onReact,onStatus,WebSocketImpl=globalThis.WebSocket,request=fetch}={}){
+export function createChatHub({twitchChannel='',kickChannel='',youtubeChatId='',youtubeApiKey='',google,onVote,onRate,onReact,onMessage,onStatus,WebSocketImpl=globalThis.WebSocket,request=fetch}={}){
  const status={twitch:'',kick:'',youtube:''}
  const listeners=[]
  const emitStatus=()=>onStatus?.({...status})
@@ -387,6 +401,7 @@ export function createChatHub({twitchChannel='',kickChannel='',youtubeChatId='',
  const bind=(platform,fn)=>{
   try{
    const inst=fn({
+    onMessage:msg=>onMessage?.({...msg,platform}),
     onVote:({user,choice})=>onVote?.({platform,user:`${platform}:${user}`,choice}),
     onRate:({user,stars})=>onRate?.({platform,user:`${platform}:${user}`,stars}),
     onReact:({kind})=>onReact?.({platform,kind}),
@@ -401,7 +416,7 @@ export function createChatHub({twitchChannel='',kickChannel='',youtubeChatId='',
 
  if(twitchChannel)bind('twitch',cb=>createChatVoter(twitchChannel,{...cb,WebSocketImpl}))
  if(kickChannel)bind('kick',cb=>createKickChatVoter(kickChannel,{...cb,WebSocketImpl,request}))
- if(youtubeChatId)bind('youtube',cb=>createYouTubeChatVoter(youtubeChatId,{...cb,apiKey:youtubeApiKey,request}))
+ if(youtubeChatId)bind('youtube',cb=>createYouTubeChatVoter(youtubeChatId,{...cb,apiKey:youtubeApiKey,google,request}))
 
  return {
   key:JSON.stringify([twitchChannel,kickChannel,youtubeChatId,Boolean(youtubeApiKey)]),

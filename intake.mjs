@@ -37,10 +37,11 @@ export function intake(dir){
  function begin({name,size,preset}){
   expire()
   ensure(typeof name==='string'&&name.length<=255&&Number.isSafeInteger(size)&&size>0&&size<=1e11,'Choose a video up to 100 GB.')
-  ensure(['auto','original','1080','720'].includes(preset),'Choose an upload quality.')
+  ensure(['auto','original','1080','720','review'].includes(preset),'Choose an upload quality.')
   const m=read()
   if(m){
    ensure(m.name===name&&m.size===size,'Another upload is paused. Resume it or discard it first.')
+   ensure((m.preset==='review')===(preset==='review'),'Resume from the original upload screen or discard the paused upload.')
    save({...m,preset})
    return {...withHashes(m),preset,block}
   }

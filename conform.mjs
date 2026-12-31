@@ -24,7 +24,7 @@ export function profileOf(v,a){
 }
 
 export async function probeAny(file){
- const {stdout}=await run('ffprobe',[...PROBE_IN,'-show_streams','-show_format','-of','json',file],{timeout:30000})
+ const {stdout}=await run('ffprobe',[...PROBE_IN,'-show_data_hash','sha256','-show_streams','-show_format','-of','json',file],{timeout:30000})
  const {streams,format}=JSON.parse(stdout)
  const v=streams.find(x=>x.codec_type==='video'&&!x.disposition?.attached_pic)
  const a=streams.find(x=>x.codec_type==='audio')
@@ -57,7 +57,7 @@ export function needsConform(info,targetProfile){
 // Silently conform any video (MP4/MKV/MOV/WebM, mismatched FPS, audio, timescale,
 // or missing audio track) into the exact H.264/AAC profile required by Clip 1 so
 // stream-copy playout works seamlessly without rejecting the creator's library.
-export async function conform(source,output,targetProfile=null,signal){
+export async function conform(source,output,targetProfile=null,signal,keeps=null,kbps=0,frames=null){
  source=resolve(source);output=resolve(output)
  const info=await probeAny(source)
  const target=parseProfile(targetProfile)
@@ -90,7 +90,21 @@ export async function conform(source,output,targetProfile=null,signal){
   filters.push('apad=whole_dur='+pictureSeconds,'atrim=duration='+pictureSeconds)
   af='[0:'+info.a.index+']'+filters.join(',')
  }else af=`anullsrc=r=${sampleRate}:cl=${channels===1?'mono':'stereo'}:d=${pictureSeconds}`
- const graph='[0:'+info.v.index+']'+vf+'[picture];'+af+'[sound]'
+ // Apply the same reviewed timeline to both normalized tracks. Selection
+ // runs after frame-rate conversion so dropped intervals leave no time gaps.
+ const ranges=keeps?.map(({start,end})=>'gte(t,'+start+')*lt(t,'+end+')').join('+')
+ const videoEdit=ranges?",select='"+ranges+"',setpts=N/FRAME_RATE/TB":''
+ const trim=({start,end})=>'atrim=start='+start+':end='+end+',asetpts=PTS-STARTPTS'
+ let sound=af
+ if(keeps?.length===1)sound+=','+trim(keeps[0])
+ if(keeps?.length>1){
+  const pins=prefix=>keeps.map((_,i)=>'['+prefix+i+']').join('')
+  sound+=',asplit='+keeps.length+pins('a')+';'
+  sound+=keeps.map((range,i)=>'[a'+i+']'+trim(range)+'[t'+i+'];').join('')
+  sound+=pins('t')+'concat=n='+keeps.length+':v=0:a=1'
+ }
+ const frameLimit=frames?',trim=end_frame='+frames:''
+ const graph='[0:'+info.v.index+']'+vf+videoEdit+frameLimit+'[picture];'+sound+'[sound]'
 
  try{
   const before=(await stat(source)).size
@@ -99,7 +113,7 @@ export async function conform(source,output,targetProfile=null,signal){
    '-filter_complex_threads','2','-filter_complex',graph,'-map','[picture]','-map','[sound]',
    '-map_metadata','-1','-map_chapters','-1',
    '-r',fpsExpr,
-   '-c:v','libx264','-threads','2','-preset','veryfast','-crf','20','-pix_fmt','yuv420p',
+   '-c:v','libx264','-threads','2','-preset','veryfast',...(kbps?['-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',kbps*2+'k']:['-crf','20']),'-pix_fmt','yuv420p',
    '-g',String(gop),'-keyint_min',String(gop),'-sc_threshold','0',
    '-video_track_timescale',String(timescale),
    '-c:a','aac','-profile:a','aac_low','-ac',String(channels),'-ar',String(sampleRate),'-b:a','160k',

@@ -1,3 +1,9 @@
+import {createEvents,youtubeOutput} from './youtube-events.mjs'
+import {createServices,serviceEnvironment,tikTokReader} from './channel-services.mjs'
+import {createDesk} from './operations.mjs'
+import {renditions} from './renditions.mjs'
+import {createProgram} from './program.mjs'
+import {createArchive} from './archive.mjs'
 import {trimPlan,cut,incidents,outbox} from './studio.mjs'
 import {audit,identity,journal,prepareQueue,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
@@ -8,7 +14,7 @@ import {prepare,inspect} from './prepare.mjs'
 import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify,dueReceiver} from './supervisor.js'
-import {createRelay} from './relay.js'
+import {createRelay,replaceReaders} from './relay.js'
 import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './playlists.mjs'
 import {advancing,bookmark,playoutGate,recordingKey} from './playout.mjs'
 import {createVault} from './vault.mjs'
@@ -63,6 +69,12 @@ function authorized(header=''){
  const digest=createHash('sha256').update(Buffer.from(header.slice(6),'base64')).digest()
  return timingSafeEqual(digest,Buffer.from(verifier,'hex'))
 }
+const credentials={clientId:process.env.TWITCH_CLIENT_ID,broadcasterId:process.env.TWITCH_BROADCASTER_ID,accessToken:process.env.TWITCH_USER_ACCESS_TOKEN}
+const services=createServices({config:serviceEnvironment(process.env),credentials})
+const heartbeat=process.env.HEARTBEAT_URL?{url:process.env.HEARTBEAT_URL,token:process.env.HEARTBEAT_TOKEN}:null
+delete process.env.TWITCH_USER_ACCESS_TOKEN
+delete process.env.HEARTBEAT_URL
+delete process.env.HEARTBEAT_TOKEN
 const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
 const file=dir+'/state.json',run=promisify(execFile)
@@ -83,6 +95,8 @@ const library=libraryChanges(state)
 // drops the cache. Mutating endpoints always check the current queue directly.
 let stateRevision=randomUUID(),pollCache={}
 let broadcastStartedAt=0
+let tikTok=null,tikTokStatus='off'
+const chatSession=randomUUID()
 let chatHub=null,chatHubStatus={twitch:'',kick:'',youtube:''},chatVoterStatus=''
 const rotator=hosted?null:createSponsorRotator({
  getRotator:()=>state.rotator,
@@ -108,8 +122,9 @@ const audience=hosted?null:createAudience({
   cues:state.cues,
   rotatorSlots:state.rotator?.slots||[],
   epgBlocks:state.epgBlocks,
-  chatVoting:Boolean(state.settings?.chatVotingChannel||state.settings?.kickChatChannel||state.settings?.youtubeLiveChatId),
+  chatVoting:Boolean(tikTok||state.settings?.chatVotingChannel||state.settings?.kickChatChannel||state.settings?.youtubeLiveChatId),
   chatPlatforms:[
+   ...(tikTok?['TikTok']:[]),
    ...(state.settings?.chatVotingChannel?['Twitch']:[]),
    ...(state.settings?.kickChatChannel?['Kick']:[]),
    ...(state.settings?.youtubeLiveChatId?['YouTube']:[])
@@ -138,16 +153,17 @@ function syncChatVoter(){
   twitchChannel:state.settings?.chatVotingChannel||'',
   kickChannel:state.settings?.kickChatChannel||'',
   youtubeChatId:state.settings?.youtubeLiveChatId||'',
-  youtubeApiKey
+  youtubeApiKey,google:services.youtube?services.google:undefined
  }
  const key=JSON.stringify([cfg.twitchChannel,cfg.kickChannel,cfg.youtubeChatId,Boolean(cfg.youtubeApiKey)])
  if(chatHub&&chatHub.key===key)return
- if(chatHub){chatHub.stop();chatHub=null}
+ if(chatHub){chatHub.stop();chatHub=null;desk.command({action:'clear'})}
  chatHubStatus={twitch:'',kick:'',youtube:''}
  chatVoterStatus=''
  if(!cfg.twitchChannel&&!cfg.kickChannel&&!cfg.youtubeChatId)return
  chatHub=createChatHub({
   ...cfg,
+  onMessage:desk.receive,
   onVote:({user,choice})=>{
    if(!audience?.active)return
    try{audience.vote(choice,user)}catch{}
@@ -183,6 +199,31 @@ const save=change=>{
  bus?.emit('admin','state',{at:Date.now()})
  // A relay handoff completes its first frame in the same task as the save.
  if(bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
+}
+const desk=hosted?null:createDesk({dir,state,save,credentials,heartbeat})
+const versions=hosted?null:renditions({dir,state,save,digestFile})
+const youtubeEvents=hosted?null:createEvents({state,save,services,note,runtime:()=>({jobs,testing})})
+function chatState(){
+ const {messages,...rest}=desk.chat()
+ return {...rest,session:chatSession,chat:{...chatHubStatus,tiktok:tikTokStatus},tiktok:!!tikTok,
+  messages:messages.map(m=>({id:m.id,at:m.at,platform:m.platform,user:m.display||m.user,text:m.text,reply:services.available(m)}))}
+}
+function setTikTok(enabled){
+ tikTok?.stop();tikTok=null
+ if(!enabled)return
+ tikTok=tikTokReader({receive:desk.receive,status:s=>{tikTokStatus=s},command:c=>{
+  try{
+   if(c.type==='vote'&&audience.active)audience.vote(c.choice,c.user)
+   if(c.type==='rate')audience.rate(c.stars,c.user)
+   if(c.type==='react')audience.react(c.kind)
+  }catch{}
+ }})
+}
+const readers=new Map()
+function stopReaders(){
+ for(const r of readers.values())if(r!==relay)r.stop()
+ readers.clear()
+ relay?.stop();relay=null
 }
 syncChatVoter()
 let jobs=[],events=[],busy=false
@@ -237,19 +278,32 @@ const receiptsLog=hosted?null:journal(dir)
 function sampleReceiver(job){
  const began=performance.now()
  const slot=jobs.indexOf(job)+1
+ const p=playback(),v=p.playout?.[p.clipPosition-1],start=v?.duration-p.remainingMs/1000-30
+ const compare=state.outputs.find(o=>o.id===job.outputId)?.compare
+ let reference=null
+ if(compare&&start>=0&&p.remainingMs>20000){
+  const began=relay?.state.clip?.began
+  const current=()=>jobs.includes(job)&&playback().playout?.[playback().clipPosition-1]?.id===v.id&&began===relay?.state.clip?.began
+  try{reference={start,path:identity(dir,v).path,current,report:result=>{
+   desk.picture(job,result)
+   if(result==='different')note('Destination '+slot+' • Pictures differ. Check the player and stream delay.','warning')
+  }}}catch{}
+ }
+ if(!reference)delete job.picture
  verify(job,ok=>{
   const at=Date.now()
+  desk.sample(job,ok,at)
   if(!receiptsLog.append({slot,at,elapsedMs:Math.round(performance.now()-began),confirmed:ok,issues:job.issues}))
    note('Receiver history could not be saved. Check free space.','warning')
   const key=[ok,...job.issues].join()
   if(job.lastVerified!==key&&job.issues.length)note('Destination '+slot+' • Sample detected '+job.issues.join(', ')+'.','warning')
   if(job.lastVerified!==key&&!job.issues.length)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
   job.lastVerified=key
- })
+ },reference)
 }
 function releaseIfFailed(){
  if(relay&&jobs.every(j=>j.status==='failed')){
-  relay.stop();relay=null;note('All publishers failed. Live and backup readers stopped.','error')
+  stopReaders();note('All publishers failed. Live and backup readers stopped.','error')
  }
 }
 const uploads=intake(dir)
@@ -262,6 +316,7 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ program?.clear()
  pendingStart?.abort(Error('Playback start cancelled.'))
  trackPlayout(true)
  positionStore=null;lastPlay=''
@@ -270,7 +325,7 @@ function stop(){
  standby=null
  uncache?.()
  if(jobs.length)note('Stop requested.')
- relay?.stop();relay=null
+ stopReaders()
  activeList=[]
  directClock=null
  for(const j of [...jobs])j.stop()
@@ -322,7 +377,7 @@ async function optimize(id,name,path,preset){
   fs.rmSync(prepared,{force:true});controller=null;importing=null;busy=false
  }
 }
-async function register(id,name,path,twitchId,digest,airDate){
+async function register(id,name,path,twitchId,digest,airDate,extra={}){
       const size=fs.statSync(path).size
       check(size>0&&size<=100e9,'Use a video up to 100 GB.')
       // Identical uploads share disk blocks but remain independently removable.
@@ -337,26 +392,32 @@ async function register(id,name,path,twitchId,digest,airDate){
         try{fs.linkSync(dir+'/'+prior.id+'.mp4',link);fs.renameSync(link,path)}
         catch{fs.rmSync(link,{force:true})}
       }
-      const {stdout}=await run('ffprobe',['-v','error','-protocol_whitelist','file','-f','mov','-show_streams','-show_format','-of','json',path],{timeout:30000})
+      const {stdout}=await run('ffprobe',['-v','error','-protocol_whitelist','file','-f','mov','-show_streams','-show_data_hash','sha256','-show_format','-of','json',path],{timeout:30000})
       const {streams,format}=JSON.parse(stdout),v=streams.find(s=>s.codec_type==='video'),a=streams.find(s=>s.codec_type==='audio')
       check(v?.codec_name==='h264'&&a?.codec_name==='aac'&&Number(format.duration)>0,'Use H.264 video with AAC audio.')
       check(['yuv420p','yuvj420p'].includes(v.pix_fmt)&&!v.disposition?.attached_pic&&a.profile==='LC'&&[1,2].includes(a.channels)&&['44100','48000'].includes(a.sample_rate),'Use 8-bit 4:2:0 video and mono or stereo AAC-LC at 44.1 or 48 kHz.')
       check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
       const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
       check(!state.videos.length||state.videos[0].profile===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
-      state.videos.push({id,name,size,profile,digest,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{}),...(validAirDate(airDate)?{airDate}:{})})
+      const entry=extra.archiveId&&archive.find(extra.archiveId)
+      if(entry){
+       check(!state.switchPlan&&!entry.approved,'This recording was approved or a switch is pending.')
+       entry.approved=id
+      }
+      state.videos.push({id,name,size,profile,encoder:v.extradata_hash&&a.extradata_hash?v.extradata_hash+a.extradata_hash:undefined,digest,...extra,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{}),...(validAirDate(airDate)?{airDate}:{})})
       // Complete a retry in the same write that adds the recording. Keep
       // pilot.last so removal cannot trigger an unsolicited second import.
       const pending=twitchId&&state.pilot?.archive?.id===twitchId?state.pilot.archive:null
       if(pending)delete state.pilot.archive
       try{save({videos:[state.videos.at(-1)],order:{id,index:state.videos.length-1}})}catch(e){
+       if(entry)delete entry.approved
        if(pending)state.pilot.archive=pending
        state.videos.pop()
        throw e
       }
       note('Recording added.')
 }
-async function importTwitch(twitchId,limit=vodLimit,airDate=''){
+async function importTwitch(twitchId,limit=vodLimit,airDate='',reviewTitle=null){
  const id=randomUUID(),path=dir+'/'+id+'.mp4'
  busy=true
  controller=new AbortController()
@@ -370,19 +431,20 @@ async function importTwitch(twitchId,limit=vodLimit,airDate=''){
    airDate||(!twitchCreds?'':fetchTwitchAirDate(twitchId,twitchCreds.id,twitchCreds.secret).catch(()=>''))
   ])
   if(controller.signal.aborted)throw Error('Twitch import cancelled.')
-  await register(id,'Twitch VOD '+twitchId,path,twitchId,digest,date)
+  if(reviewTitle!==null)await archive.stage({id,name:reviewTitle||'Twitch VOD '+twitchId,source:'Twitch',twitchId,digest,airDate:date})
+  else await register(id,'Twitch VOD '+twitchId,path,twitchId,digest,date)
   lastTwitchImport={id:twitchId,added:true}
  }catch(e){
   const reason=controller.signal.aborted?'Twitch import cancelled.':e.code||e instanceof SyntaxError?'Could not validate or save Twitch video. Check the file and disk space.':e.message
   lastTwitchImport={id:twitchId,added:false,reason}
-  if(state.pilot?.archive?.id===twitchId){
+  if(reviewTitle===null&&state.pilot?.archive?.id===twitchId){
    state.pilot.archive.reason=reason
    try{save()}catch{note('Could not save the import result. Check storage.','warning')}
   }
   note(reason,'warning')
   try{fs.rmSync(path,{force:true})}catch{note('Could not remove the partial Twitch download. Check storage.','warning')}
  }finally{
-  busy=false;importing=null;controller=null
+  busy=reviewTitle!==null;importing=null;controller=null
   bus?.emit('admin','state',{at:Date.now()})
  }
  return lastTwitchImport
@@ -433,9 +495,9 @@ function trackPlayout(final=false){
  }
  if(!testing&&boundary){
   const key=recordingKey(video)
-  const videos=state.videos.filter(v=>recordingKey(v)===key)
+  const videos=[...state.videos,...(state.shelf||[])].filter(v=>recordingKey(v)===key)
   for(const v of videos)v.lastAiredAt=now
-  try{save({videos})}catch{note('Could not save air history. Check storage.','warning')}
+  try{save({videos:videos.filter(v=>state.videos.includes(v))})}catch{note('Could not save air history. Check storage.','warning')}
  }
 }
 let lastRemaining=0
@@ -460,36 +522,40 @@ function canUpdate(cache={}){
  return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&
   (cache.changed??=activeList.length!==state.videos.length||activeList.some((v,i)=>v.id!==state.videos[i].id)))
 }
-function updateQueue(d,restore=false){
- check(!busy&&(restore||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
+function updateQueue(d,restore=false,proposal=null){
+ check(!busy&&(restore||proposal&&editable&&relay&&!standby&&!relay.state.pending||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
  const when=d.when??'now'
  check(['now','end','time'].includes(when),'Choose when to apply the queue.')
  if(when==='time'&&pilot.enabled()&&state.pilot?.recipe?.creator)throw Error('Encore may stop when you go live. Choose Now or After this clip.')
  if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
- const list=state.videos.slice(),key=ids(list),path=temporaryPlaylist(dir,'next')
+ const list=proposal||state.videos.slice(),before=ids(state.videos),key=ids(list),path=temporaryPlaylist(dir,'next')
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
- let nextPosition
+ let nextPosition,stage
  try{
+  if(readers.size)stage=versions.stage(list,readers,path,note)
   const persistent=when==='time'&&(pilot.enabled()||resume&&!testing)
   if(persistent&&!restore){
    state.switchPlan={before:JSON.parse(currentQueue),after:key,at:d.at,test:testing,auto:pilot.enabled()}
    save()
   }
-  relay.replace(path,()=>{
-   check(key===ids(state.videos)&&!busy,'Queue changed during preparation.')
+  const replace=stage?(...args)=>replaceReaders(stage.entries,...args):(...args)=>relay.replace(path,...args)
+  replace(()=>{
+   check(before===ids(state.videos)&&!busy,'Queue changed during preparation.')
    queueFile(list)
    if(positionStore)nextPosition=bookmark(dir,state.pilot,list,runFps,note)
-   fs.renameSync(path,dir+'/queue.txt')
+   if(stage)stage.commit()
+   else fs.renameSync(path,dir+'/queue.txt')
   },(ok,cancelled)=>{
    if(ok){
     activeList=list;lastPlay='';positionStore=nextPosition
     currentQueue=key
+    if(proposal)try{program.commit(list)}catch{note('Playing queue changed but could not save. Review storage before restart.','error')}
     pollCache={}
     lastGuide=undefined
     if(!state.switchPlan&&bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
    }
    forgetPlan()
-   if(!ok)removePlaylist(path,note)
+   if(!ok){stage?.cleanup();removePlaylist(path,note)}
    if(closing)return
    if(!ok){
     if(cancelled)return note('Planned queue change cancelled.')
@@ -500,7 +566,7 @@ function updateQueue(d,restore=false){
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
   },{when,at:d.at,clips:list,persistent,restore})
- }catch(e){if(!restore)forgetPlan();removePlaylist(path,note);throw e}
+ }catch(e){stage?.cleanup();if(!restore)forgetPlan();removePlaylist(path,note);throw e}
 }
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
 function diagnostics(){
@@ -537,7 +603,7 @@ function diagnostics(){
 // Bind the dashboard review to this process and the exact private routing configuration.
 const reviewKey=randomUUID()
 function review(){
- return createHmac('sha256',reviewKey).update(JSON.stringify([snapshot(),state.outputs,resume,runId,currentQueue])).digest('hex')
+ return createHmac('sha256',reviewKey).update(JSON.stringify([snapshot(),state.outputs,resume,runId,currentQueue,state.programs,Object.values(state.youtubeEvents||{}).map(e=>[e.video,e.start,e.end,e.privacy,e.bound,e.paused])])).digest('hex')
 }
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
@@ -665,6 +731,9 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
       check(!closing&&!jobs.length&&canStart()&&reviewed===review(),'Playback changed during preparation. Review it again.')
      }finally{pendingStart=null;busy=false}
     }else queue=queueFile(ordered)
+    const alternate=state.outputs.some(o=>o.rate)
+    check(!alternate||!state.live&&!warm&&!active&&!remember,'Prepared versions require playlist input without standby, staged rollout or position resume.')
+    const folders=alternate?versions.queues(ordered,state.outputs):null
     fs.writeFileSync(dir+'/queue.txt',queue)
     if(!test&&!scheduled)rememberBroadcast()
     positionStore=position
@@ -674,10 +743,15 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     testing=test
     observeIncidents=test?null:incidents(notify)
-    if(remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
+    if(alternate){
+     for(const {rate=0} of state.outputs)if(!readers.has(rate)){
+      readers.set(rate,createRelay(folders.get(rate)||dir,null,note,[],expected,playlist))
+     }
+     relay=readers.values().next().value
+    }else if(remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
     if(state.switchPlan){
      try{updateQueue({when:'time',at:plan.at,review:review()},true)}
-     catch(e){relay.stop();relay=null;throw e}
+     catch(e){stopReaders();throw e}
      note('Restored scheduled switch.')
     }
     standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
@@ -691,23 +765,43 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }
 function publish(test,expected,outputs){
-    for(const o of test?[{name:'Local test'}]:outputs){
+    const local=readers.size?[...readers.keys()].map(rate=>({name:'Local test · '+(rate||'original'),rate})):[{name:'Local test'}]
+    for(const o of test?local:outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
-      jobs.push(supervise(o,dir,relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
+      jobs.push(supervise(o,dir,readers.get(o.rate||0)||relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
       note('Started '+label)
     }
 }
-let pilot,interval,twitchCreds=null
+let pilot,interval,twitchCreds=null,twitchAPI=null
 if(!hosted){
  const {autopilot,discoverer}=await import('./workflow.mjs')
  const {TWITCH_CLIENT_ID:id,TWITCH_CLIENT_SECRET:secret}=process.env
  delete process.env.TWITCH_CLIENT_SECRET
  if(id&&secret)twitchCreds={id,secret}
- const twitchAPI=id&&secret?discoverer(id,secret):null
+ twitchAPI=id&&secret?discoverer(id,secret):null
  pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list,canStart)=>broadcast(test,list,true,false,null,canStart),
   clearPosition:()=>{try{fs.rmSync(dir+'/playhead.json',{force:true})}catch{note('Could not remove the inactive position file.','warning')}},
   inspect:()=>({closing,busy:busy||!!state.switchPlan,running:!!jobs.length||!!pendingStart,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
   watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:importTwitch})
+}
+const program=hosted?null:createProgram({state,save,reset:library.reset,audience,note,
+ runtime:()=>{
+  const p=playback(),position=p.clipPosition
+  const extra=state.videos.at(-1)
+  const offer=extra?.archiveId&&[...readers.keys()].every(rate=>!rate||versions.find(extra,rate))&&activeList.length>=2&&activeList.length+1===state.videos.length&&activeList.every((v,i)=>v.id===state.videos[i].id)?extra:null
+  return {position,offer,current:p.playout?.[position-1],occurrence:relay?.state.clip?.began,remaining:p.remainingMs,
+   running:!!jobs.length,armed:pilot.enabled(),editable:!!(jobs.length&&editable&&relay&&!standby&&relay.state.backup==='ready'&&p.source==='playlist'),
+   locked:busy||!!state.switchPlan||!!relay?.state.pending,changed:canUpdate(pollCache),review:pollCache.review??=review()}
+ },
+ switchAtEnd:list=>updateQueue({review:review(),when:'end'},false,list)})
+const archive=hosted?null:createArchive({state,dir,save,digestFile,diskFree,register,note,
+ isLive:login=>twitchAPI(login,true),
+ fetchVods:login=>fetchTwitchVods(login,twitchCreds?.id,twitchCreds?.secret),
+ ingest:(id,date,title)=>importTwitch(id,vodLimit,date,title)})
+async function archiveJob(task){
+ check(!busy&&!state.switchPlan&&!relay?.state.pending,'Wait for the current transfer or scheduled switch.')
+ busy=true
+ try{return await task()}finally{busy=false;pollCache={};bus.emit('admin','state',{at:Date.now()})}
 }
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
@@ -766,8 +860,19 @@ const server=http.createServer(async(req,res)=>{
   if(['GET','HEAD'].includes(req.method)&&renderSite?.(req,res,url))return
   if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css','/pseo.css','/tools-pseo.js'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
+  if(!hosted&&!post&&url==='/api/desk'){
+   const p=playback(),clip=p.playout?.[p.clipPosition-1]||(!jobs.length?state.videos[0]:null)
+   const delivery=desk.view(clip)
+   delivery.outputs.forEach((item,i)=>{if(youtubeOutput(state.outputs[i]))item.youtube=youtubeEvents.view(item.id)})
+   return json({...delivery,...chatState(),review:review(),variants:versions.stats(),canPrepare:!busy&&(!jobs.length||editable)&&!state.switchPlan&&!relay?.state.pending,locked:!!(busy||jobs.length||pilot.enabled()),
+    preview:clip?.name||'',watching:state.pilot?.recipe?.creator||'',channels:{twitch:state.settings.chatVotingChannel,kick:state.settings.kickChatChannel,youtube:state.settings.youtubeLiveChatId}})
+  }
+  if(!hosted&&!post&&url==='/api/chat')return json(chatState())
+  if(!hosted&&!post&&url==='/api/program')return json(program.view())
+  if(!hosted&&!post&&url==='/api/archive')return json({...archive.view(),busy,roots:libraryLabels(),twitch:!!twitchCreds&&twitch})
+  if(!hosted&&!post&&url.startsWith('/api/archive/media/'))return sendFile(res,archive.media(url.split('/').at(-1)),req)
   if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
-  if(!hosted&&!post&&['/state.js','/launch.js','/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
+  if(!hosted&&!post&&['/state.js','/launch.js','/intake.js','/workflow.js','/workflow.css','/archive.js','/archive.css'].includes(url))return sendFile(res,'public'+url)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
@@ -789,7 +894,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','variety.mjs','archive.mjs','program.mjs','operations.mjs','channel-services.mjs','youtube-events.mjs','renditions.mjs','watch-channel.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -908,7 +1013,9 @@ const server=http.createServer(async(req,res)=>{
     const roots=allowedRoots()
     check(roots.length,'Set MEDIA_LIBRARY_DIRS to browse a read-only local library.')
     const idx=Math.max(0,Math.min(roots.length-1,Number(new URL(req.url,'http://x').searchParams.get('root')||0)))
-    return json(await scanLibraryRoot(roots[idx],state.videos[0]?.profile||null))
+    const offset=Number(new URL(req.url,'http://x').searchParams.get('offset')||0)
+    check(Number.isSafeInteger(offset)&&offset>=0,'Choose a valid folder page.')
+    return json(await scanLibraryRoot(roots[idx],state.videos[0]?.profile||null,120,probeAny,offset))
   }
   if(!hosted&&!post&&url==='/api/twitch/vods'){
     check(twitchCreds,'Configure TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET on the server to browse Twitch VODs.')
@@ -932,7 +1039,10 @@ const server=http.createServer(async(req,res)=>{
     // solely when the caller confirms it has this exact saved state as well.
     const settings=deltas&&req.headers['x-247-state']===stateRevision?{}:{
      settings:state.settings,epg:revision?{blocks:state.epgBlocks}:audience.epg(),
-     rotator:state.rotator,outputs:state.outputs.map(({name,id})=>({name,id})),
+     rotator:state.rotator,outputs:state.outputs.map(({name,id,rate,sync})=>{
+      const e=state.youtubeEvents[id]
+      return {name,id,...(rate?{rate}:{}),...(sync?{sync}:{}),...(e?{youtube:{start:e.start,end:e.end,privacy:e.privacy,status:e.status}}:{})}
+     }),
      qualityPolicy:state.qualityPolicy||[],amazonStorefronts:Object.keys(AMAZON_STOREFRONTS)
     }
     return json({
@@ -942,7 +1052,7 @@ const server=http.createServer(async(req,res)=>{
      queueEditable:!!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&!busy&&relay.state.backup==='ready'),
      review:pollCache.review??=review(),...storageStatus(deltas&&!busy),resume,armed:pilot.enabled(),
      standby:standby?{active:standby.active,session:standby.session,ready:promotionReady(pollCache)}:null,
-     localOBS:!origin&&bind==='127.0.0.1',
+     localOBS:!origin&&bind==='127.0.0.1',watching:state.pilot?.recipe?.creator||'',
      mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,lastTwitchImport,canBrowseTwitch:!!twitchCreds,
      liveConfigured:Boolean(state.live),relay:relay?.state,jobs,events:events.slice(0,40),logSaved,tools,
      audience:audience.guide(),activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
@@ -1015,8 +1125,52 @@ const server=http.createServer(async(req,res)=>{
     note('Loaded '+cues.length+' closed-caption lines for '+v.name+'.')
     return json({ok:true,videoId:v.id,count:cues.length,vttUrl:'/captions/'+encodeURIComponent(v.id)+'.vtt'})
   }
-  req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=4096,'Request too large')}
+  req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=(url==='/api/archive'||url==='/api/program'||url==='/api/youtube'?256*1024:4096),'Request too large')}
   const d=JSON.parse(body||'{}')
+  if(url==='/api/chat'){
+   if(d.action==='reply'){
+    check(d.session===chatSession,'Refresh chat before replying.')
+    return json(await services.reply(d,desk.chat))
+   }
+   check(d.action==='tiktok'&&typeof d.enabled==='boolean'&&desk.chat().reading,'Start reading chat first.')
+   desk.command({action:'clear'})
+   setTikTok(d.enabled)
+   return json({ok:true})
+  }
+  if(url==='/api/youtube'){
+   check(d.review===review(),'Refresh Delivery before managing this event.')
+   await youtubeEvents.command(d)
+   return json({ok:true,...youtubeEvents.view(d.id)})
+  }
+  if(url==='/api/desk'){
+   if(d.action==='prepare'){
+    check(d.review===review()&&(!jobs.length||editable),'Refresh delivery settings or wait for editable playback.')
+    return json(await archiveJob(()=>versions.prepare(d.rate,[...state.videos,...state.shelf],!!jobs.length)))
+   }
+   check(['listen','clear','mute','output'].includes(d.action),'Unknown delivery action.')
+   if(d.action==='output'){
+    check(!busy&&!jobs.length&&!pilot.enabled()&&d.review===review(),'Stop playback, pause Autopilot and refresh delivery settings first.')
+   }
+   desk.command(d)
+   if(d.action==='listen'&&!d.enabled)setTikTok(false)
+   return json({ok:true})
+  }
+  if(url==='/api/program')return json({ok:true,message:program.command(d)})
+  if(url==='/api/archive'){
+   if(d.action==='watch'&&d.login)check(twitch&&twitchCreds&&!state.pilot?.recipe?.channel,'Configure Twitch tools and clear automatic playlist discovery first.')
+   if(d.action==='watch'&&!d.login){await archive.action(d);return json({ok:true})}
+   const result=await archiveJob(async()=>{
+    const result=await archive.action(d)
+    if(d.action==='approve'&&readers.size){
+     const v=state.videos.find(x=>x.id===result.id)
+     try{
+      for(const rate of readers.keys())if(rate)await versions.prepare(rate,[v],true)
+     }catch{return {...result,warning:'Approved to the saved playlist. Prepare the missing qualities in Delivery before switching.'}}
+    }
+    return result
+   })
+   return json(result||{ok:true})
+  }
   if(state.switchPlan&&['/api/transfer','/api/move','/api/repeat','/api/twitch'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/transfer'){
     check(!busy,'Wait for the active transfer.')
@@ -1032,14 +1186,19 @@ const server=http.createServer(async(req,res)=>{
       const {v}=await inspect(m.part)
       preset=v.width>1920||v.height>1080?'1080':'original'
      }
-     check(preset==='original'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion. Reselect to finish.')
+     check(preset==='original'||preset==='review'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion. Reselect to finish.')
      const path=dir+'/'+m.id+'.mp4'
-     if(state.videos.some(v=>v.id===m.id)){uploads.discard();return json({ok:true})}
+     if(archive.find(m.id)||state.videos.some(v=>v.id===m.id)){uploads.discard();return json({ok:true})}
      if(fs.existsSync(path)){
       const staged=fs.statSync(m.part),prior=fs.statSync(path)
       check(staged.dev===prior.dev&&staged.ino===prior.ino,'Discard the previous upload and retry.')
      }else fs.linkSync(m.part,path)
      try{
+      if(preset==='review'){
+       await archive.stage({id:m.id,name:m.name,digest:m.digest,source:'Upload'})
+       uploads.discard()
+       return json({ok:true,id:m.id})
+      }
       if(preset!=='original'){
        uploads.discard()
        void optimize(m.id,m.name,path,preset)
@@ -1048,7 +1207,7 @@ const server=http.createServer(async(req,res)=>{
       await register(m.id,m.name,path,null,m.digest)
       uploads.discard()
       return json({ok:true})
-     }finally{if(!importing&&!state.videos.some(v=>v.id===m.id))fs.rmSync(path,{force:true})}
+     }finally{if(!importing&&!archive.find(m.id)&&!state.videos.some(v=>v.id===m.id))fs.rmSync(path,{force:true})}
     }finally{if(!importing)busy=false}
   }
   if(url==='/api/obs'&&!origin&&bind==='127.0.0.1'){
@@ -1091,6 +1250,7 @@ const server=http.createServer(async(req,res)=>{
     controller.abort();return json({ok:true})
   }
   if(url==='/api/workflow'){
+   if(d.action==='arm'&&d.recipe?.channel)check(!state.archiveWatch,'Stop automatic inbox discovery before using direct Twitch rotation.')
    if(d.action==='preview')return json({...pilot.configure(d),names:state.outputs.map(o=>o.name),review:review()})
    if(d.action==='arm'&&d.recipe?.target==='broadcast'&&(req.headers.origin||'review' in d))check(d.review===review(),'Channel changed. Preview the workflow again.')
    check(!busy||d.action!=='arm','Wait for media preparation.');return json(await pilot.configure(d))}
@@ -1279,26 +1439,12 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true,settings:state.settings})
   }
   if(url==='/api/audience/poll'){
-    const poll=d.auto?audience.autoPoll():audience.startPoll(d.options||[],d.question)
+    const poll=program.open(d)
     note('Viewer next-episode poll opened.')
     return json({ok:true,poll})
   }
-  if(url==='/api/audience/close'){
-    const win=audience.closePoll()
-    return json({ok:true,winner:win})
-  }
-  if(url==='/api/audience/apply'){
-    const win=audience.closePoll()
-    check(win,'No active viewer poll to apply.')
-    const idx=state.videos.findIndex(v=>v.id===win.id)
-    check(idx>=0,'Winning clip is no longer in the playlist.')
-    if(idx>0){const [item]=state.videos.splice(idx,1);state.videos.unshift(item);save({order:{id:item.id,index:0}})}
-    if(canUpdate()){
-      updateQueue({when:d.when==='now'?'now':'end',review:review()})
-      return json({ok:true,winner:win,switched:true,message:'Queued poll winner “'+win.name+'” for zero-drop boundary switch.'})
-    }
-    return json({ok:true,winner:win,switched:false,message:'Moved poll winner “'+win.name+'” to the top of your playlist.'})
-  }
+  if(url==='/api/audience/close')return json(program.finish(true))
+  if(url==='/api/audience/apply')return json(program.finish())
   if(url==='/api/output/preset'){
     check(!jobs.length&&!busy&&!pilot.enabled(),'Stop playout and pause Autopilot before adding destinations.')
     const targetUrl=buildPresetUrl(d.platform,d.streamKey)
@@ -1467,7 +1613,7 @@ const server=http.createServer(async(req,res)=>{
     const id=vodId(d.url)
     check(id,'Paste a Twitch video link such as https://www.twitch.tv/videos/123456.')
     check(d.authorized===true,'Confirm that you have permission to use this video.')
-    check(!state.videos.some(v=>v.twitchId===id),'That Twitch VOD is already in the playlist.')
+    check(!archive.known(id),'That Twitch VOD is already in the playlist or archive.')
     check(d.airDate===undefined||d.airDate===''||validAirDate(d.airDate),'Enter a past or current original air date in YYYY-MM-DD format.')
     const pending=state.pilot?.archive
     void importTwitch(id,vodLimit,d.airDate||(pending?.id===id&&pending.airDate)||'')
@@ -1493,7 +1639,10 @@ const server=http.createServer(async(req,res)=>{
     check(state.outputs.length<5,'Up to five outputs.')
     check(!d.monitor||(validURL(d.monitor)&&d.monitor!==state.live&&!state.outputs.some(o=>o.monitor===d.monitor)),'Use a unique receiver playback URL.')
     state.outputs.push({id:randomUUID(),name:d.name.trim(),url:d.url,monitor:d.monitor||undefined,autoCheck:Boolean(d.monitor&&d.autoCheck===true)})
-  }else if(url==='/api/drop')state.outputs=state.outputs.filter(x=>x.id!==d.id)
+  }else if(url==='/api/drop'){
+   check(!youtubeEvents.managed(d.id),'Detach or cancel the YouTube event before removing this destination.')
+   state.outputs=state.outputs.filter(x=>x.id!==d.id)
+  }
   else if(url==='/api/repeat'&&i>=0){
     const v=state.videos[i],id=randomUUID(),path=dir+'/'+id+'.mp4'
     try{fs.linkSync(dir+'/'+v.id+'.mp4',path)}
@@ -1504,7 +1653,10 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true})
   }
   else if(url==='/api/remove'&&i>=0){
+    check(!state.programs.some(p=>p.ids.includes(d.id)),'Remove this entry from saved playlists first.')
     const [removed]=state.videos.splice(i,1)
+    const original=removed.archiveId&&archive.find(removed.archiveId)
+    if(original?.approved===removed.id)delete original.approved
     const cues=state.cues[removed.id]
     save({order:{id:removed.id,index:-1}})
     const mp4=dir+'/'+removed.id+'.mp4'
@@ -1531,6 +1683,8 @@ const server=http.createServer(async(req,res)=>{
     if(rec.vttTrashPath&&fs.existsSync(rec.vttTrashPath))fs.renameSync(rec.vttTrashPath,dir+'/'+rec.video.id+'.vtt')
     const idx=Math.min(rec.index,state.videos.length)
     state.videos.splice(idx,0,rec.video)
+    const original=rec.video.archiveId&&archive.find(rec.video.archiveId)
+    if(original&&!original.approved)original.approved=rec.video.id
     if(rec.cues)state.cues[rec.video.id]=rec.cues
     save({videos:[rec.video],order:{id:rec.video.id,index:idx},cues:rec.cues?rec.video.id:undefined})
     note('Restored '+rec.video.name+'.')
@@ -1564,6 +1718,8 @@ server.listen(port,bind,async()=>{
  if(pilot){
   const tick=()=>{try{
    pilot.tick()
+   if(!closing)youtubeEvents.tick()
+   if(!busy&&!state.switchPlan&&!relay?.state.pending&&state.archiveWatch?.due<=Date.now())void archiveJob(archive.tick).catch(()=>note('Archive discovery failed. Check credentials and storage.','warning'))
   }catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error');return}
   try{
    if(!testing&&!jobs.some(j=>j.probe)){
@@ -1575,6 +1731,9 @@ server.listen(port,bind,async()=>{
    if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)
    if(bus.count('public'))sendGuide(audience.guide(),false,true)
    trackPlayout()
+   const p=playback()
+   desk.tick({jobs,testing,clip:p.playout?.[p.clipPosition-1],began:relay?.state.clip?.began,live:p.source!=='playlist'})
+   try{program.tick()}catch{program.clear();note('Session automation paused. Review the playlist and media.','warning')}
   },1000)
   watchIncidents.unref()
   interval=setInterval(tick,5000)
@@ -1596,4 +1755,4 @@ server.listen(port,bind,async()=>{
   opener.on('error',()=>console.log('Open '+url));opener.unref()
  }
 })
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{closing=true;clearInterval(interval);chatHub?.stop();rotator?.stop();bus?.close();controller?.abort();stop();server.close();server.closeAllConnections()})
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{closing=true;clearInterval(interval);tikTok?.stop();chatHub?.stop();rotator?.stop();bus?.close();controller?.abort();stop();server.close();server.closeAllConnections()})

@@ -1,6 +1,7 @@
 // 247ctrl Custom Precision SVG Icon Registry (zero emojis, 1.75px broadcast stroke)
 ;(()=>{
  const PATHS={
+  archive:'<path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/>',
   fullscreen:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   up:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
   down:'<path d="M12 4v16m-7-7 7 7 7-7"/>',

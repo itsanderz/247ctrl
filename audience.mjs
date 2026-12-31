@@ -1,3 +1,4 @@
+import {recordingKey} from './playout.mjs'
 import {randomUUID} from 'node:crypto'
 import {buildEpg,DEFAULT_BLOCKS} from './epg.mjs'
 import {attachQr,activeCueAt} from './cues.mjs'
@@ -66,40 +67,49 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
  const raters=new Map() // `${videoId}:${voterKey}` -> stars (1..5)
  const reactions={fire:0,hype:0,love:0,laugh:0}
 
- function startPoll(optionIds,question='Vote for what plays next'){
+ function eligible(state){
+  const list=state.playout??state.videos
+  const current=state.playout?.[state.clipPosition-1]
+  return list.filter(v=>!v.quarantined&&(!current||recordingKey(v)!==recordingKey(current)&&(!v.encoder||!current.encoder||v.encoder===current.encoder)))
+ }
+ function startPoll(optionIds,question='Vote for what plays next',games=false,extra=null){
   const state=getState()
-  const chosen=optionIds
-   .map(id=>state.videos.find(v=>v.id===id))
+  const available=eligible(state)
+  if(extra&&!extra.quarantined&&recordingKey(extra)!==recordingKey(state.playout[state.clipPosition-1]))available.push(extra)
+  const chosen=optionIds.slice(0,2)
+   .map(id=>available.find(v=>v.id===id))
    .filter(Boolean)
    .slice(0,2)
   if(chosen.length<2)throw Error('Choose two distinct videos from your playlist to open a vote.')
-  if(chosen[0].id===chosen[1].id)throw Error('Choose two different videos for the poll.')
+  if(recordingKey(chosen[0])===recordingKey(chosen[1]))throw Error('Choose two different videos for the poll.')
   voters.clear()
   poll={
    id:randomUUID(),
    question:String(question||'Vote for what plays next').slice(0,80),
    startedAt:Date.now(),
-   options:chosen.map((v,i)=>({slot:i+1,id:v.id,name:v.name,duration:Math.round(v.duration||0),votes:0}))
+   options:chosen.map((v,i)=>({slot:i+1,id:v.id,name:games?v.game:v.name,duration:Math.round(v.duration||0),votes:0}))
   }
   onChange?.(guide())
   return poll
  }
 
- function autoPoll(){
-  const state=getState()
-  const unique=[]
-  const seen=new Set()
-  for(const v of state.videos){
-   if(seen.has(v.name))continue
-   seen.add(v.name);unique.push(v)
+ function autoPoll({games=false,since=Infinity}={}){
+  const state=getState(),list=eligible(state)
+  const current=state.playout?.[state.clipPosition-1]
+  const unique=[],seen=new Set()
+  for(const v of list){
+   const key=games?v.game?.trim().toLowerCase():v.name
+   if(!key||seen.has(key)||seen.has(recordingKey(v))||v.lastAiredAt>=since||games&&key===current?.game?.trim().toLowerCase())continue
+   seen.add(key);seen.add(recordingKey(v));unique.push(v.id)
    if(unique.length===2)break
   }
-  if(unique.length<2)throw Error('Add at least two distinct clips to start viewer voting.')
-  return startPoll(unique.map(v=>v.id))
+  if(unique.length<2)throw Error('Need two eligible recordings other than the current show.')
+  return startPoll(unique,games?'Vote for the next game':undefined,games)
  }
 
  function vote(choiceSlot,voterKey){
   if(!poll)throw Error('No active viewer poll right now.')
+  if(poll.closes&&Date.now()>=poll.closes)throw Error('Voting has closed.')
   const idx=Number(choiceSlot)-1
   if(idx!==0&&idx!==1)throw Error('Vote 1 or 2.')
   const key=String(voterKey||'anon').slice(0,80)
@@ -175,7 +185,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
  function winner(){
   if(!poll)return null
   const [a,b]=poll.options
-  if(a.votes===0&&b.votes===0)return a
+  if(a.votes===b.votes)return null
   return b.votes>a.votes?b:a
  }
 
@@ -184,7 +194,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   const total=poll.options.reduce((s,o)=>s+o.votes,0)
   return {
    id:poll.id,
-   question:poll.question,
+   question:poll.question,closes:poll.closes,
    totalVotes:total,
    options:poll.options.map(o=>({...o,pct:total?Math.round((o.votes/total)*100):0}))
   }
@@ -274,5 +284,6 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   }
  }
 
- return {startPoll,autoPoll,vote,rate,react,pinCue,getPinnedCue,closePoll,winner,pollView,epg,guide,get active(){return Boolean(poll)}}
+ function deadline(at){if(poll){poll.closes=at;onChange?.(guide())}}
+ return {startPoll,autoPoll,deadline,vote,rate,react,pinCue,getPinnedCue,closePoll,winner,pollView,epg,guide,get active(){return Boolean(poll)}}
 }

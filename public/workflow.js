@@ -8,7 +8,7 @@
  <fieldset id="wfFields" aria-label="Playback workflow" disabled>
  <div class="wfPath">
  <section><b>01 &nbsp; Source</b><label>Play from<select id="wfSource"><option value="playlist">Current playlist</option><option value="archives">Twitch archives</option><option value="encore">Encore</option></select></label><label hidden><span id="wfPrompt">Twitch login</span><input maxlength="25" pattern="[a-zA-Z0-9_]{1,25}" title="Enter a Twitch username without @ or a link." id="wfChannel" autocomplete="off" autocapitalize="none" spellcheck="false"></label><small id="wfDiscovery"></small><a id="wfLibrary" href="#library">View playlist</a></section>
- <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option><option value="rotation">Least recently aired</option></select></label><small id="wfRotation" hidden>Unplayed first, then oldest air time. Identical recordings count once. Use a daily schedule to rotate a limited selection.</small><label>Max clips · 0 for all<input type="number" min="0" max="500" required id="wfLimit"></label><label class="always"><input type="checkbox" id="wfResume"> Resume interrupted recordings</label></section>
+ <section><b>02 &nbsp; Queue</b><label>Play order<select id="wfOrder"><option value="playlist">Playlist order</option><option value="recent">Bottom first</option><option value="shuffle">Daily shuffle</option><option value="rotation">Least recently aired</option><option value="variety">Weekly variety</option></select></label><small id="wfRotation" hidden>Unplayed first, then oldest air time. Identical recordings count once. Use a daily schedule to rotate a limited selection.</small><small id="wfShift" hidden>Use Always on. Shift where each pass starts to reduce repeats for daily viewers. Best for standalone shows. Pause to change the queue.</small><label>Max clips · 0 for all<input type="number" min="0" max="500" required id="wfLimit"></label><label class="always"><input type="checkbox" id="wfResume"> Resume interrupted recordings</label></section>
  <section><b>03 &nbsp; Schedule</b><label class="always"><input type="checkbox" id="wfAlways"> Always on</label><small id="wfLoop">Starts when armed. Loops until stopped.</small><details id="wfDays"><summary>Every day</summary><div class="week"></div></details><label>Start · UTC<input type="time" required id="wfStart"></label><label>Duration · minutes<input type="number" min="1" max="1440" required id="wfMinutes"></label></section>
  <section><b>04 &nbsp; Output</b><label>Destination<select id="wfTarget"><option value="rehearsal">Local rehearsal</option><option value="broadcast">All destinations</option></select></label><small id="wfOutput"></small><a id="wfRoutes" href="#routes" hidden>Review destinations</a></section>
  </div></fieldset>
@@ -16,7 +16,12 @@
  <p>Use a separate channel. Twitch status is checked about every 30 seconds. Playback starts after two offline checks. Live or unknown status stops it. No videos are imported.</p>
  <p id="wfCopy"></p><button id="wfCopyButton">Copy replay notice</button> <button id="wfBadgeFile">Download OBS badge</button><p>Add the PNG as an image source in OBS. Direct playlist output has no overlay.</p>
  <p>On Twitch, tick Rerun and prefix both your title and Go Live notification with [Rerun]. Apply these yourself before broadcasting.</p></div>
- <p id="wfTrace" role="status"></p><div class="wfBar"><button id="wfPreview" disabled>Preview run</button><button id="wfSave" disabled>Save draft</button><button class="primary" id="wfArm" disabled>Arm Autopilot</button></div>
+ <p id="wfTrace" role="status"></p>
+ <section id="wfVisits" hidden aria-labelledby="wfVisitHeading">
+ <div class="wfBar"><strong id="wfVisitHeading">What a daily viewer sees</strong><button type="button" id="wfCompare"></button></div>
+ <p id="wfScore" role="status"></p><ol id="wfLineup" aria-label="Seven daily visits"></ol><small id="wfAssumption"></small>
+ </section>
+ <div class="wfBar"><button id="wfPreview" disabled>Preview run</button><button id="wfSave" disabled>Save draft</button><button class="primary" id="wfArm" disabled>Arm Autopilot</button></div>
  </div><div id="wfNotice" role="status"></div><details id="wfFiles"><summary>Workflow files</summary><p>Exports include the Twitch login when used. Keys and destinations stay on this server.</p>
  <div class="wfBar"><button id="wfExport" disabled>Export JSON</button><button id="wfImport" disabled>Import JSON</button><input hidden type="file" accept=".json" id="wfFile"></div></details>`
  const $=id=>root.querySelector('#wf'+id)
@@ -79,6 +84,8 @@
   catch{$('Notice').textContent='Select and copy the replay notice above.'}
  }
  function changed(){
+  $('Visits').hidden=true
+  $('Shift').hidden=$('Order').value!=='variety'
   sourceHint()
   const loop=$('Always').checked,encore=$('Source').value==='encore'
   const fixed=$('Source').value!=='archives'&&$('Order').value!=='shuffle'
@@ -100,7 +107,7 @@
  }
  $('Fields').oninput=changed
  function controls(){
-  for(const key of ['Fields','Arm','Save','Import','Preset'])$(key).disabled=armed||working||!loaded
+  for(const key of ['Fields','Arm','Save','Import','Preset','Compare'])$(key).disabled=armed||working||!loaded
   for(const key of ['Preview','Export','Pause'])$(key).disabled=working||!loaded
  }
  async function api(body){
@@ -167,14 +174,46 @@
   if(key==='encore'){$('Source').value='encore';changed();$('Channel').focus()}
   e.target.value=''
  }
+ function visits(v,selected){
+  if(!v||!selected&&v.passes===1)return
+  const row=selected?v.proposed:v.playlist
+  const average=r=>Number((r.total/v.samples).toFixed(2))
+  $('Score').textContent=v.passes===1?'No improvement found. Keeping one pass in playlist order.':
+   'Different recordings per week on average · Playlist order '+average(v.playlist)+' · Weekly variety '+average(v.proposed)
+  $('Lineup').replaceChildren(...row.titles.map((title,i)=>{
+   const li=document.createElement('li'),day=document.createElement('b')
+   day.textContent='Day '+(i+1)
+   li.append(day,document.createTextNode(title||'Untitled recording'))
+   return li
+  }))
+  const offset=v.minutes?Math.floor(v.minutes/60)+'h '+v.minutes%60+'m into the loop':'at the first clip'
+  $('Assumption').textContent='This example starts '+offset+' and checks every 24 hours. The forecast tests '+v.samples+' arrival times and assumes uninterrupted playback.'
+  $('Compare').hidden=armed||v.passes===1
+  $('Compare').textContent=selected?'Try playlist order':'Try weekly variety'
+  $('Visits').hidden=false
+ }
  async function preview(w){
+  $('Visits').hidden=true
   const p=await api({action:'preview',recipe:w})
   const seconds=Math.round(p.seconds),duration=[Math.floor(seconds/60)?Math.floor(seconds/60)+' min':'',seconds%60?seconds%60+' sec':''].filter(Boolean).join(' ')||'Under 1 sec'
   const schedule=w.continuous?'Continuous loop':p.slot.active?'Window open until '+time(p.slot.end):'Starts '+time(p.slot.next)
-  const clips=p.count?[p.count+(p.count===1?' clip':' clips'),duration+' per loop',(p.live?'Live feed takes priority. Backup order':'Play order')+' → '+p.first.join(' → ')+(p.count>5?' …':'')]:[w.channel?'Waiting for a Twitch archive':'Empty playlist']
+  const shifted=w.order==='variety'&&p.variety?.passes===7
+  const count=shifted?p.count/7+' clips × 7 passes':p.count+(p.count===1?' clip':' clips')
+  const clips=p.count?[count,duration+' per loop',(p.live?'Live feed takes priority. Backup order':'Play order')+' → '+p.first.join(' → ')+(p.count>5?' …':'')]:[w.channel?'Waiting for a Twitch archive':'Empty playlist']
   $('Trace').textContent=[schedule,w.creator?'Only while @'+w.creator+' is offline':'',...clips,w.target==='broadcast'?p.names.length?'Send to '+p.names.join(', '):'Add a destination before arming.':'No publishing'].filter(Boolean).join(' · ')
+  visits(p.variety,w.order==='variety')
   return p
  }
+ bind('Compare',async()=>{
+  if(armed)return
+  $('Order').value=$('Order').value==='variety'?'playlist':'variety'
+  changed()
+  await preview(recipe())
+  if(!$('Compare').hidden){
+   $('Compare').disabled=false
+   $('Compare').focus({preventScroll:true})
+  }
+ })
  bind('Preview',async()=>{await preview(recipe());$('Trace').scrollIntoView({block:'nearest'})})
  bind('Save',async()=>{show(await api({action:'save',recipe:recipe()}));$('Notice').textContent='Draft saved. Playback remains manual.'})
  bind('Pause',async()=>{show(await api({action:'pause'}));$('Edit').focus({preventScroll:true})})

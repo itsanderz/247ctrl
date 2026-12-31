@@ -31,7 +31,7 @@
           "version": { "const": 1 },
           "channel": { "type": "string", "pattern": "^[a-z0-9_]{0,25}$", "description": "Optional Twitch login for latest public archive discovery. Use an empty string for a local playlist or Encore." },
           "creator": { "type": "string", "pattern": "^[a-z0-9_]{1,25}$", "description": "Encore checks this creator's status and pauses replays when live. Cannot be combined with discovery or a live input." },
-          "order": { "enum": ["playlist", "recent", "shuffle", "rotation"], "description": "Rotation groups identical recordings by digest, then selects never-aired and least recently aired recordings first." },
+          "order": { "enum": ["playlist", "recent", "shuffle", "rotation", "variety"], "description": "Rotation groups identical recordings and selects least recently aired first. Variety requires continuous playback. It applies the limit before comparing one pass with seven shifted passes." },
           "limit": { "type": "integer", "minimum": 0, "maximum": 500, "description": "Zero selects all recordings. Continuous rotation requires zero." },
           "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "UTC start time" },
           "minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
@@ -117,6 +117,28 @@
     "/api/stop": {
       "post": { "tags": ["Control"], "summary": "Stop playout and pause Autopilot", "responses": { "200": { "description": "Stopped" } } }
     },
+    "/api/archive": {
+      "get": {"summary":"Private inbox and Twitch discoveries. Supply a recording id for scan, prepare or approve. Prepare requires a name and ordered keeps in seconds. Approve requires the preview token and authorized=true. Watching or pulling a VOD requires separate authorization.","responses":{"200":{"description":"Private dashboard state"}}},
+      "post": {"summary":"Change archive settings or run an action","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["batch","prepareBatch","scan","prepare","approve","hide","watch","discover","pull"]},"id":{"type":"string"},"review":{"type":"string"},"keeps":{"type":"array","items":{"type":"object","required":["start","end"],"properties":{"start":{"type":"number"},"end":{"type":"number"}}}},"token":{"type":"string"},"authorized":{"type":"boolean"}}}}}},"responses":{"200":{"description":"Action result"}}}
+    },
+    "/api/program": {
+      "get": {"summary":"Named playlists, approval votes and session automation. Supply the current review from this resource for every command. Save accepts name, ids, optional days and time in UTC.","responses":{"200":{"description":"Private dashboard state"}}},
+      "post": {"summary":"Change program settings or run an action","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["save","remove","load","automation","offer"]},"id":{"type":"string"},"review":{"type":"string"}}}}}},"responses":{"200":{"description":"Action result"}}}
+    },
+    "/api/desk": {
+      "get": {"summary":"Private delivery history and destination options. Supply review for preparation or output changes. Video rate is 0, 2500 or 4500 kbps. Automatic Twitch updates require explicit sync and server credentials.","responses":{"200":{"description":"Private dashboard state"}}},
+      "post": {"summary":"Change desk settings or run an action","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["output","prepare","listen","mute","clear"]},"id":{"type":"string"},"review":{"type":"string"}}}}}},"responses":{"200":{"description":"Action result"}}}
+    },
+    "/api/chat": {
+      "get": {"summary":"Recent messages from enabled readers. Admin only. Messages expire on restart.","responses":{"200":{"description":"Private dashboard state"}}},
+      "post": {"summary":"Enable the local TikTok reader or send one confirmed message. Use session and message IDs from GET /api/chat. Reuse the same requestId for a retry.","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["action"],"properties":{"action":{"enum":["tiktok","reply"]},"enabled":{"type":"boolean"},"id":{"type":"integer"},"target":{"type":"integer"},"session":{"type":"string"},"requestId":{"type":"string","format":"uuid"},"platform":{"enum":["tiktok","twitch","youtube","kick"]},"text":{"type":"string"},"confirm":{"type":"boolean"}}}}}},"responses":{"200":{"description":"Action result"},"400":{"description":"Review the action or platform configuration"}}}
+    },
+    "/api/youtube": {
+      "post": {"summary":"Manage a YouTube output event. Use review and the event revision from GET /api/desk. All changes require confirm=true. Scheduling and updating require title, times, visibility, audience and repetition.","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["action","id","review"],"properties":{"action":{"enum":["schedule","update","refresh","bind","cancel","end","detach"]},"id":{"type":"string"},"review":{"type":"string"},"revision":{"type":"string"},"confirm":{"type":"boolean"},"title":{"type":"string"},"description":{"type":"string"},"start":{"type":"string","format":"date-time"},"end":{"type":"string","format":"date-time"},"privacy":{"enum":["private","unlisted","public"]},"kids":{"type":"boolean"},"repeat":{"enum":[0,1,7]}}}}}},"responses":{"200":{"description":"Action result"},"400":{"description":"Review the action or platform configuration"}}}
+    },
+    "/api/archive/media/{id}": {
+      "get": { "summary": "Preview a private original or prepared replay", "parameters": [{ "in": "path", "name": "id", "required": true, "schema": {"type": "string"} }], "responses": { "200": {"description": "Recording"}, "206": {"description": "Media range"} } }
+    },
     "/api/workflow": {
       "get": { "tags": ["Control"], "summary": "Read Autopilot status and Twitch discovery progress", "responses": { "200": { "description": "Current workflow", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkflowState" } } } } } },
       "post": {
@@ -132,7 +154,7 @@
             "authorized": { "type": "boolean" }, "disclosed": { "type": "boolean" }, "confirm": { "type": "boolean" }
           }
         } } } },
-        "responses": { "200": { "description": "Preview returns recipe, count, seconds, first, outputs, names and review. Other actions return WorkflowState." }, "400": { "description": "Invalid recipe, missing confirmation or changed channel" } }
+        "responses": { "200": { "description": "Preview returns recipe, count, seconds, first, outputs, names and review. Count and seconds cover the entire loop. Continuous playlist and variety previews may include variety with samples, example offset minutes, proposed passes (1 or 7), and playlist and proposed results. Each result has total distinct counts summed over all sample times, plus distinct and titles for the example week. Other actions return WorkflowState." }, "400": { "description": "Invalid recipe, missing confirmation or changed channel" } }
       }
     },
     "/api/receivers": {

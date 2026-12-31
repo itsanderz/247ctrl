@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {autopilot,defaults,validate,discoverer,select,windowAt} from './workflow.mjs'
+import {createPlayoutClock} from './playlists.mjs'
+import {varietyPlan} from './variety.mjs'
 const recipe={...defaults,start:'23:30',minutes:90}
 const now=Date.parse('2026-01-02T00:30Z')
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
@@ -28,6 +30,70 @@ test('versioned data only, deterministic shuffle and non-mutating queue',()=>{
  assert.deepEqual(shuffled().sort(),a)
  assert.deepEqual(a,[1,2,3,4])
 })
+test('Weekly variety previews and plays the same passes without changing playlist order or authorizing output',()=>{
+ const {pilot,calls,state}=setup()
+ const videos=state.videos=Array.from({length:25},(_,i)=>({id:i,name:'Episode '+i,duration:3600,digest:'private-'+i}))
+ const original=structuredClone(videos)
+ const w={...defaults,continuous:true,order:'variety',limit:24}
+ assert.throws(()=>validate({...defaults,order:'variety'}),/Always on/)
+ const plain=pilot.configure({action:'preview',recipe:{...w,order:'playlist'}})
+ const p=pilot.configure({action:'preview',recipe:w})
+ assert.equal(plain.count,24)
+ assert.deepEqual(plain.variety,p.variety)
+ assert.equal(p.variety.playlist.total,96)
+ assert.equal(p.variety.proposed.total,96*7)
+ assert.equal(p.count,24*7)
+ assert.equal(p.seconds,7*86400)
+ assert.ok(!JSON.stringify(p).includes('private-'))
+ assert.deepEqual(calls,[])
+ assert.throws(()=>pilot.configure({action:'arm',recipe:{...w,target:'broadcast'}}),/Confirm/)
+ pilot.configure({action:'arm',recipe:w})
+ const [[privateRun,queue]]=calls
+ assert.equal(privateRun,true)
+ assert.deepEqual(queue.filter((_,i)=>i%24===0),p.variety.proposed.titles)
+ assert.deepEqual(queue,select(w,videos,now+1000).map(v=>v.name))
+ assert.deepEqual(videos,original)
+})
+
+test('seven daily visits agree with the independent publisher clock at all sampled offsets',()=>{
+ for(const hours of [3,12,18,23,24,48,[1.5,2,0.5,3,1,4],[2,2,2,2,2,2],[1.002,2.01,3.001,6.001]]){
+  const durations=Array.isArray(hours)?hours:Array(hours).fill(1)
+  const list=durations.map((h,i)=>({id:i,name:'Show '+i,duration:h*3600,digest:String(i)}))
+  if(durations.length===6)list[3].digest=list[0].digest
+  const {items,variety:v}=varietyPlan(list)
+  if(hours===23)assert.equal(items,list)
+  if(hours===18)assert.equal(v.proposed.total/96,6.75)
+  for(let i=0;i<items.length;i+=list.length){
+   assert.deepEqual(items.slice(i,i+list.length).map(x=>x.id).sort(),list.map(x=>x.id).sort())
+   assert.notEqual(items[i].digest,items.at(i-1).digest)
+  }
+  function sample(queue,summary){
+   const clock=createPlayoutClock(queue)
+   const counts=Array.from({length:96},(_,slot)=>{
+    const visits=Array.from({length:7},(_,day)=>{
+     const outputUs=(day*86400+slot*900)*1e6
+     if(!outputUs)return queue[0]
+     return queue[clock([{status:'running',updated:now,outputUs}],now).position-1]
+    })
+    if(slot*15===v.minutes)assert.deepEqual(visits.map(x=>x.name),summary.titles)
+    return new Set(visits.map(x=>x.digest)).size
+   })
+   assert.equal(counts.reduce((a,b)=>a+b),summary.total)
+   return counts
+  }
+  const before=sample(list,v.playlist),after=sample(items,v.proposed)
+  assert.ok(after.every((count,i)=>count>=before[i]))
+ }
+})
+
+test('variety keeps the original order on empty, identical, invalid and already diverse queues',()=>{
+ for(const list of [[],[{duration:0}],[{id:1,duration:1}],[{id:1,duration:1},{id:2,duration:1}],
+  Array.from({length:24},(_,id)=>({id,digest:'same',duration:3600})),
+  Array.from({length:10000},(_,id)=>({id,duration:3600}))]){
+  assert.equal(varietyPlan(list).items,list)
+ }
+})
+
 test('overnight window, end exclusive, daily repeat, emergency pause',()=>{
  const {pilot,calls,at}=setup()
  assert.equal(windowAt(recipe,now).active,true)

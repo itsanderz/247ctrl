@@ -3,6 +3,7 @@ import {publicArchive,twitchAirDate} from './platforms.mjs'
 import {vodLimit} from './twitch.js'
 import {randomUUID} from 'node:crypto'
 import {rotation} from './playout.mjs'
+import {varietyPlan} from './variety.mjs'
 export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:00',minutes:60,target:'rehearsal'}
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function validate(w){
@@ -25,7 +26,8 @@ export function validate(w){
  if(continuous){w={...w};delete w.continuous}
  requireThat(w&&Object.keys(w).sort().join()===Object.keys(defaults).sort().join()&&w.version===1,'Expected a complete version 1 workflow.')
  requireThat(typeof w.channel==='string'&&/^[a-z0-9_]{0,25}$/.test(w.channel),'Use a lowercase Twitch login, not a URL.')
- requireThat(['playlist','recent','shuffle','rotation'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
+ requireThat(['playlist','recent','shuffle','rotation','variety'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
+ requireThat(w.order!=='variety'||continuous,'Turn on Always on to use Weekly variety.')
  requireThat(!(continuous&&w.order==='rotation'&&w.limit),'Use all recordings for continuous rotation or schedule a new selection each day.')
  requireThat(typeof w.start==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)&&Number.isInteger(w.minutes)&&w.minutes>=1&&w.minutes<=1440,'Choose a UTC start and 1–1440 minutes.')
  requireThat(['rehearsal','broadcast'].includes(w.target),'Choose rehearsal or broadcast.')
@@ -49,7 +51,18 @@ export function windowAt(w,now){
  }
  return {start,end,active,next}
 }
+function selection(w,videos,seed,compare=false){
+ if(w.order==='variety'||compare&&w.continuous&&w.order==='playlist'){
+  const list=videos.slice(0,w.limit||undefined)
+  const {items,variety}=varietyPlan(list)
+  return {items:w.order==='variety'?items:list,variety}
+ }
+ return {items:ordered(w,videos,seed)}
+}
 export function select(w,videos,seed){
+ return selection(w,videos,seed).items
+}
+function ordered(w,videos,seed){
  if(w.order==='rotation')return rotation(videos).slice(0,w.limit||undefined)
  // A limited run only needs the selected prefix or suffix of the archive.
  if(w.order==='recent')return videos.slice(w.limit?-w.limit:0).reverse()
@@ -115,10 +128,10 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
  }
  const config=()=>state.pilot?.recipe||defaults
  const enabled=()=>!!state.pilot?.enabled
- function plan(recipe){
+ function plan(recipe,compare=false){
   const w=validate(recipe),now=clock(),slot=windowAt(w,now),runtime=inspect()
-  const items=select(w,state.videos,slot.next)
-  return {recipe:w,slot,count:items.length,seconds:items.reduce((s,x)=>s+x.duration,0),first:items.slice(0,5).map(x=>x.name),
+  const {items,variety}=selection(w,state.videos,slot.next,compare)
+  return {recipe:w,slot,...(variety?{variety}:{}),count:items.length,seconds:items.reduce((s,x)=>s+x.duration,0),first:items.slice(0,5).map(x=>x.name),
    outputs:state.outputs.map(o=>o.id),canWatch:!!watch,canDiscover:!!discover,live:!!state.live,ready:runtime.ready}
  }
  function persist(pilot){
@@ -142,7 +155,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   }
  }
  function configure(d){
-  if(d.action==='preview')return plan(d.recipe)
+  if(d.action==='preview')return plan(d.recipe,true)
   if(d.action==='pause'){pause();note('Autopilot paused.');return view()}
   requireThat(['save','arm'].includes(d.action)&&!enabled(),'Pause Autopilot before editing.')
   const p=plan(d.recipe),w=p.recipe,arm=d.action==='arm'
@@ -172,7 +185,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
  const archiveLimit=()=>enabled()&&state.pilot.archiveLimit!==vodLimit?10e9:vodLimit
  function view(){
   const pending=state.pilot?.archive
-  const archive=pending&&poll!=='Importing latest archive'&&!state.videos.some(v=>v.twitchId===pending.id)?pending:null
+  const archive=pending&&poll!=='Importing latest archive'&&![state.videos,state.inbox||[],state.shelf||[]].flat().some(v=>v.twitchId===pending.id)?pending:null
   return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canWatch:!!watch,canDiscover:!!discover,slot:windowAt(config(),clock()),
    ...(config().channel?{archiveLimit:archiveLimit(),archive}:{})}
  }
@@ -192,7 +205,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
    const id=typeof result==='string'?result:result?.id
    if(!id){poll='No public archive available';return}
    if(state.pilot.last===id){poll='No new archive';return}
-   if(state.videos.some(v=>v.twitchId===id)){recordArchive(id);poll='Already in library';return}
+   if([state.videos,state.inbox||[],state.shelf||[]].some(list=>list.some(v=>v.twitchId===id))){recordArchive(id);poll='Already in library';return}
    const runtime=inspect()
    if(runtime.busy){poll='Waiting for media work or a scheduled switch';return}
    if(!(runtime.free>=11e9)){poll='Need 11 GB free to start an automatic import';return}

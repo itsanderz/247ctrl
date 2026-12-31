@@ -169,9 +169,12 @@ function reviewStart(s){
  const dialog=$('#review'),btn=$('#confirmStart')
  dialog.reviewed=s.review
  $('#reviewProgram').textContent=(s.liveConfigured?'A compatible live feed takes priority. Backup starts with ':'Loop starts with ')+s.videos[0].name+' · '+s.videos.length+' queued.'
+ const chats=[s.settings?.chatVotingChannel&&'Twitch '+s.settings.chatVotingChannel,s.settings?.kickChatChannel&&'Kick '+s.settings.kickChatChannel,s.settings?.youtubeLiveChatId&&'YouTube '+s.settings.youtubeLiveChatId].filter(Boolean)
+ if(s.watching)$('#reviewProgram').textContent+=' Encore watches '+s.watching+'.'
+ if(chats.length)$('#reviewProgram').textContent+=' Chat · '+chats.join(' / ')
  $('#replayHint').hidden=s.youtubeOnly===true
- $('#sendList').replaceChildren(...s.outputs.map(o=>{const item=document.createElement('li');item.textContent=o.name;return item}))
- $('#restartRule').textContent=(s.resume?'Resumes after a server restart until you stop it.':'Stays offline after a server restart.')+' Sending may put you on air immediately.'
+ $('#sendList').replaceChildren(...s.outputs.map(o=>{const item=document.createElement('li');item.textContent=o.name+(o.rate?' · '+o.rate+' kbps':'')+(o.sync?' · Automatic Twitch replay title':'')+(o.youtube?' · YouTube '+o.youtube.privacy+' · '+o.youtube.status+' · '+new Date(o.youtube.start).toLocaleString():'');return item}))
+ $('#restartRule').textContent=(s.resume?'Resumes after a server restart until you stop it.':'Stays offline after a server restart.')+' Sending may put you on air immediately. '+(s.localOBS?'Keep this computer awake and online.':'Keep the broadcast server online. You can close this browser.')
  $('#reviewError').textContent=''
  btn.textContent='Start sending to '+s.outputs.length+(s.outputs.length===1?' destination':' destinations')
  btn.disabled=false

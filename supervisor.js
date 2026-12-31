@@ -1,5 +1,5 @@
 import {decodeArgs,meter,observe} from './continuity.mjs'
-import {spawn} from 'node:child_process'
+import {spawn,execFile} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
 export const retryDelay = failures => failures>15?300000:Math.min(30000,2000 * 1.5 ** (failures-1))
@@ -79,6 +79,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   // matches the last sample from the previous publishing session.
   job.lastVerified=undefined
   if(!job.needsCheck){job.issues=[];job.peakDriftMs=null}
+  delete job.picture
   job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
  }
  function start(){
@@ -217,11 +218,36 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
 
 // A short, operator-requested receiver sample. Decode both tracks, discard the
 // content and require time to advance independently on each. Never log the URL.
-export function verify(job,report=()=>{}){
+// Compare a short sequence against several possible playback delays. A match
+// suggests similar pictures only. Avoid definitive results for static scenes.
+const thumbnail=['-map','0:v:0','-vf','fps=1,scale=16:9:flags=area,format=gray','-threads','1','-f','rawvideo']
+export function comparePictures(actual,reference){
+ const pixels=144
+ const frames=Math.floor(actual.length/pixels)
+ if(frames<5||reference.length<actual.length)return 'unknown'
+ let best=Infinity,motion=0
+ for(let i=pixels;i<frames*pixels;i++)motion+=Math.abs(actual[i]-actual[i-pixels])
+ for(let j=0;j+frames*pixels<=reference.length;j+=pixels){
+  let total=0
+  for(let i=0;i<frames*pixels;i++)total+=Math.abs(actual[i]-reference[j+i])
+  best=Math.min(best,total/(frames*pixels))
+ }
+ if(best>35)return 'different'
+ if(best<12&&motion/((frames-1)*pixels)>2)return 'similar'
+ return 'unknown'
+}
+export function verify(job,report=()=>{},reference=null){
  if(job.status!=='running'||!job.monitor||job.probe)throw Error('Start sending to a monitored output first.')
  const child=spawn('ffmpeg',['-nostdin','-nostats','-hide_banner','-rw_timeout','5000000',
-  '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3,{receiver:true})],
-  {stdio:['ignore','pipe','pipe']})
+  '-analyzeduration','3000000','-threads','2','-i',job.monitor,'-t','7',...decodeArgs(3,{receiver:true}),
+  ...(reference?['-t','7',...thumbnail,'pipe:3']:[])],
+  {stdio:reference?['ignore','pipe','pipe','pipe']:['ignore','pipe','pipe']})
+ let sample=Buffer.alloc(0)
+ if(reference){
+  child.stdio[3].on('data',buf=>{if(sample.length<144*7)sample=Buffer.concat([sample,buf]).subarray(0,144*7)})
+  child.stdio[3].on('error',()=>{})
+  job.picture='checking'
+ }
  job.probe=child;job.delivery='checking';job.nextCheck=0
  const m=meter()
  observe(child,m)
@@ -243,5 +269,15 @@ export function verify(job,report=()=>{}){
   const message=result+(job.issues.length?' · '+job.issues.join(', '):'')
   if(job.history[0]?.message!==message)remember(job,message)
   report(job.delivery==='confirmed')
+  if(!reference)return
+  job.picture='unknown'
+  if(job.delivery!=='confirmed')return
+  const checked=job.checked
+  execFile('ffmpeg',[...quiet,'-protocol_whitelist','file','-ss',String(reference.start),'-threads','2','-i',reference.path,'-t','46',...thumbnail,'pipe:1'],
+   {encoding:'buffer',timeout:15000,maxBuffer:16384},(err,buf)=>{
+    if(err||job.checked!==checked||job.probe||!reference.current())return
+    job.picture=comparePictures(sample,buf)
+    reference.report(job.picture)
+   })
  })
 }

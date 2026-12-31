@@ -97,12 +97,12 @@ async function describeClip(probe,real,name,size,targetProfile){
 
 // Validate each path after acquiring a slot. Promise.all preserves directory
 // order even when probes finish out of order. No writes to the source archive.
-export async function scanLibraryRoot(rootDir,targetProfile=null,maxFiles=120,probe=probeAny){
+export async function scanLibraryRoot(rootDir,targetProfile=null,maxFiles=120,probe=probeAny,offset=0){
  const root=await fs.promises.realpath(rootDir)
  const entries=await fs.promises.readdir(root,{withFileTypes:true})
  const probes=[]
+ let skipped=0,more=false
  for(const entry of entries){
-  if(probes.length>=maxFiles)break
   if((!entry.isFile()&&!entry.isSymbolicLink())||!VIDEO_EXT.test(entry.name))continue
   if(available)available--
   else await new Promise(resolve=>waiting.push(resolve))
@@ -113,10 +113,12 @@ export async function scanLibraryRoot(rootDir,targetProfile=null,maxFiles=120,pr
    st=await fs.promises.stat(real)
   }catch{releaseProbe();continue}
   if(!st.isFile()||st.size<=0||st.size>100e9){releaseProbe();continue}
+  if(skipped<offset){skipped++;releaseProbe();continue}
+  if(probes.length>=maxFiles){more=true;releaseProbe();break}
   probes.push(describeClip(probe,real,entry.name,st.size,targetProfile))
  }
  const files=await Promise.all(probes)
- return {root:path.basename(root),count:files.length,files}
+ return {root:path.basename(root),count:files.length,files,...(more?{next:offset+files.length}:{})}
 }
 
 // Zero-Storage Rolling LRU Edge Cache for remote HTTPS / S3 / R2 object URLs.

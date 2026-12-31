@@ -99,6 +99,12 @@ For a real broadcast, check every saved destination, select **All destinations**
 
 **Resume interrupted recordings** is optional for Autopilot and Encore. The shared reader saves a nearby keyframe about every ten seconds and at automatic stops. Playback can repeat a few seconds after a crash. The position expires after eight days and applies only to the same armed workflow, selected queue, media and destinations. A changed selection, missing position or disabled option starts the queue from the beginning. Explicit **Pause** or **Stop** clears the position. A new shuffle or timed rotation can select a different queue. Independent readers with SHARED_READER=0 cannot use this option.
 
+**Weekly variety** helps viewers who tune in at the same time each day. Choose **Always on**, **Playlist order** and **Preview run**. If a better order is available, **Try weekly variety** changes the draft and previews it again. You can also select **Weekly variety** directly. Previewing never arms a channel.
+
+For example, a 24-hour loop can show the same episode every evening. Weekly variety tries seven passes through the selected clips, moving the starting point each time. The clip limit applies before the passes. Each entry plays once per pass, without cutting recordings or copying files. The whole sequence loops. For shows that need a fixed episode order or live queue edits, stay with playlist order.
+
+The preview estimates distinct recordings across seven visits 24 hours apart, starting every 15 minutes in the first day. A shift must improve the average without lowering any of the 96 counts. Otherwise the original order stays in place. Matching file digests count once per viewer. The preview assumes a fresh start and uninterrupted playback. Resumes, live feeds and timing drift can change the result. Pause before changing a variety queue.
+
 ## Encore
 
 Play recordings on a separate replay channel while your main Twitch channel is offline. You need an existing playlist and Twitch app credentials. Status checks use the public Twitch stream status. They do not import recordings or change Twitch settings.
@@ -134,6 +140,48 @@ The watch page labels replays and counts down to the next scheduled recording. S
 Use manual playback or **Always on** with playlist order, all clips and the shared reader. Standby, timed schedules and filtered queues keep their original selection until the next start. Stop playback to delete a file. The handoff checks initial audio and video configuration. Use matching H.264 and AAC settings throughout. It cannot guarantee uninterrupted playback on every receiver.
 
 Under **Workflow files**, **Export JSON** saves the recipe including any Twitch login. It omits destination IDs, credentials, files and approval. **Import JSON** only fills the editor. Review the draft and confirm on the new installation. Templates and imports replace unsaved edits.
+
+## Archive to broadcast
+
+1. Open **Archive → Review**. Add your own exports, including recordings from different platforms, or copy a batch from a configured server folder. The folder picker shows copy size and space after a 1 GB reserve. Pages contain up to 120 files. Uploads can resume from the same screen. The inbox is private and survives a restart.
+2. Select a recording and scan for breaks. Inspect each suggestion. Quiet dialogue and still slides can be intentional. **Exclude** removes a suggestion from the timeline. You can also enter up to 64 ordered sections to keep, in seconds. Batch preparation scans the next 120 visible unprepared recordings and makes full previews for those with no suggestions. Review the others individually.
+3. Set the title, original date, game or series and optional numeric Twitch game ID. **Prepare replay** creates a private preview. Listen across cuts, check the picture and confirm permission for that version. **Approve and add to playlist** adds the replay to the saved order. Armed workflows can use it on their next start. Original files stay intact. Setting an item aside only hides it.
+4. During editable playback, a single new approval can compete with the scheduled next recording. Choose **Vote on the new approval** in Playlists. You need two existing entries, compatible encoders, no other draft changes and at least 12 seconds left. The vote runs for up to a minute and closes about six seconds before the boundary. A clear winner requests a handoff. Check what actually starts in Control room. A failed switch keeps the previous queue. With no winner the active order continues and the saved edit remains available.
+5. For an ordinary edit use **After this clip** on the playing queue, or stop and start a private test. Review destinations before sending. Preparing or approving a file never starts a broadcast.
+
+**Twitch archives** can watch one authorized login every 15 minutes while the server runs. It remembers the initial page and checks for newly created public recordings after the creator goes offline. It checks the latest 20 results and remembers up to 2,000 discoveries. A recording outside the page may still exist. Retry failures manually or supply your own copy. Stop watching to prevent further imports. In-progress work can finish. Direct Autopilot discovery is a separate path that adds recordings to the playlist. Clear its login before using inbox discovery.
+
+## Saved playlists and votes
+
+Save different orders in **Archive → Playlists**. The lists share media. Loading one while stopped changes the saved order. Other approved recordings stay in the picker. Remove a recording from saved lists before deleting it. An editable running playlist switches only at a successful clip boundary.
+
+Assign weekdays and UTC times, then enable scheduled blocks for this session. Blocks request the next clip boundary after the start time. The current episode finishes first. An operator can cancel a pending switch. Disable automation to edit the schedule. Stop and restart clear session automation. Blocks missed while stopped are skipped.
+
+Automatic votes offer two eligible recordings from the playing list, excluding the current recording, duplicate media and recent plays within the cooldown. Game votes require two distinct game labels other than the current game. The cooldown filters vote choices, not the fallback schedule. Short clips, missing choices, ties and empty polls retain the order. Use Channel tools to close a poll without applying it. Live inputs, limited runs and Weekly variety do not support binding live edits.
+
+## Delivery and chat
+
+Use **Archive → Delivery** while stopped with Autopilot paused. Choose original quality or prepare shared H.264 versions targeting 2.5 Mbps up to 720p or 4.5 Mbps up to 1080p. Encoding takes time and extra space. You can prepare missing versions during editable playback. Archive approvals prepare the qualities currently playing. Other imports and saved lists may need **Prepare** first. Versions support playlist edits and voting. Live input, staged rollout, standby and position resume are unavailable with alternate qualities. A private test reads each selected quality locally. Check upload capacity for every destination, including audio and overhead.
+
+Preview the rerun title and category for each destination. Event reminders stay local. Twitch title and game ID updates require server credentials and explicit opt-in for one Twitch output. Confirm that the configured Twitch account matches the replay destination. Updates begin only during actual replay sending. An omitted game ID leaves the category unchanged. Apply platform rerun labels and notifications manually. Use the separate YouTube event controls below to schedule an event.
+
+Delivery history separates sender interruptions and recovery from fresh receiver samples. Times between checks remain unobserved. Optional picture comparison uses an additional local decode during eligible checks, at least 30 seconds into a recording with more than 20 seconds left. A mismatch can mean a different recording, long delay, cropping or overlays. Verify in the player. The comparison never changes playback.
+
+**Switching qualities together.** Apply now, at a time or after the current clip. A vote or scheduled playlist uses the same handoff. Every selected version must have the requested files, a compatible keyframe and both tracks ready. If any version fails the check, the original queues keep playing. Confirm the change in Activity. Network latency can still differ between destinations.
+
+## YouTube events
+
+1. Add a dedicated reusable YouTube RTMP destination. Configure YouTube OAuth on the server. In **Archive → Delivery**, open **YouTube event**. The event title and description are separate from private reminders.
+2. Choose the audience, visibility, start and end. Times are shown in your browser’s time zone. Daily and weekly repeats use UTC and may move by an hour locally when daylight saving changes. Start with private visibility.
+3. Review the confirmation. Scheduling creates an event and binds it to the matching reusable stream. **Scheduling does not start the encoder.** Start sending separately or configure Autopilot. A private rehearsal cannot activate the event.
+4. During the window, automatic activation requires fresh publisher progress and YouTube reporting the bound stream as active. The server checks periodically. Allow time for YouTube to process a change. The server requests completion at the end. YouTube can also end the event when ingest stops. Ending the event leaves your local publisher running. Schedule a stop in Autopilot if needed.
+5. For repeats, stop sending between occurrences. After completion and while the stream is idle, the next future occurrence is created. Missed occurrences are skipped. Use **Check status** to reconcile a change. An ambiguous creation result needs review in Studio before you detach and try again. **Retry binding** reuses an existing event. **Cancel event** deletes an upcoming event. **Detach** leaves it on YouTube and ends local management.
+
+## Combined chat and replies
+
+Enable the desired Twitch, Kick and YouTube chat listeners in Channel tools. Open **Archive → Chat**, select **Start reading** and optionally **Connect TikTok**. TikTok uses the TikFinity desktop bridge on the server machine and accepts chat commands including votes. Stopping combined chat disconnects TikTok, clears the in-memory 150-message buffer and removes local mutes. Other voting listeners continue.
+
+Use **Reply** to address the original viewer. Twitch and Kick use native threads when the original message ID is available. Other replies add a mention. Choose a different room to send only your new text there. A destination needs credentials and a recent message. Review the destination and text before confirming each send. A queued TikTok action still needs verification in TikTok. For an uncertain result check the platform before trying again. Hiding a viewer applies only to this dashboard.
 
 ## Trim a recording
 

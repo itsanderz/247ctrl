@@ -12,7 +12,7 @@
     "build:deploy": "node deploy/build.mjs",
     "build:wasm": "node bin/build-queue.mjs && node bin/build-qr.mjs && node bin/build-rank.mjs",
     "start": "node server.js",
-    "test": "node docs/build.mjs --check && node --test reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs archive.test.mjs cleanup.test.mjs comparisons.test.mjs guide-playout.test.mjs output-diagnostics.test.mjs playout.test.mjs upstream-media.test.mjs upstream-outputs.test.mjs upstream-schedule.test.mjs qr.test.mjs",
+    "test": "node docs/build.mjs --check && node --test reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs archive.test.mjs archive-workflow.test.mjs channel-services.test.mjs cleanup.test.mjs comparisons.test.mjs guide-playout.test.mjs output-diagnostics.test.mjs playout.test.mjs upstream-media.test.mjs upstream-outputs.test.mjs upstream-schedule.test.mjs qr.test.mjs",
     "mcp:check": "node mcp.mjs --check",
     "mcp:codex": "node mcp.mjs --codex"
   },

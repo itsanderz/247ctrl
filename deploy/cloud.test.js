@@ -285,6 +285,13 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  }finally{t.after(()=>rmSync(cwd,{recursive:true,force:true}))}
  assert.equal((await send('/dashboard')).status,401)
  assert.equal((await send('/dashboard',{headers})).status,200)
+ for(const path of ['/archive.js','/archive.css','/api/archive','/api/program','/api/chat','/api/desk']){
+  assert.equal((await send(path)).status,401,path)
+  const response=await send(path,{headers})
+  assert.equal(response.status,200,path)
+  if(path.startsWith('/api/'))assert.ok(await response.json(),path)
+  else assert.ok((await response.text()).length>0,path)
+ }
  assert.equal((await send('/mcp')).status,401)
  assert.equal((await (await send('/.well-known/oauth-protected-resource/mcp')).json()).resource,issuer+'/mcp')
  assert.equal((await (await send('/_ready')).json()).ready,true)

@@ -356,7 +356,7 @@ function render(g){
  const pollCard=$('pollCard')
  if(g.poll){
   pollCard.hidden=false
-  $('pollQuestion').textContent=g.poll.question+' · '+g.poll.totalVotes+(g.poll.totalVotes===1?' vote':' votes')
+  $('pollQuestion').textContent=g.poll.question+' · '+g.poll.totalVotes+(g.poll.totalVotes===1?' vote':' votes')+(g.poll.closes?' · closes '+new Date(g.poll.closes).toLocaleTimeString():'')
   $('pollHint').hidden=!g.chatVoting
   const box=$('pollOptions');box.replaceChildren()
   for(const opt of g.poll.options){

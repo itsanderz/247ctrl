@@ -2,6 +2,28 @@
 
 For a private playback test or platform setup, use the [streaming guide](guide.md). This reference covers installation, storage, deployment and development.
 
+## Replay integrations
+
+For optional Twitch metadata updates, set `TWITCH_CLIENT_ID`, `TWITCH_USER_ACCESS_TOKEN` and `TWITCH_BROADCASTER_ID` in the private server environment. Use the replay account's user token with channel editing permission. This is separate from app credentials used for discovery. Replace expired credentials on the host. Enable updates in Archive → Delivery only after confirming the destination. Title changes can persist on Twitch after playback stops. Event reminders and title prefixes are ordinary local settings. Never store secrets there.
+
+## Chat credentials and YouTube automation
+
+Keep tokens in the private process environment. Restart the server after changes. The dashboard shows whether a route is configured. It checks actual permissions when making a request. Paired remotes and public guide clients cannot post replies or manage events.
+
+- **Twitch** uses `TWITCH_CLIENT_ID`, `TWITCH_CHAT_USER_ID` and `TWITCH_CHAT_TOKEN`. The user token must match the sender and have `user:write:chat`. If separate chat credentials are absent, the broadcaster ID and Twitch user token are used. The destination comes from the IRC room tag. See [Twitch chat messages](https://dev.twitch.tv/docs/chat/send-receive-messages).
+- **Kick** uses `KICK_CHAT_TOKEN` with `chat:write`, the numeric `KICK_BROADCASTER_ID` and `KICK_REPLY_CHANNEL` matching the configured lowercase chat slug or chatroom number. Verify both identify the same channel. The chatroom number and broadcaster ID are distinct. See [Kick chat](https://docs.kick.com/apis/chat).
+- **YouTube** accepts `YOUTUBE_ACCESS_TOKEN` or the renewable set `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` from the channel owner. Use an authorized user grant for `https://www.googleapis.com/auth/youtube.force-ssl`. For long-running automation prefer the renewable set. OAuth can also read the configured chat. An API key alone enables reading only. See [live chat insertion](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/insert) and [broadcast management](https://developers.google.com/youtube/v3/live/docs/liveBroadcasts).
+- **TikTok** requires [TikFinity Desktop](https://tikfinity.zerody.one/tiktok/dapi) connected to the intended account on the same machine and network namespace as the 247ctrl process. Its local WebSocket listens on `127.0.0.1:21213`. A separate VPS or isolated container cannot reach a desktop on your PC through loopback. Disconnect before changing accounts.
+- **TikTok replies** require [TikFinity’s Streamer.bot integration](https://tikfinity.zerody.one/streamerbot-integration). Enable pushing chatbot messages and connect TikFinity to Streamer.bot. Create a dedicated action using the documented chatbot broadcast sub-action and pass through the incoming `message` argument without overwriting it. Enable [Streamer.bot HTTP](https://docs.streamer.bot/api/http/requests/do-action) on loopback port 7474 and set `TIKTOK_REPLY_ACTION` to that action’s GUID. Keep both bridge services local. A 204 response confirms the action was accepted. Neither this bridge nor its acknowledgments are a native TikTok API.
+
+Use a dedicated YouTube reusable ingest key for each managed output. Do not share that key with a second encoder or another scheduled event. Matching uses the authenticated account’s stream catalog. A changed binding or conflicting settings in Studio require review. Event details and management state persist locally across restarts. Management can resume during the scheduled window. Detach to stop automation. Live chat configuration remains independent of the event schedule.
+
+## Independent heartbeat
+
+Run `node watch-channel.mjs` on a different machine with an independent network path. It listens on loopback port 3248 by default. Put only its `/heartbeat` route behind an HTTPS proxy. Set a random shared `HEARTBEAT_TOKEN` of at least 24 characters on both machines. Set `HEARTBEAT_URL` to that HTTPS route on the playout host. Optional `ALERT_URL` on the observer accepts HTTPS JSON POSTs with status and ageMs. The observer prints transitions locally and retries failed alerts. Keep all credentials out of logs.
+
+The sender posts output counts every minute, including when idle. It sends no titles, chat or stream keys. The observer distinguishes idle, sending, interrupted and missing. After more than 150 seconds without a heartbeat it reports missing. Authenticated GET on the same path with the shared bearer token returns HTTP 503 for missing, waiting or interrupted. Monitor the observer separately. Local tests count as idle. Delivery history retains 1,500 events in `delivery-history.json` under the data directory. Slots refer to the destination order at the time. Silence during a host outage is unobserved time.
+
 ## Incident webhook
 
 Optionally set ALERT_WEBHOOK_URL in the server’s private environment to an HTTPS endpoint accepting JSON with a single content field, such as a Discord webhook. Restart the server or recreate the Compose service. Keep the URL secret.
@@ -126,6 +148,6 @@ The preview request below returns the selected clip count, first five titles, lo
 {"action":"preview","recipe":{"version":1,"channel":"","order":"playlist","limit":0,"start":"09:00","minutes":60,"target":"rehearsal"}}
 ```
 
-Recipes accept playlist, recent (reverse queue) and shuffle. Limit is 0–500, duration 1–1440 minutes, target rehearsal or broadcast. An arm request for broadcasting requires confirm set to true and outputs matching the preview IDs in order. A channel requires authorized set to true. Never reuse permission from an imported recipe. Save, arm and pause are privileged actions.
+Recipes accept playlist, recent (reverse queue), shuffle, rotation and variety (continuous only). Limit is 0–500, duration 1–1440 minutes, target rehearsal or broadcast. Weekly variety applies the limit before expanding the queue. Preview count and seconds cover the complete loop. An arm request for broadcasting requires confirm set to true and outputs matching the preview IDs in order. A channel requires authorized set to true. Never reuse permission from an imported recipe. Save, arm and pause are privileged actions.
 
 For compact installer changes, commit workflow.mjs, public/workflow.js and public/workflow.css first. Pin that public commit and the SHA-256 values in deploy/install.sh, rebuild the payload and run the installer tests. The installer needs access to raw.githubusercontent.com during provisioning. It fails closed on download or digest errors. Existing installations do not update automatically.

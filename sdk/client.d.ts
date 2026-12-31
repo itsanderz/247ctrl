@@ -34,7 +34,7 @@ export interface SponsorSlotInput {
 export interface WorkflowRecipe {
   version: 1;
   channel: string;
-  order: 'playlist' | 'recent' | 'shuffle' | 'rotation';
+  order: 'playlist' | 'recent' | 'shuffle' | 'rotation' | 'variety';
   limit: number;
   start: string;
   minutes: number;
@@ -57,7 +57,13 @@ export interface WorkflowState {
   archiveLimit?: number;
   archive?: { id: string; airDate: string; reason: string } | null;
 }
+export interface DailyVisits {
+  total: number;
+  distinct: number;
+  titles: string[];
+}
 export interface WorkflowPreview {
+  variety?: { samples: number; minutes: number; passes: 1 | 7; playlist: DailyVisits; proposed: DailyVisits };
   recipe: WorkflowRecipe;
   slot: WorkflowState['slot'];
   outputs: string[];
@@ -121,6 +127,11 @@ export declare function createClient(options?: ClientOptions): {
   stop(): Promise<{ ok: boolean }>;
   verifyReceiver(id: string): Promise<{ ok: boolean }>;
   retryOutput(id: string): Promise<{ ok: boolean }>;
+  archive(command?: { action: 'batch' | 'prepareBatch' | 'scan' | 'prepare' | 'approve' | 'hide' | 'watch' | 'discover' | 'pull' } & Record<string, unknown>): Promise<Record<string, unknown>>;
+  program(command?: { action: 'save' | 'remove' | 'load' | 'automation' | 'offer' } & Record<string, unknown>): Promise<Record<string, unknown>>;
+  desk(command?: { action: 'output' | 'prepare' | 'listen' | 'mute' | 'clear' } & Record<string, unknown>): Promise<Record<string, unknown>>;
+  chat(command?: { action: 'tiktok'; enabled: boolean } | { action: 'reply'; id: number; target?: number; platform: 'tiktok' | 'twitch' | 'kick' | 'youtube'; text: string; requestId: string; session: string; confirm: true }): Promise<Record<string, unknown>>;
+  youtube(command: { action: 'schedule' | 'update' | 'bind' | 'refresh' | 'cancel' | 'end' | 'detach'; id: string; review: string; revision?: string; confirm?: boolean; title?: string; description?: string; privacy?: 'private' | 'unlisted' | 'public'; start?: string; end?: string; kids?: boolean; repeat?: 0 | 1 | 7 }): Promise<Record<string, unknown>>;
   workflow(): Promise<WorkflowState>;
   previewWorkflow(recipe: WorkflowRecipe): Promise<WorkflowPreview>;
   saveWorkflow(recipe: WorkflowRecipe): Promise<WorkflowState>;

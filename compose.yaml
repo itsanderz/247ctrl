@@ -6,6 +6,21 @@ services:
       - ALERT_WEBHOOK_URL
       - TWITCH_CLIENT_ID
       - TWITCH_CLIENT_SECRET
+      - TWITCH_BROADCASTER_ID
+      - TWITCH_USER_ACCESS_TOKEN
+      - TWITCH_CHAT_USER_ID
+      - TWITCH_CHAT_TOKEN
+      - KICK_CHAT_TOKEN
+      - KICK_BROADCASTER_ID
+      - KICK_REPLY_CHANNEL
+      - YOUTUBE_API_KEY
+      - YOUTUBE_ACCESS_TOKEN
+      - YOUTUBE_REFRESH_TOKEN
+      - YOUTUBE_CLIENT_ID
+      - YOUTUBE_CLIENT_SECRET
+      - TIKTOK_REPLY_ACTION
+      - HEARTBEAT_URL
+      - HEARTBEAT_TOKEN
     ports: ["127.0.0.1:3247:3247"]
     volumes: ["media:/app/data"]
     healthcheck:
