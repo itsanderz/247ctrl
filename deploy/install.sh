@@ -82,7 +82,7 @@ f336a584e176f34a9133ba1758a983fdf5ca630f8d782a3106af1af395e5fbf9  public/sw.js
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/0c881e49e3b39274672dc8a6d6a501b8d5cad99b/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/3b9827c075cf28a2b24d3ad4884b69c050fca96e/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
