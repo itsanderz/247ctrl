@@ -76,7 +76,9 @@ Use `SITE_ONLY=1 npm start` for a separate instance with admin endpoints disable
 
 Run `npm test` with FFmpeg installed. The suite generates a short synthetic video, uses temporary storage and binds only to localhost. The /source endpoint packages a fixed list of project files and excludes operator data. Keep the archive up to date if adding files.
 
-The cleanup command ships with a C++ queue validator compiled to WebAssembly. After editing `bin/queue-format.cpp`, rebuild with `node bin/build-queue.mjs` using Clang with the wasm32 target and wasm-ld. Set `CXX` to the clang++ executable if needed. Commit the generated `bin/queue-format.wasm` alongside its source. Node runs the shipped module with a fixed 64 KiB of linear memory.
+Queue validation, QR encoding and large top-rated guide projections ship as C++17 compiled to WebAssembly. Each module uses one fixed 64 KiB page with no host imports. Node loads the prebuilt modules on demand.
+
+After editing C++ sources, run `npm run build:wasm` and commit the rebuilt `bin/*.wasm` files with their sources. This maintainer build uses Clang with the wasm32 target and wasm-ld (tested with LLVM 21.1.8). Set `CXX` to the clang++ executable if needed. Run `npm test` before updating the deployment pin.
 
 247 code is licensed under AGPL-3.0-only. See LICENSE. Geist and Geist Mono are distributed under the included SIL Open Font Licenses. The example landscape is AI-generated. Platform names and marks belong to their respective owners. FFmpeg is an external program with its own build-dependent licensing. This project is independent of the streaming platforms.
 

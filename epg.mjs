@@ -2,6 +2,32 @@
 // Turns playlists into structured TV programming blocks (Morning, Prime Time, Shopping,
 // Top-Rated Fan Favorites) with 24-hour local-timezone timelines.
 import {validAirDate} from './platforms.mjs'
+import {readFileSync} from 'node:fs'
+
+const maxSlots=80
+let ranker
+// The draft guide never reads beyond the first 80 positions when starting
+// at the beginning. Stream scores in batches, keeping clip objects in JS.
+function ratedPrefix(videos,ratings){
+ if(!ranker){
+  const bytes=readFileSync(new URL('./bin/rank.wasm',import.meta.url))
+  ranker=new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
+ }
+ const {memory,input,capacity,reset,push,finish,output}=ranker
+ const batch=capacity(),scores=new Float64Array(memory.buffer,input(),2*batch)
+ reset(maxSlots)
+ for(let base=0;base<videos.length;base+=batch){
+  const count=Math.min(batch,videos.length-base)
+  for(let i=0;i<count;i++){
+   const r=ratings[videos[base+i].id]
+   scores[2*i]=r?.avg||0
+   scores[2*i+1]=r?.count||0
+  }
+  push(base,count)
+ }
+ if(finish()!==maxSlots)throw Error('Unexpected guide ranking size')
+ return Array.from(new Uint32Array(memory.buffer,output(),maxSlots),i=>videos[i])
+}
 
 export const DEFAULT_BLOCKS=[
  {id:'morning',name:'Morning Warmup',startHour:6,endHour:12,rule:'playlist',accent:'#7cd4ff'},
@@ -28,9 +54,10 @@ export function validateBlocks(blocks){
  }).sort((a,b)=>a.startHour-b.startHour)
 }
 
-function orderForRule(videos,rule,ratings={},cuesByVideo={}){
+function orderForRule(videos,rule,ratings={},cuesByVideo={},startIdx=0){
  if(rule==='recent')return videos.slice().reverse()
  if(rule==='top-rated'){
+  if(!startIdx&&videos.length>=1024)return ratedPrefix(videos,ratings)
   return videos.map(video=>({video,rating:ratings[video.id]}))
    .sort((a,b)=>(b.rating?.avg||0)-(a.rating?.avg||0)||(b.rating?.count||0)-(a.rating?.count||0))
    .map(row=>row.video)
@@ -72,7 +99,7 @@ export function buildEpg({
  let cursor=now,elapsedMs=0
  let step=0
 
- while(cursor<endHorizon&&slots.length<80){
+ while(cursor<endHorizon&&slots.length<maxSlots){
   const hour=new Date(cursor).getHours()
   const block=blockForHour(activeBlocks,hour)
   let video
@@ -80,7 +107,7 @@ export function buildEpg({
    // Daypart rules are draft projections. They cannot reorder a running queue.
    video=videos[(startIdx+step)%videos.length]
   }else{
-   if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo))
+   if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo,startIdx))
    const ordered=orders.get(block.rule)
    video=ordered[(startIdx+step)%ordered.length]
   }

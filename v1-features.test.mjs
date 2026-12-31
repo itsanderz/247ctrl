@@ -49,6 +49,36 @@ test('Guide projections reuse rule ordering within one request and reflect chang
  assert.equal(videos.map(v=>v.id).join(''),'abcdefg')
 })
 
+test('Bounded top-rated projections match stable ordering across batches, ties, edits and offsets',()=>{
+ const module=new WebAssembly.Module(fs.readFileSync('bin/rank.wasm'))
+ assert.deepEqual(WebAssembly.Module.imports(module),[])
+ const {capacity,memory,reset,push,finish}=new WebAssembly.Instance(module).exports
+ assert.equal(memory.buffer.byteLength,65536)
+ assert.throws(()=>memory.grow(1),RangeError)
+ reset(80);push(0,capacity()+1)
+ assert.equal(finish(),0)
+ const blocks=[{rule:'top-rated',startHour:0,endHour:24}]
+ for(const n of [1023,1024,capacity(),capacity()+1,10000]){
+  const videos=Array.from({length:n},(_,i)=>({id:'clip'+i,duration:45}))
+  const ratings={}
+  const check=(start=0,committed=false)=>{
+   const ranked=committed?videos:videos.slice().sort((a,b)=>
+    (ratings[b.id]?.avg||0)-(ratings[a.id]?.avg||0)||(ratings[b.id]?.count||0)-(ratings[a.id]?.count||0))
+   const {slots}=buildEpg({videos,ratings,blocks,clipPosition:start+1,committed,now:0})
+   assert.equal(slots.length,80)
+   assert.deepEqual(slots.map(s=>s.videoId),slots.map((_,i)=>i?ranked[(start+i)%n].id:videos[start].id))
+  }
+  check()
+  for(let i=0;i<n;i++)if(i%7)ratings[videos[i].id]={avg:1+(i%13)/4,count:1+(i%17)}
+  check()
+  ratings[videos.at(-1).id]={avg:5,count:400}
+  ratings[videos.at(-2).id]={avg:5,count:401}
+  check()
+  check(n-20)
+  check(0,true)
+ }
+})
+
 test('Cue QR reuse follows the target and guide disclosures include sponsors and active cues',()=>{
  const cue={id:'demo',type:'product',url:'https://example.com/a',title:'First'}
  const qr=attachQr(cue).qr

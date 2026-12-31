@@ -51,7 +51,7 @@ function verifyAssets(installer){
  const pin=installer.match(/itsanderz\/247ctrl\/([a-f0-9]{40})\//)?.[1]
  const manifest=installer.match(/^manifest=\$\(cat <<'WORKFLOW'\n([\s\S]*?)\nWORKFLOW$/m)?.[1]
  if(!pin||!manifest)return false
- const assets=manifest.split('\n').map(line=>line.match(/^([a-f0-9]{64})  ((?:public\/)?[\w.-]+)$/))
+ const assets=manifest.split('\n').map(line=>line.match(/^([a-f0-9]{64})  ((?:(?:public|bin)\/)?[\w.-]+)$/))
  if(assets.some(asset=>!asset))return false
  // One Git process, with raw blobs framed by their declared byte lengths.
  const input=assets.map(([, ,file])=>pin+':'+file+'\n').join('')

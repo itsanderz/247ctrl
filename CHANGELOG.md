@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Large top-rated TV guides now rank only the entries they can show. QR generation and legacy queue validation use faster, fixed-memory C++ routines shipped with the app.
 - Large Studio, Channel mode and phone playlists now load rows as you scroll. Unchanged polls reuse settings and playlist totals while live status continues to refresh.
 - Channel mode opens in a control room with file previews, playback progress, a searchable playlist and destination setup. Use the navigation menu for scheduling, Shield, activity and channel tools.
 - Receiver checks reject late timeout results and large clock resets. Publisher failures can now explain duplicate senders, key rejection or network trouble without exposing the destination URL.

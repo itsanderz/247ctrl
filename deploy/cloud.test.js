@@ -10,6 +10,7 @@ import {join} from 'node:path'
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
+const kernels=['bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
 const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
 test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
@@ -29,15 +30,27 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  for(const path of ['server.js','relay.js','playlists.mjs','playout.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
+ for(const path of kernels)assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  for(const [,digest,path] of manifest){
-  assert.match(path,/^(?:public\/)?[\w.-]+$/)
-  files[path]=read('../'+path)
+  assert.match(path,/^(?:(?:public|bin)\/)?[\w.-]+$/)
+  files[path]=path.endsWith('.wasm')?readFileSync(new URL('../'+path,here)):read('../'+path)
   assert.equal(createHash('sha256').update(files[path]).digest('hex'),digest,path)
  }
  const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
  mkdirSync(join(cwd,'public'))
+ mkdirSync(join(cwd,'bin'))
  mkdirSync(join(cwd,'deploy'))
  for(const [name,text] of Object.entries(files))writeFileSync(join(cwd,name),text)
+ // Exercise lazy imports using only the files the installer assembles.
+ execFileSync(process.execPath,['--input-type=module','-e',`
+  import {qrSvg} from './qr.mjs'
+  import {buildEpg} from './epg.mjs'
+  import assert from 'node:assert/strict'
+  assert.match(qrSvg('local'),/<svg/)
+  const videos=Array.from({length:5000},(_,i)=>({id:i,duration:60}))
+  const blocks=[{startHour:0,endHour:24,rule:'top-rated'}]
+  assert.equal(buildEpg({videos,blocks,ratings:{4999:{avg:5},4998:{avg:4}}}).slots[1].videoId,4998)
+ `],{cwd})
  const base='http://127.0.0.1:33273',issuer=base.replace('http:','https:')
  const app=spawn(process.execPath,['server.js'],{cwd,env:{...process.env,PORT:'33273',BIND:'127.0.0.1',SITE_ONLY:'0',
   DATA_DIR:join(cwd,'data'),PUBLIC_ORIGIN:issuer,ADMIN_DIGEST:'a'.repeat(64)}})
@@ -74,6 +87,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  const source=await fetch(url+'/source',{headers})
  assert.equal(source.status,200)
  const archive=Buffer.from(await source.arrayBuffer())
+ for(const path of kernels)assert.deepEqual(execFileSync('tar',['xOzf','-',path],{input:archive}),readFileSync(new URL('../'+path,here)),path)
  assert.equal(execFileSync('tar',['xOzf','-','playlists.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playlists.mjs'))
  assert.equal(execFileSync('tar',['xOzf','-','playout.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playout.mjs'))
  assert.equal((await fetch(url+'/api/state',{headers:{Authorization:'Basic YWJj'}})).status,401)

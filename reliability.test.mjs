@@ -73,15 +73,29 @@ test('Compiled queue validator has bounded memory and rejects malformed entries'
  assert.equal(memory.buffer.byteLength,65536)
  assert.throws(()=>memory.grow(1),RangeError)
  const block=Buffer.from(memory.buffer,input(),capacity())
+ assert.equal(block.length,1024*48)
  block.fill("file '"+randomUUID()+".mp4'\n")
  assert.equal(valid(block.length),1)
- for(const n of [0,47,block.length-1,block.length+48])assert.equal(valid(n),0)
- for(let i=0;i<48;i++){
-  const byte=block[i]
-  block[i]=0xff
-  assert.equal(valid(48),0)
-  block[i]=byte
+ for(const n of [0,-1,block.length+1,block.length+48,0xffffffff])assert.equal(valid(n),0)
+ for(let n=1;n<48;n++){
+  assert.equal(valid(48+n),0)
+  assert.equal(valid(block.length-n),0)
  }
+ // Compare every possible byte in a middle record to the original text format.
+ // Latin-1 preserves the high bit, unlike Node's ASCII decoder.
+ const entry=/^file '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.mp4'\n$/
+ for(let i=0;i<48;i++){
+  const saved=block[48+i]
+  for(let b=0;b<256;b++){
+   block[48+i]=b
+   const expected=entry.test(block.toString('latin1',48,96))
+   assert.equal(valid(3*48),Number(expected),'byte '+b+' at position '+i)
+  }
+  block[48+i]=saved
+ }
+ block[block.length-1]=0xff
+ assert.equal(valid(block.length-48),1)
+ assert.equal(valid(block.length),0)
 })
 
 test('Legacy queue cleanup previews by default and only removes old, complete pending lists offline',async t=>{
@@ -97,7 +111,8 @@ test('Legacy queue cleanup previews by default and only removes old, complete pe
   return path
  }
  const batch=line().repeat(1024)
- const old=[fixture(valid),fixture(batch+line())]
+ const largest=line().repeat(21845) // Last complete record below 1 MiB.
+ const old=[fixture(valid),fixture(batch+line()),fixture(largest)]
  fixture(batch+line().replace(/(?<=^file '.{14})4/,'5'))
  fixture(line().repeat(21846)) // First complete record beyond 1 MiB.
  fixture(line().replace(/-[89ab]([a-f0-9]{3}-[a-f0-9]{12})/,'-7$1'))
@@ -133,8 +148,8 @@ test('Legacy queue cleanup previews by default and only removes old, complete pe
  }
  const preview=run()
  assert.equal(preview.status,0)
- assert.match(preview.text,/2 eligible/)
- assert.match(preview.text,/49296 bytes/)
+ assert.match(preview.text,/3 eligible/)
+ assert.ok(preview.text.includes((valid.length+batch.length+48+largest.length)+' bytes'))
  assert.deepEqual(run('--dry-run'),preview)
  const busy=run('--apply')
  assert.notEqual(busy.status,0)
@@ -151,7 +166,7 @@ test('Legacy queue cleanup previews by default and only removes old, complete pe
  assert.deepEqual(fs.readdirSync(dir),before)
  const applied=run('--apply')
  assert.equal(applied.status,0)
- assert.match(applied.text,/Removed 2/)
+ assert.match(applied.text,/Removed 3/)
  assert.deepEqual(fs.readdirSync(dir),before.filter(base=>!old.includes(dir+'/'+base)))
  assert.equal(fs.readFileSync(outside,'utf8'),valid)
  assert.match(run('--apply').text,/Removed 0/)
