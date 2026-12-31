@@ -4,26 +4,34 @@ export DEBIAN_FRONTEND=noninteractive
 cd /opt/247
 ip=$(ip -4 -j route get 1.1.1.1 | python3 -c 'import json,sys,ipaddress;print(ipaddress.IPv4Address(json.load(sys.stdin)[0]["prefsrc"]))')
 apt-get -o Acquire::Retries=4 update -qq
+# A reboot during unpacking can leave dpkg's journal pending. APT refuses
+# further installs in that state. Never remove locks held by another process.
+if compgen -G '/var/lib/dpkg/updates/[0-9]*' >/dev/null; then
+ dpkg --configure -a
+fi
 apt-get -o DPkg::Lock::Timeout=180 -o Acquire::Retries=4 install -y --no-install-recommends ca-certificates curl xz-utils ffmpeg nginx python3-venv ufw
 ufw default deny incoming
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
 # Only the ACME challenge is available on cleartext HTTP.
-cat >/etc/nginx/sites-available/default <<'NGINX'
+cat >/etc/nginx/sites-available/default.tmp <<'NGINX'
 server {
  listen 80 default_server;
  location ^~ /.well-known/acme-challenge/ { root /var/www/html; }
  location / { return 404; }
 }
 NGINX
+mv -f /etc/nginx/sites-available/default.tmp /etc/nginx/sites-available/default
 mkdir -p /var/www/html
 systemctl enable --now nginx
 nginx -t
 systemctl reload nginx
 curl -fsSL --retry 4 https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz -o /opt/247/node.tar.xz
 echo 'd97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2  node.tar.xz' | sha256sum -c -
-tar -xJf node.tar.xz --strip-components=2 -C /usr/local/bin node-v22.24.0-linux-x64/bin/node
+tar -xJOf node.tar.xz node-v22.24.0-linux-x64/bin/node >/usr/local/bin/node.247.tmp
+chmod 755 /usr/local/bin/node.247.tmp
+mv -f /usr/local/bin/node.247.tmp /usr/local/bin/node
 rm node.tar.xz
 python3 -m venv /opt/247/tools
 tools/bin/pip install --no-cache-dir 'certbot>=5.4,<7'
@@ -91,12 +99,19 @@ f336a584e176f34a9133ba1758a983fdf5ca630f8d782a3106af1af395e5fbf9  public/sw.js
 0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE
 WORKFLOW
 )
-while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/53d62ec6a26cfa23f15b4a5d50d3809a7b6f10fc/$asset" -o "$asset"
+while read -r digest asset; do
+ # Resume at the first missing or damaged file. A partial response must
+ # never replace a working file, even if an older service is still enabled.
+ if [[ -f $asset ]] && printf '%s  %s\n' "$digest" "$asset" | sha256sum --check --status; then
+  continue
+ fi
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/53d62ec6a26cfa23f15b4a5d50d3809a7b6f10fc/$asset" -o "$asset.tmp"
+ printf '%s  %s\n' "$digest" "$asset.tmp" | sha256sum --check --quiet
+ mv -f "$asset.tmp" "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
-cat >/etc/systemd/system/stream247.service <<UNIT
+cat >/etc/systemd/system/stream247.service.tmp <<UNIT
 [Unit]
 After=network-online.target
 Wants=network-online.target
@@ -122,11 +137,12 @@ IPAddressDeny=169.254.169.254/32
 [Install]
 WantedBy=multi-user.target
 UNIT
+mv -f /etc/systemd/system/stream247.service.tmp /etc/systemd/system/stream247.service
 systemctl daemon-reload
 systemctl enable --now stream247
 curl -fsS --retry-connrefused --retry 5 --max-time 15 -H "Host: $ip" http://127.0.0.1:3247/_ready
 tools/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --cert-name stream247 --ip-address "$ip" --keep-until-expiring
-cat >/etc/nginx/conf.d/stream247.conf <<'NGINX'
+cat >/etc/nginx/conf.d/stream247.conf.tmp <<'NGINX'
 limit_req_zone $binary_remote_addr zone=login247:1m rate=20r/s;
 server {
  listen 443 ssl;
@@ -150,16 +166,18 @@ server {
  }
 }
 NGINX
+mv -f /etc/nginx/conf.d/stream247.conf.tmp /etc/nginx/conf.d/stream247.conf
 nginx -t
 systemctl reload nginx
-cat >/etc/systemd/system/renew247.service <<'UNIT'
+cat >/etc/systemd/system/renew247.service.tmp <<'UNIT'
 [Unit]
 After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/opt/247/tools/bin/certbot renew --quiet --deploy-hook "/usr/bin/systemctl reload nginx"
 UNIT
-cat >/etc/systemd/system/renew247.timer <<'UNIT'
+mv -f /etc/systemd/system/renew247.service.tmp /etc/systemd/system/renew247.service
+cat >/etc/systemd/system/renew247.timer.tmp <<'UNIT'
 [Timer]
 OnCalendar=*-*-* 00,06,12,18:15:00
 RandomizedDelaySec=10min
@@ -167,6 +185,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
+mv -f /etc/systemd/system/renew247.timer.tmp /etc/systemd/system/renew247.timer
 systemctl daemon-reload
 systemctl enable --now renew247.timer
 curl -fsS --retry-connrefused --retry 5 --max-time 15 "https://$ip/_ready"

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {setTimeout as delay} from 'node:timers/promises'
-import {spawn,execFileSync} from 'node:child_process'
+import {spawn,spawnSync,execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -15,6 +15,9 @@ import vm from 'node:vm'
 const here=new URL('.',import.meta.url)
 const kernels=['bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
 const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
+// Windows' system bash.exe is a WSL launcher, which may have no running VM.
+const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
+const bash=gitBash&&existsSync(gitBash)?gitBash:'bash'
 
 // Ubuntu CI exercises the installer’s actual virtual host on unprivileged
 // loopback ports. Trust only this fixture certificate, including its IP SAN.
@@ -23,7 +26,7 @@ async function proxyFixture(t,cwd,script){
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
   '-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'})
  const ca=readFileSync(cert)
- const host=script.split("stream247.conf <<'NGINX'\n")[1].split('\nNGINX')[0]
+ const host=script.split("stream247.conf.tmp <<'NGINX'\n")[1].split('\nNGINX')[0]
   .replace('listen 443 ssl;', 'listen 127.0.0.1:33274 ssl;')
   .replace('/etc/letsencrypt/live/stream247/fullchain.pem',cert)
   .replace('/etc/letsencrypt/live/stream247/privkey.pem',key)
@@ -80,12 +83,53 @@ test('interrupted setup retries after cloud-final without blocking multi-user st
  assert.match(read('install.sh'),/^systemctl disable install247\.service$/m)
 })
 
+test('installer reuses verified assets and preserves the previous file until a valid retry',t=>{
+ const cwd=mkdtempSync(join(tmpdir(),'247-assets-'))
+ t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5}))
+ mkdirSync(join(cwd,'public'))
+ const current=join(cwd,'public','app.js'),cached=join(cwd,'server.js')
+ writeFileSync(cached,'verified')
+ writeFileSync(current,'previous')
+ const hash=text=>createHash('sha256').update(text).digest('hex')
+ const loop=read('install.sh').match(/^while read -r digest asset; do\n[\s\S]*?^done <<<"\$manifest"$/m)
+ assert.ok(loop,'expected the installer asset loop')
+ // Run the production loop against local files, intercepting every transfer.
+ const input=`set -euo pipefail
+manifest='${hash('verified')}  server.js
+${hash('replacement')}  public/app.js'
+curl(){
+ printf '%s\\n' "$asset" >>requests
+ while [ "$1" != -o ]; do shift; done
+ case "$mode" in
+  interrupted) printf partial >"$2"; return 18 ;;
+  corrupt) printf corrupt >"$2" ;;
+  valid) printf replacement >"$2" ;;
+ esac
+}
+${loop[0]}
+`
+ function run(mode,downloads){
+  writeFileSync(join(cwd,'requests'),'')
+  const result=spawnSync(bash,[],{cwd,input,encoding:'utf8',env:{...process.env,mode}})
+  if(result.error)throw result.error
+  assert.equal(result.signal,null)
+  assert.equal(readFileSync(join(cwd,'requests'),'utf8').trim(),downloads)
+  assert.equal(readFileSync(cached,'utf8'),'verified')
+  return result
+ }
+ for(const mode of ['interrupted','corrupt']){
+  assert.notEqual(run(mode,'public/app.js').status,0)
+  assert.equal(readFileSync(current,'utf8'),'previous')
+ }
+ const retry=run('valid','public/app.js')
+ assert.equal(retry.status,0,retry.stderr)
+ assert.equal(readFileSync(current,'utf8'),'replacement')
+ assert.equal(run('interrupted','').status,0)
+})
+
 test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const script=vm.runInNewContext(read('payload.js')+';cloudInit').replace('__DIGEST__','a'.repeat(64))
  assert.ok(Buffer.byteLength(script)<32768)
- // Windows' system bash.exe is a WSL launcher, which may have no running VM.
- const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
- const bash=gitBash&&existsSync(gitBash)?gitBash:'bash'
  execFileSync(bash,['-n'],{input:script})
  execFileSync(bash,['-n'],{input:read('install.sh')})
  const blob=script.match(/b85decode\('([^']+)'/)[1]
