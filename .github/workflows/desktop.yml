@@ -48,22 +48,25 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: desktop-downloads
-      - name: Verify checksums and extract the published layout
+      - name: Verify both download checksums
         shell: bash
         run: |
           sha256sum -c 247-product.zip.sha256
           sha256sum -c 247ctrl-linux.deb.sha256
-          unzip -q 247-product.zip -d 'Desktop release'
       - name: Install the Debian package and compare with the portable files
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xterm ./247ctrl-linux.deb
+          sudo apt-get install -y xterm unzip ./247ctrl-linux.deb
+          unzip -q 247-product.zip -d 'Desktop release'
           cd 'Desktop release/247'
           test "$(dpkg-query -W -f='${Version}' 247ctrl)" = "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
           diff -qr . /usr/lib/247ctrl
           cd /usr/lib/247ctrl
           python3 desktop/check.py --installed
+      - name: Extract the Windows download
+        if: runner.os == 'Windows'
+        run: Expand-Archive -LiteralPath 247-product.zip -DestinationPath 'Desktop release'
       - name: Check clean Windows bootstrap
         if: runner.os == 'Windows'
         working-directory: Desktop release/247
