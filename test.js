@@ -91,6 +91,36 @@ test('Large playlists keep controls bounded across scrolling, offscreen edits an
  assert.equal(list.style.maxHeight,'')
 })
 
+test('Storage display refreshes off the polling path and discards late transfer samples',()=>{
+ const server=fs.readFileSync('server.js','utf8')
+ let clock=0,reads=0,free=100,paused=false
+ const pending=[]
+ const context={performance:{now:()=>clock},dir:'test',busy:false,pollCache:{},
+  diskFree(){reads++;return free},fs:{existsSync:()=>paused,statfs:(_,cb)=>pending.push(cb)}}
+ const display=vm.runInNewContext(server.slice(server.indexOf('function storageStatus('),server.indexOf('function libraryLabels('))+'\n;storageStatus',context)
+ assert.equal(display(false).freeBytes,100)
+ clock=1500
+ assert.equal(display(true).freeBytes,100)
+ assert.equal(display(true).freeBytes,100)
+ assert.equal(reads,1)
+ assert.equal(pending.length,1)
+ pending.shift()(null,{bavail:30,bsize:3})
+ assert.equal(display(true).freeBytes,90)
+ clock=3000
+ assert.equal(display(true).freeBytes,90)
+ context.pollCache.storage=undefined
+ paused=true
+ free=80
+ assert.equal(display(true).pausedUpload,true)
+ pending.shift()(null,{bavail:100,bsize:1})
+ assert.equal(display(true).freeBytes,80)
+ clock=5100
+ free=70
+ assert.equal(display(true).freeBytes,70)
+ free=60
+ assert.equal(display(false).freeBytes,60)
+})
+
 test('Versioned settings reuse only complete matches and never mask new live status',async()=>{
  const config={outputs:[],rotator:{},epg:{blocks:[]},amazonStorefronts:[],qualityPolicy:[],settings:{channelName:'A'}}
  const first={libraryRevision:'a',videos:[],ratings:{},cues:{},stateRevision:'1',review:'old',...config}

@@ -540,14 +540,24 @@ function review(){
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
 }
-// Disk metadata can block the server on slow storage. Share one display
-// sample for up to a second between polling clients, never for admission,
-// during active transfers, or across transfer state changes.
+// Keep disk I/O off the regular 1.5 s polling path. Only the storage display
+// can reuse a sample. A full read also supplies a fresh one. Never reuse a
+// sample for admission, during a transfer or across transfer state changes.
 function storageStatus(share){
- const now=performance.now()
- if(share&&pollCache.storage?.until>now)return pollCache.storage.fields
+ const now=performance.now(),sample=pollCache.storage
+ if(share&&sample&&now-sample.at<2000){
+  if(now-sample.at>=1000&&!sample.refreshing){
+   sample.refreshing=true
+   fs.statfs(dir,(err,disk)=>{
+    if(busy||sample!==pollCache.storage||err)return
+    const fields={freeBytes:disk.bavail*disk.bsize,pausedUpload:fs.existsSync(dir+'/.upload.json')}
+    pollCache.storage={fields,at:performance.now()}
+   })
+  }
+  return sample.fields
+ }
  const fields={freeBytes:diskFree(),pausedUpload:fs.existsSync(dir+'/.upload.json')}
- if(share)pollCache.storage={fields,until:now+1000}
+ if(!busy)pollCache.storage={fields,at:now}
  return fields
 }
 // Only cache display labels. Scan and attachment authorize against fresh roots.
