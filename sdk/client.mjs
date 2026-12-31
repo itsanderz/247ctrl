@@ -10,7 +10,10 @@ export function createClient({baseUrl='http://127.0.0.1:3247',bearerToken='',bas
 
  function authHeaders(){
   if(bearerToken)return {Authorization:'Bearer '+bearerToken}
-  if(basicAuth)return {Authorization:'Basic '+Buffer.from(basicAuth).toString('base64')}
+  if(basicAuth){
+   const bytes=new TextEncoder().encode(basicAuth)
+   return {Authorization:'Basic '+btoa(String.fromCharCode(...bytes))}
+  }
   return {}
  }
 
@@ -43,6 +46,7 @@ export function createClient({baseUrl='http://127.0.0.1:3247',bearerToken='',bas
   // Health, Diagnostics & Crash Bundles (Zero Secrets)
   health:()=>getJson('/api/health'),
   diagnostics:()=>getJson('/api/diagnostics'),
+  receiverChecks:()=>getJson('/api/receivers'),
   crashReport:()=>getJson('/api/crash-report'),
   state:()=>getJson('/api/state'),
   openapi:()=>getJson('/openapi.json'),
@@ -59,9 +63,22 @@ export function createClient({baseUrl='http://127.0.0.1:3247',bearerToken='',bas
   startTest:review=>postJson('/api/start',{test:true,...(review?{review}:{})}),
   startLive:review=>postJson('/api/start',{review}),
   stop:()=>postJson('/api/stop',{}),
+  verifyReceiver:id=>postJson('/api/verify',{id}),
+  retryOutput:id=>postJson('/api/retry',{id}),
+  workflow:()=>getJson('/api/workflow'),
+  previewWorkflow:recipe=>postJson('/api/workflow',{action:'preview',recipe}),
+  saveWorkflow:recipe=>postJson('/api/workflow',{action:'save',recipe}),
+  armWorkflow:(recipe,{review='',outputs=[],confirm=false,authorized=false,disclosed=false}={})=>
+   postJson('/api/workflow',{action:'arm',recipe,review,outputs,confirm,authorized,disclosed}),
+  pauseWorkflow:()=>postJson('/api/workflow',{action:'pause'}),
   connectPreset:(platform,streamKey,name)=>postJson('/api/output/preset',{platform,streamKey,...(name?{name}:{})}),
   generateBumper:(opts={})=>postJson('/api/stinger',opts),
-  importTwitchVod:(url,authorized=true)=>postJson('/api/twitch',{url,authorized}),
+  browseTwitchVods:login=>getJson('/api/twitch/vods?login='+encodeURIComponent(login)),
+  importTwitchVod:(url,authorized,airDate)=>postJson('/api/twitch',{url,authorized,airDate}),
+  setAirDate:(id,airDate)=>postJson('/api/air-date',{id,airDate}),
+  analyzeClip:(id,{noiseDb,minDuration}={})=>postJson('/api/analyze',{id,noiseDb,minDuration}),
+  previewTrim:(id,start,end)=>postJson('/api/trim',{action:'preview',id,start,end}),
+  saveTrim:(id,start,end,token)=>postJson('/api/trim',{action:'save',id,start,end,token}),
   softRemoveClip:id=>postJson('/api/remove',{id,soft:true}),
   restoreClip:id=>postJson('/api/restore',{id}),
 

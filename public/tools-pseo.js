@@ -7,29 +7,53 @@
 
  // 1. Bandwidth & Storage Calculator
  if($('bwTool')){
+  const costs=['bwManaged','bwBase','bwDisk','bwIncluded','bwOverage','bwPower','bwOther']
   const update=()=>{
-   const hrs=Number($('bwHours').value||120)
-   const vMbps=Number($('bwRate').value||6)
-   const aKbps=Number($('bwAudio').value||160)
-   const n=Number($('bwDest').value||2)
-   const totalMbps=vMbps+(aKbps/1000)
+   const hrs=Number($('bwHours').value)
+   const vMbps=Number($('bwRate').value)
+   const n=Number($('bwDest').value)
+   const totalMbps=vMbps+Number($('bwAudio').value)/1000
    const gbPerHr=totalMbps*0.45
    const storageGb=gbPerHr*hrs
-   const egressTb=totalMbps*0.324*n*1.10
-   $('bwHoursOut').textContent=hrs+' hrs'
+   const trafficTb=totalMbps*n*0.324
+   const budgetTb=trafficTb*1.10
+   $('bwHoursOut').textContent=hrs+(hrs===1?' hr':' hrs')
    $('bwRateOut').textContent=vMbps.toFixed(1)+' Mbps'
-   $('bwAudioOut').textContent=aKbps+' kbps'
-   $('bwDestOut').textContent=n+(n===1?' destination':' destinations')
+   $('bwDestOut').textContent=String(n)
    $('bwStorage').textContent=storageGb>=1000?(storageGb/1000).toFixed(2)+' TB':storageGb.toFixed(1)+' GB'
-   $('bwPerHr').textContent=gbPerHr.toFixed(2)+' GB / hour'
-   $('bwTraffic').textContent=egressTb.toFixed(2)+' TB'
-   $('bwMbps').textContent=(totalMbps*n).toFixed(2)+' Mbps total outbound'
-   $('bwHost').textContent=egressTb<=2?'DigitalOcean / Railway / Hetzner':egressTb<=8?'Hostinger KVM (8 TB) or Hetzner (20 TB)':'Hetzner Cloud (20 TB EU included)'
-   const saasLow=storageGb>200||n>2?40:20,saasHigh=storageGb>400?100:60
-   const vpsEst=storageGb>400?14:6
-   $('bwSave').textContent='Saves ~$'+((saasLow-vpsEst)*12)+'–$'+((saasHigh-vpsEst)*12)+'/yr vs hosted SaaS'
+   $('bwPerHr').textContent=gbPerHr.toFixed(2)+' GB per hour'
+   $('bwTraffic').textContent=trafficTb.toFixed(2)+' TB'
+   $('bwBudget').textContent=budgetTb.toFixed(2)+' TB with 10% headroom'
+   $('bwMbps').textContent=(totalMbps*n).toFixed(2)+' Mbps'
+
+   const values=costs.map(id=>{
+    const input=$(id),raw=input.value.trim()
+    const valid=raw===''||/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)&&Number(raw)<=1e6
+    input.setAttribute('aria-invalid',String(!valid))
+    if(!valid)return NaN
+    return raw===''?null:Number(raw)
+   })
+   const result=$('bwSave')
+   if(values.some(Number.isNaN)){
+    result.textContent='Use amounts from 0 to 1000000 with a decimal point and no currency signs or separators.'
+    return
+   }
+   const [managed,base,disk,included,rate,power,other]=values
+   if(managed===null||base===null){
+    result.textContent='Enter the managed plan and server costs to compare.'
+    return
+   }
+   // Round the monthly bill to cents before comparing twelve monthly bills.
+   const cents=amount=>Math.round((amount+amount*Number.EPSILON)*100)
+   const format=new Intl.NumberFormat('en',{style:'currency',currency:$('bwCurrency').value})
+   const money=amount=>format.format(amount/100)
+   const transfer=cents(Math.max(0,budgetTb-(included??0))*(rate??0))
+   const own=cents(base+(disk??0)+(power??0)+(other??0))+transfer
+   const delta=(cents(managed)-own)*12
+   const annual=delta===0?'Both cost the same per year.':'Self-hosting costs '+money(Math.abs(delta))+(delta>0?' less':' more')+' per year.'
+   result.textContent='Self-hosting costs '+money(own)+'/month including '+money(transfer)+' in transfer overages. '+annual
   }
-  ;['bwHours','bwRate','bwAudio','bwDest'].forEach(id=>$(id).addEventListener('input',update))
+  for(const id of ['bwHours','bwRate','bwAudio','bwDest','bwCurrency',...costs])$(id).addEventListener('input',update)
   update()
  }
 

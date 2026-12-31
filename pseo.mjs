@@ -1,158 +1,225 @@
-// Zero-dependency Programmatic SEO (pSEO) + AEO / GEO Content & Schema Engine for 247ctrl.
-// Renders 5 Hub Directories + 26 High-Intent Spoke Pages + 3 Interactive Free Micro-Tools
-// with rich JSON-LD (BreadcrumbList, FAQPage, SoftwareApplication, HowTo, WebApplication, TechArticle),
-// real verified competitor facts, live hosting affiliate URLs from providers.mjs, and zero thin doorway copy.
+// Server-rendered guides, comparisons, structured data and browser tools.
 
 import {getHostingProviders,ONE_LINE_INSTALL,SUPPORT_LINKS} from './providers.mjs'
 
 const REPO='https://github.com/itsanderz/247ctrl'
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-// 1. VERIFIED "VS / ALTERNATIVE TO" COMPARISONS (strictly published pricing & factual differences)
+// Comparison data, read by both the HTML pages and llms.txt.
+// Keep list prices in the vendor's currency and link the exact pages checked.
+const checked='2026-12-31'
+const localPrice='No software subscription. Budget for the host, storage, transfer and power.'
+const outputs='One program sent to up to five destinations. Each uses outbound bandwidth.'
+const encore='Encore stops a separate replay channel when the main Twitch channel is live or its status is unknown. After two offline checks an unchanged queue can resume near its saved keyframe if enabled.'
+const imports='Newly armed workflows check the latest public Twitch archive. Both automatic and manual imports allow up to 100 GB per authorized recording, subject to free space.'
+const edits='With a compatible full playlist on the shared reader, switch now, after the current clip or at a scheduled time. Use manual playback or Always on.'
+const disk='Use your own disk. Allow space for conversions, original recordings and backups.'
+const shield='Rehearse a switch from a compatible live input to a backup playlist. Verify the result at each receiver.'
+const groups=['Twitch replay channels','Multistreaming and live production','Scheduled video channels']
+
 export const COMPARISONS=[
  {
-  slug:'upstream',
-  name:'Upstream.so',
-  publishedPrice:'$30–$40 / mo (100–200 GB storage)',
-  headline:'247ctrl vs Upstream.so — Free Open-Source Alternative',
-  desc:'Compare 247ctrl (free AGPL-3.0 self-hosted) against Upstream.so ($30–$40/mo, 100–200 GB cap) for 24/7 Twitch and YouTube streaming.',
-  whenOther:'Choose Upstream.so if you want zero server management and your library fits comfortably under 100–200 GB.',
-  when247:'Choose 247ctrl if you want $0 software rent, 100 GB single-file uploads, Encore auto-pause when you go live, decoded Shield freeze/silence failover, Amazon affiliate QR drops, and full key ownership.',
+  slug:'alwayson',name:'AlwaysOn.gg',group:0,
+  publishedPrice:'From $20/mo · 100 GB',
+  desc:'Compare Twitch imports, viewer voting and what happens to a replay when your main channel goes live.',
+  whenOther:'You want a managed queue, a seven-day public guide and a choice of what viewers see while you are live.',
+  when247:'You keep recordings on your own equipment and want to test the replay schedule privately before publishing.',
   rows:[
-   ['Software cost','$0 forever (AGPL-3.0)','$30/mo (1080p30) · $40/mo (1080p60)'],
-   ['Storage cap','Your disk (up to 100 GB/file)','100 GB – 200 GB published tier'],
-   ['Simultaneous outputs','Up to 5 (RTMP / RTMPS / SRT)','Multiple destinations included'],
-   ['Encore live auto-yield','Built-in (pauses reruns when main Twitch goes live)','Manual / separate workflow'],
-   ['Freeze & silence Shield','Decoded 8s freeze, silence & A/V drift failover','Backup feed'],
-   ['Live Shopping & Amazon Affiliates','Built-in QR drops, Geo OneLink & FTC #ad linter','Not included'],
-   ['Mobile Pocket Remote','Zero-trust QR PWA (iOS & Android)','Web dashboard'],
-   ['Stream key ownership','Local AES-256-GCM vault (never leaves your host)','Hosted SaaS']
+   ['Monthly cost',localPrice,'$20 for 100 GB and two destinations, $43.80 for 400 GB and four, or $73.53 for 1 TB and ten.'],
+   ['When you go live',encore,'Link Twitch or Kick. Pause with a message and resume at the same spot, stop the replay or keep playing.'],
+   ['Recordings',imports,'Automatically copy finished Twitch broadcasts and optionally add them to the queue.'],
+   ['Viewer guide','The watch page shows up to 24 upcoming slots, rerun labels, optional original air dates and a creator link, polls and ratings. The XMLTV feed projects up to 24 hours.','Seven days in the viewer’s time zone, plus queue voting on the web and in Twitch chat.'],
+   ['Distribution',outputs,'Each active destination gets the same encoded stream. All plans include team logins and an API.']
   ],
-  faqs:[
-   ['Can I migrate from Upstream.so to 247ctrl without re-encoding my videos?','Yes. Upload your existing H.264/AAC MP4s to 247ctrl and it stream-copies at near-zero CPU. Mismatched clips auto-conform once in the background.'],
-   ['How much does self-hosting 247ctrl actually cost compared to Upstream.so?','247ctrl software is $0. A raw 20 TB VPS on Hetzner starts around €4.50/mo, saving $280–$400+/year while removing 100–200 GB storage caps.']
-  ]
+  faqs:[['Is this the AlwaysOn service from Psikotic Productions?','These offers use different sites and prices. AlwaysOn.gg lists a $20 Starter plan. Psikotic Productions lists a managed Basic plan at $50 on 247stream.ppserver.net. Check which provider a creator linked.']],
+  sources:[['AlwaysOn.gg pricing','https://alwayson.gg/pricing'],['Playback and voting','https://alwayson.gg/features'],['Psikotic Productions plans','https://247stream.ppserver.net/']]
  },
  {
-  slug:'gyre',
-  name:'Gyre.pro',
-  publishedPrice:'$49 / mo Start tier (35 GB storage, 1 stream)',
-  headline:'247ctrl vs Gyre.pro — Free Open-Source Alternative',
-  desc:'Compare 247ctrl against Gyre.pro ($49/mo Start tier with 35 GB storage limit) for 24/7 YouTube Live and Twitch channels.',
-  whenOther:'Choose Gyre.pro if you prefer a managed SaaS web console and only need up to 35 GB of video storage.',
-  when247:'Choose 247ctrl if you run a large VOD archive (100+ GB), stream to both Twitch and YouTube simultaneously, need Encore live handoff, or want zero monthly software lock-in.',
+  slug:'psikotic-alwayson',name:'AlwaysOn by Psikotic Productions',group:0,
+  publishedPrice:'From $50/mo · waitlist',
+  desc:'Compare a channel set up and run by Psikotic Productions with a replay service you operate yourself.',
+  whenOther:'You prefer a team to handle setup and hosting, and you can wait for a slot to open.',
+  when247:'You have a computer or server ready and want to choose where your recordings live and when they air.',
   rows:[
-   ['Software cost','$0 forever (AGPL-3.0)','$49/mo (Start published tier)'],
-   ['Storage limit','Your own SSD / VPS (100 GB per file)','35 GB on Start tier'],
-   ['Destinations per engine','Up to 5 (Twitch, YouTube, Kick, SRT)','1 simultaneous program on Start'],
-   ['Auto-Conform mixed videos','Built-in local FFmpeg auto-conform','Cloud conversion'],
-   ['Live Queue edits (0 drops)','After clip / Now / Scheduled time','Managed schedule'],
-   ['24h TV Guide & XMLTV EPG','Public /watch + /epg.xml + chat !vote / !rate','Not included'],
-   ['AI / Agent SDK & MCP','OpenAPI 3.1, JS/Python SDKs, Read-Only MCP','Closed SaaS']
+   ['Monthly cost',localPrice,'Basic $50, Lite $150, Essential $250, Complete $350. All four plans showed a waitlist when checked.'],
+   ['Archive',disk,'Basic depends on Twitch retention. Lite includes 2 TB, Essential 4 TB and Complete 6 TB.'],
+   ['Viewer experience','Publish the watch page and use polls or ratings with your audience.','A free Twitch guide extension works on both channels. Scheduling and chat votes start on Essential.'],
+   ['Destinations',outputs,'All plans stream to Twitch. Complete adds YouTube and Kick.']
   ],
-  faqs:[
-   ['Does 247ctrl handle mixed resolutions like Gyre.pro?','Yes. Drop any MP4, MOV, MKV, or WebM into Channel mode and Auto-Conform matches mismatched clips to Clip 1’s exact H.264/AAC profile automatically.'],
-   ['Can I broadcast to YouTube Live 24/7 without paying $49/month?','Yes. Self-host 247ctrl on your computer for free or on a raw VPS/PaaS from /deploy for a fraction of $49/mo with full storage ownership.']
-  ]
+  faqs:[['Which site publishes these prices?','Psikotic Productions lists these plans at 247stream.ppserver.net. AlwaysOn.gg publishes a separate set of plans.']],
+  sources:[['Psikotic Productions features and pricing','https://247stream.ppserver.net/'],['AlwaysOn.gg pricing','https://alwayson.gg/pricing']]
  },
  {
-  slug:'vodpilot',
-  name:'VODPilot',
-  publishedPrice:'€100 / mo + VAT (1 TB storage)',
-  headline:'247ctrl vs VODPilot — Free Open-Source Twitch Rerun Alternative',
-  desc:'Compare 247ctrl (free AGPL-3.0) against VODPilot (€100/mo + VAT) for 24/7 Twitch VOD replay channels with Encore live handoff and chat voting.',
-  whenOther:'Choose VODPilot if you want fully managed Twitch rerun hosting and are comfortable paying €100+/month.',
-  when247:'Choose 247ctrl if you want to save €1,000+/year while keeping Twitch VOD imports, Encore auto-yield, zero-OAuth chat !vote & !rate, affiliate shopping QR drops, and full server ownership.',
+  slug:'nonstopvod',name:'NONSTOPVOD',group:0,
+  publishedPrice:'From €20/mo · 150 GB',
+  desc:'Compare recurring schedules, archive retention and the cost of sending Twitch reruns to other platforms.',
+  whenOther:'You want managed Twitch archiving, pinned recordings, a pause screen and schedule exceptions in your time zone.',
+  when247:'You already have storage and want to choose the server, rehearse privately and manage each destination yourself.',
   rows:[
-   ['Software cost','$0 forever (AGPL-3.0)','€100/mo + VAT published'],
-   ['Twitch VOD import','Direct public VOD import up to 100 GB','Managed VOD sync'],
-   ['Pause when main goes live','Encore auto-yield (~30s Twitch check)','Managed handoff'],
-   ['Chat viewer voting','Zero-OAuth Twitch + Kick + YouTube !vote 1/2','Included'],
-   ['Multi-platform destinations','Up to 5 (Twitch, YouTube, Kick, SRT)','Twitch + up to 3 platforms'],
-   ['Sponsor rotator & Brand CSV','Built-in impressions, clicks, CTR & CSV','Not included'],
-   ['Encrypted local vault','AES-256-GCM on your own box','Third-party hosted']
+   ['Monthly cost',localPrice,'Lite €20 for 150 GB, Plus €40 for 400 GB, Creator €60 for 1 TB. Extra storage costs €8 per 250 GB monthly.'],
+   ['Distribution',outputs,'Lite and Plus publish to Twitch. Creator adds two destinations, then €20 a month per extra destination.'],
+   ['When you go live',encore,'Show an image or video during your live show, then continue from the saved position.'],
+   ['Archive management',imports,'Pin recordings to keep them during automatic cleanup. Plus and Creator include staff-assisted YouTube playlist imports.'],
+   ['Moving away','Export channel settings and playlist metadata. Transfer media separately and reconnect destinations.','Download the archive before paid access ends. Scoped API tokens can manage videos and the queue.']
   ],
-  faqs:[
-   ['Does 247ctrl pause my Twitch rerun channel when I go live like VODPilot?','Yes. Enable Encore in Autopilot with your main Twitch handle — 247ctrl checks Twitch ~every 30s and pauses replays automatically when you go live.'],
-   ['Can viewers still vote for the next VOD in Twitch chat?','Yes. 247ctrl connects anonymously to Twitch IRC (zero OAuth or bot account required) and reads !vote 1, !vote 2, !rate 1-5, and !fire live.']
-  ]
+  faqs:[['What would five destinations cost with NONSTOPVOD?','Creator covers Twitch and two more. Two extra destinations bring the monthly total to €100 with 1 TB. The optional Browser Sources add-on adds €70 per channel, making that example €170.']],
+  sources:[['Pricing and add-ons','https://nonstopvod.com/pricing'],['Schedules and archive controls','https://nonstopvod.com/features'],['Imports and cancellation','https://nonstopvod.com/faq']]
  },
  {
-  slug:'nonstopvod',
-  name:'NONSTOPVOD',
-  publishedPrice:'€20 Lite (150 GB) · €40 Plus (400 GB) · €60 Creator (1 TB)',
-  headline:'247ctrl vs NONSTOPVOD — Open-Source 24/7 Replay Alternative',
-  desc:'Compare 247ctrl against NONSTOPVOD (€20–€60/mo tiered storage plans) for Twitch & YouTube 24/7 replay channels.',
-  whenOther:'Choose NONSTOPVOD if you prefer turnkey managed Twitch archiving with tiered storage billing.',
-  when247:'Choose 247ctrl if you want unlimited local disk scaling (no €8/250 GB surcharges), decoded live OBS Shield failover, Live Shopping QR drops, and full open-source ownership.',
+  slug:'vodpilot',name:'VODPilot',group:0,
+  publishedPrice:'€100/mo plus VAT · 1 TB',
+  desc:'Compare how recordings get approved, how muted sections are handled and where the replay is sent.',
+  whenOther:'You want editors to approve replays, review muted sections and follow game changes with Twitch categories.',
+  when247:'You prefer to prepare recordings locally, check a trimmed copy and rehearse the playlist before sending it.',
   rows:[
-   ['Software cost','$0 forever (AGPL-3.0)','€20 – €60/mo (+ €8 / 250 GB)'],
-   ['Live OBS failover Shield','Decoded 8s freeze, silence & drift failover','Empty-queue fallback only'],
-   ['Simultaneous destinations','Up to 5 included free','Extra destinations on Creator tier'],
-   ['Portable channel manifest','Secret-free channel.247.json export','Vendor locked'],
-   ['Closed Captions & OBS Safe Zones','WebVTT/SRT upload + Twitch/YouTube safe presets','Not included']
+   ['Monthly cost',localPrice,'€100 plus VAT with 1 TB included. Each extra TB costs €16 monthly plus VAT.'],
+   ['Preparing a recording','Review suggested still or silent stretches and check keyframe cuts before adding a trimmed copy. Rotate unplayed recordings first.','Cut muted sections, bridge gaps with a clip and split a recording into chapters by game.'],
+   ['Main channel',encore,'Optional auto-raid and the option to refresh the replay session while the main show is live.'],
+   ['Distribution',outputs,'Twitch and up to three additional destinations share the same 6 Mbps 1080p60 feed.']
   ],
-  faqs:[
-   ['How is 247ctrl Shield different from a basic empty-queue fallback?','Shield monitors a live OBS/SRT feed for disconnects AND decoded 8-second frozen video, silence, or audio clock slip, switching seamlessly to your backup playlist and returning when live recovers.']
-  ]
+  faqs:[['Does stopping Encore move viewers to the main show?','No. Encore controls replay playback. A Twitch raid is a separate action. Verify that every output belongs to a replay channel before arming Encore.']],
+  sources:[['VODPilot plan and replay workflow','https://www.vodpilot.com/']]
  },
  {
-  slug:'streamloop',
-  name:'Streamloop',
-  publishedPrice:'$14 / mo (1080p30, 1 destination, 25 GB active queue)',
-  headline:'247ctrl vs Streamloop — Unlimited Queue & 1080p60 Alternative',
-  desc:'Compare 247ctrl against Streamloop ($14/mo, 1080p30, 25 GB active playlist cap) for full 1080p60 multistreaming without queue limits.',
-  whenOther:'Choose Streamloop if you only need a single 1080p30 destination with under 25 GB in your active loop.',
-  when247:'Choose 247ctrl if you stream at 1080p60, need more than 25 GB in your active queue, broadcast to both Twitch and YouTube at once, or want zero recurring SaaS fees.',
+  slug:'vod247',name:'VOD247',group:0,
+  publishedPrice:'From €49/mo · 1 TB',
+  desc:'Compare viewer requests, archive browsing and the number of independent replay channels you need.',
+  whenOther:'You want viewers to search the catalog, vote on the next recording and see previous results on a hosted site.',
+  when247:'You manage the library yourself and want a program guide that other tools can read through XMLTV.',
   rows:[
-   ['Software cost','$0 forever (AGPL-3.0)','$14/mo published base tier'],
-   ['Frame rate & resolution','Full 1080p60 / 4K stream copy','1080p30 on base tier'],
-   ['Active queue allowance','Full disk (100 GB per file)','25 GB active playlist allowance'],
-   ['Destinations','Up to 5 simultaneous outputs','1 destination on base tier'],
-   ['Zero-drop live queue swaps','Swap clips while on air with 0 retries','Restart required on edits']
+   ['Monthly cost',localPrice,'Solo €49 for one channel and 1 TB. Pro €149 for one and 3 TB. Studio €399 for three channels and 10 TB.'],
+   ['Channel model',outputs,'The plans count independently programmed Twitch channels.'],
+   ['Audience','The watch page includes a guide, polls and ratings. Export the schedule at /epg.xml.','Viewers can search recordings by title, game or year, and review voting history.'],
+   ['Archive',imports,'Archive new Twitch recordings and track the share of the library that has never aired.']
   ],
-  faqs:[
-   ['Does 247ctrl limit how many gigabytes can be in my active playlist?','No. Your active playlist can use your entire disk (up to 100 GB per individual file) with zero artificial active-queue caps.']
-  ]
+  faqs:[['Is a second destination a second schedule?','Two destinations can receive one running playlist. To run two different shows at once with 247ctrl, plan for separate instances and enough resources for both.']],
+  sources:[['VOD247 plans','https://vod247.tv/pricing'],['Archive and voting','https://vod247.tv/how-it-works']]
  },
  {
-  slug:'livereacting',
-  name:'LiveReacting',
-  publishedPrice:'$33 / mo per 24/7 stream (billed annually)',
-  headline:'247ctrl vs LiveReacting — Self-Hosted Interactive 24/7 Alternative',
-  desc:'Compare 247ctrl against LiveReacting ($33/mo per stream billed annually) for interactive 24/7 broadcasts with live chat polls, ratings, and shopping drops.',
-  whenOther:'Choose LiveReacting if you specifically need browser-based trivia/game studio templates hosted in the cloud.',
-  when247:'Choose 247ctrl if you want interactive 24/7 reruns (live chat polls, 1–5 star ratings, spatial affiliate QR drops, 24h EPG, Pocket Remote) without paying $396/year per stream.',
+  slug:'yapdrop',name:'YapDrop 24/7',group:0,
+  publishedPrice:'$25/mo · seven-day trial',
+  desc:'Compare replaying the VODs Twitch still holds with keeping a library on your own disk.',
+  whenOther:'You want new Twitch recordings to appear automatically and only need the recent broadcasts Twitch still hosts.',
+  when247:'You want older shows to stay available after their original Twitch copies expire.',
   rows:[
-   ['Annual cost per channel','$0 software (+ raw VPS if cloud)','$396/yr billed annually ($33/mo)'],
-   ['Interactive audience layer','!vote 1/2, !rate 1-5, reactions, 24h EPG','Trivia / poll studio templates'],
-   ['Affiliate & Sponsor commerce','Geo Amazon OneLink, FTC linter & Brand CSV','Manual graphics'],
-   ['Self-hosted privacy','100% private localhost or own VPS','Cloud SaaS']
+   ['Monthly cost',localPrice,'$25 after a seven-day trial.'],
+   ['Where videos live',disk,'Plays directly from Twitch. When Twitch deletes a recording, it leaves the rotation.'],
+   ['Live handoff',encore,'Keep playing or pause. Optionally raid the main channel first.'],
+   ['Replay labels','Use the rerun checklist and optional OBS badge. Set the destination’s own labels separately.','Adds a rerun title prefix and tag. Setup walks you through Twitch settings.']
   ],
-  faqs:[
-   ['Can 247ctrl run interactive chat polls and live ratings on reruns?','Yes. Viewers on Twitch, Kick, YouTube, and /watch can vote with !vote 1/2, rate episodes !rate 1-5, and trigger reactions in real time with zero video re-encoding.']
-  ]
+  faqs:[['Can I keep an older episode on my own server?','Import an eligible recording you have rights to before it expires, or upload your original file. Back up the media separately from the channel manifest.']],
+  sources:[['YapDrop pricing, retention and setup','https://yapdrop.com/rerun']]
  },
  {
-  slug:'obs-24-7-pc',
-  name:'Running OBS 24/7 on Your PC',
-  publishedPrice:'~$15–$40 / mo electricity + GPU wear + sleep crashes',
-  headline:'247ctrl vs Running OBS Studio 24/7 on Your PC',
-  desc:'Why a dedicated zero-re-encode 247ctrl playout engine beats leaving OBS Studio open 24/7 on your gaming PC.',
-  whenOther:'Keep OBS open when you are actively sitting at your desk producing a live camera/mic show — and send OBS into 247ctrl Shield for automatic failover protection.',
-  when247:'Use 247ctrl for 24/7 replay channels so your gaming PC can sleep, your GPU stays at 0% load, Windows updates never kill your stream, and your phone controls the channel remotely.',
+  slug:'permalive',name:'Permalive',group:0,
+  publishedPrice:'€99/mo per channel before VAT',
+  desc:'Compare reruns built from a YouTube catalog with a playlist of local recordings and Twitch imports.',
+  whenOther:'Your episodes already live in YouTube playlists and you want the provider to synchronize them and handle streaming.',
+  when247:'You have the original exports and want to keep them on your own host alongside authorized Twitch recordings.',
   rows:[
-   ['CPU / GPU usage','~2–5% CPU (H.264/AAC stream copy, 0% GPU)','High GPU/CPU continuous encoding'],
-   ['Laptop / PC can sleep?','Yes (on a $5 VPS or mini-PC)','No — PC must stay awake 24/7'],
-   ['Live playlist edits','Zero-drop hot swap while on air','Media source reset / stutter'],
-   ['Frozen feed protection','Decoded 8s freeze & silence Shield','Manual check required'],
-   ['Multi-destination egress','Server fans out to up to 5 outputs','Home upload bottleneck']
+   ['Monthly cost',localPrice,'€99 per channel before VAT, or €89 monthly equivalent for six months paid up front. A 14-day trial is available.'],
+   ['Library','Upload recordings or mount a folder of compatible files. Keep the original exports.','Sync YouTube channels and playlists and fetch each recording before airtime.'],
+   ['Main channel',encore,'Optional raid or replay pause with saved position.'],
+   ['Viewer controls','Use the watch page for polls and episode ratings.','Viewers sign in with Twitch to vote for a playlist on the schedule page.']
+  ],
+  faqs:[['Can I paste a YouTube playlist link into 247ctrl?','Use your own exported recordings with 247ctrl. For a large catalog, mount an existing folder and preview a few episodes before ordering the rest.']],
+  sources:[['Permalive features, trial and billing','https://permalive.stream/']]
+ },
+ {
+  slug:'restream',name:'Restream',group:1,
+  publishedPrice:'Free for two destinations',
+  desc:'Compare live multistreaming with continuous replay. The limits on uploaded videos differ from those on a live encoder feed.',
+  whenOther:'You want to host a live show with guests, distribute one feed and monitor outgoing quality for each channel.',
+  when247:'Your main job is running a recurring playlist on your own host, with private rehearsals and a backup for a live source.',
+  rows:[
+   ['Monthly cost',localPrice,'Free for two destinations. Standard $19 for three, Professional $49 for five, Business $239 for eight. Upload and storage limits vary by plan.'],
+   ['Uploaded programs','Always on repeats the queue until stopped. Platform session rules still apply.','Playlists hold up to 40 videos. For one uploaded video, looping is limited to ten plays and 40 hours.'],
+   ['Editing on air',edits,'Arrange videos before starting. During a playlist, you can change graphics and chat while the video order stays fixed.'],
+   ['Monitoring','See publisher retries for each destination. Configure a receiver check to sample playback independently.','Live analytics include input quality and per-channel output bitrate, starts and buffer size on all plans.'],
+   ['Backup',shield,'Custom Enterprise offers a second live feed or a disconnect video for 5, 15 or 30 minutes.']
   ],
   faqs:[
-   ['Can I use OBS Studio AND 247ctrl together?','Yes! That is the best setup: use OBS for your live shows, point OBS into 247ctrl Shield for automatic backup protection, and let 247ctrl run your 24/7 replay channel while your PC sleeps.']
-  ]
+   ['Does the 40-hour limit apply when sending live video from OBS?','The 40-hour rule describes a looped uploaded video. Restream separately recommends restarting continuous streams every 24 hours. Check your plan and the destination’s session limits.'],
+   ['Can a Restream playlist loop?','Restream documents duplicating items within the 40-video limit or scheduling a series. A playlist does not repeat automatically.']
+  ],
+  sources:[['Restream plans','https://restream.io/pricing'],['Playlists','https://support.restream.io/en/articles/8250380-create-and-stream-a-playlist-of-videos'],['Video looping','https://support.restream.io/en/articles/6980009-loop-the-video-of-your-pre-recorded-stream'],['Live analytics','https://support.restream.io/en/articles/19219763-check-live-analytics-while-you-re-streaming'],['Backup and restarts','https://support.restream.io/en/articles/2014602-set-up-a-backup-stream']]
+ },
+ {
+  slug:'upstream',name:'Upstream.so',group:1,
+  publishedPrice:'From $30/mo for continuous use',
+  desc:'Compare a cloud studio with up to ten destinations per broadcast against one self-hosted program with up to five outputs.',
+  whenOther:'You need more than five destinations, guest production in a browser or an occasional live show within the free hours.',
+  when247:'You maintain your own media library and want to try a live interruption and recovery privately on the same host that will send the program.',
+  rows:[
+   ['Monthly cost',localPrice,'One 1080p30 program costs $30 with 100 GB. At 1080p60 it costs $40 with 200 GB. The free plan includes 24 hours per month.'],
+   ['Distribution',outputs,'Send one program to up to ten destinations. Independent simultaneous programs consume additional slots.'],
+   ['Live production','Use a compatible live input from an encoder such as OBS.','Bring guests into a browser studio or take over a running playlist with a live show.'],
+   ['Backup',shield,'A backup stream consumes another stream slot.']
+  ],
+  faqs:[['Does a second platform double the program cost?','Upstream counts one broadcast to multiple platforms as one program. In 247ctrl each extra destination adds outgoing traffic, which can change your hosting bill.']],
+  sources:[['Upstream pricing and included features','https://upstream.so/pricing/'],['Continuous streaming','https://upstream.so/24-7-live-streaming/']]
+ },
+ {
+  slug:'obs-24-7-pc',name:'OBS Studio',group:1,
+  publishedPrice:'Free software · your hardware',
+  desc:'Compare operating a live production desk with running an unattended playlist. The two tools can also work together.',
+  whenOther:'You mix cameras, microphones and screen capture, preview scenes and switch shots during a live show.',
+  when247:'You want a server to schedule recordings while the production PC sleeps, or a separate backup playlist for an OBS feed.',
+  rows:[
+   ['Cost',localPrice,'Free software. Budget for the computer, electricity, storage and network access.'],
+   ['Production','Play prepared clips on a schedule or use a compatible live encoder input.','Combine live sources, use audio filters and preview scenes before switching.'],
+   ['Operation','Keep the host awake. A separate server lets you switch off your production PC during replays.','Keep the machine running OBS awake while it sends video.'],
+   ['Private checks','Test the playlist locally and rehearse a backup switch.','Studio Mode lets you preview scenes and Multiview shows several at once.']
+  ],
+  faqs:[['How can I use both tools?','Send OBS to an ingest server that 247ctrl can read. Match video and audio settings to the backup playlist, then try a private Shield rehearsal before connecting public outputs.']],
+  sources:[['OBS Studio features and license','https://obsproject.com/']]
+ },
+ {
+  slug:'gyre',name:'Gyre.pro',group:2,
+  publishedPrice:'From $49/mo · 35 GB',
+  desc:'Compare concurrent shows, storage and video preparation. Count separate playlists and copies of a feed independently.',
+  whenOther:'You need several independently scheduled HD programs or a managed 4K option and want the provider to run the servers.',
+  when247:'You want to use space on an existing server and distribute one program to several destinations.',
+  rows:[
+   ['Monthly cost',localPrice,'Start $49 with 35 GB. Start+ $99 with 75 GB. Pro+ $169 with 150 GB.'],
+   ['Concurrent programs','One running program per instance. Start separate instances for simultaneous independent shows.','Start includes one HD stream, Start+ four HD or one 4K, and Pro+ eight HD or two 4K.'],
+   ['Video preparation','Check compatibility and use local FFmpeg conversion for mismatched clips.','Video converter and scheduled playlists on the listed plans.'],
+   ['Trial','Use Try private demo for a local sample or Test privately with your own playlist.','Seven days for one HD stream with 20 GB, up to 15 files and a watermark.']
+  ],
+  faqs:[['Do five 247ctrl outputs equal five independent shows?','The five outputs can carry the same program. For five different schedules, compare the total resources of separate instances with a plan that covers five simultaneous programs.']],
+  sources:[['Gyre plans and trial limits','https://gyre.pro/pricing']]
+ },
+ {
+  slug:'streamloop',name:'Streamloop',group:2,
+  publishedPrice:'$14/mo · 1080p30',
+  desc:'Compare editing an active playlist, storage for the current rotation and the price of additional destinations.',
+  whenOther:'You want a managed library and prefer to review a draft, publish a new version and retry an unsuccessful update.',
+  when247:'You want a compatible local playlist to change when the current clip ends and you have enough disk and outbound capacity.',
+  rows:[
+   ['Monthly cost',localPrice,'$14 for one 1080p30 stream to one destination. Extra destinations cost $6 each at that setting, up to five total.'],
+   ['Storage',disk,'The library is unlimited. A 1080p stream includes 25 GB in rotation, with up to 500 GB more at $0.25 per GB monthly.'],
+   ['Editing on air',edits,'Review pending changes and publish the playlist while live. Resolution and frame-rate changes require a restart.'],
+   ['Failed edit','If the replacement reader fails to prepare, the current reader continues. Check the saved queue before restarting.','Use Retry publish to submit the draft again.']
+  ],
+  faqs:[['What does a 100 GB active playlist on two destinations cost?','At 1080p30 Streamloop lists $14 for the program, $6 for the second destination and $18.75 for 75 additional GB. That totals $38.75 monthly before discounts or other charges.']],
+  sources:[['Streamloop pricing','https://streamloop.app/pricing'],['Live playlist editing','https://streamloop.app/docs/build-and-schedule-your-playlist']]
+ },
+ {
+  slug:'livereacting',name:'LiveReacting',group:2,
+  publishedPrice:'$39.99/mo per 24/7 stream',
+  desc:'Compare interactive games, viewer polls, file sizes and the billing period for one continuous channel.',
+  whenOther:'You want browser production, guest slots, interactive games and polls shown directly in the video.',
+  when247:'You want to run your own playlist, collect ratings on a companion watch page and bring that page into OBS as an overlay.',
+  rows:[
+   ['Monthly cost',localPrice,'The 24/7 plan lists $39.99 per stream monthly or $396 per year ($33 monthly equivalent) before promotions.'],
+   ['Media','Upload files up to 100 GB each, subject to disk space and compatibility checks.','The 1080p30 plan lists 100 GB of storage and 10 GB per file.'],
+   ['Distribution',outputs,'Send the same stream to up to five destinations.'],
+   ['Audience','Use polls and ratings on the watch page. The OBS overlay can show the current program.','The 24/7 plan includes on-screen polls, games for up to 150 players and three on-screen guests.']
+  ],
+  faqs:[['Will a 247ctrl poll appear inside a direct video stream?','The watch page displays the poll separately. Share that page with viewers. The compact OBS overlay hides voting controls.']],
+  sources:[['LiveReacting 24/7 plan details','https://www.livereacting.com/pricing/']]
  }
-]
+].map(c=>({...c,headline:'247ctrl vs '+c.name}))
 
 // 2. SELF-HOSTING & AFFILIATE CLOUD PLAYBOOKS
 export const SELF_HOST_GUIDES=[
@@ -454,8 +521,8 @@ export const FREE_TOOLS=[
   slug:'bandwidth-calculator',
   path:'/tools/bandwidth-calculator',
   badge:'Free Calculator',
-  title:'24/7 Stream Storage, Bitrate & Monthly Egress Calculator',
-  desc:'Calculate exact disk space (GB/TB), monthly outbound traffic across 1–5 Twitch/YouTube destinations, VPS requirements, and yearly savings vs hosted SaaS.'
+  title:'24/7 stream storage, bandwidth and cost calculator',
+  desc:'Estimate storage and outgoing traffic for one to five destinations, then compare your own hosting costs with a managed plan.'
  },
  {
   slug:'amazon-disclosure-checker',
@@ -541,7 +608,7 @@ function wrapPage({title,desc,body,crumbs,faqs,extraType,extraFields,script='',p
     +(script?`<script defer src="${script}"></script>`:'')
    const header=`<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><nav class="pNav" aria-label="Explore"><a href="/compare">Compare</a><a href="/self-host">Self-host</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Fixes</a><a href="/docs">Docs</a></nav><div class="row"><a class="button small primary" href="/deploy">Compare hosts</a></div></div></header>`
    const footer=`<footer class="wrap pFoot"><div><a href="/">247ctrl</a><a href="/compare">Comparisons</a><a href="/self-host">Self-hosting guides</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Troubleshooting</a><a href="/community">Updates &amp; Bugs</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI 3.1</a></div><div><a href="${SUPPORT_LINKS.coffee}" target="_blank" rel="noopener">Buy Me a Coffee ↗</a><a href="${SUPPORT_LINKS.twitch}" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="${REPO}" target="_blank" rel="noopener">GitHub ↗</a></div></footer>`
-   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Open-Source · Zero Lock-In · AGPL-3.0</span><h2>Ready to own your 24/7 Twitch &amp; YouTube channel?</h2><p>Preview your playlist privately. Add your stream key when you’re ready to go live.</p></div><div class="pCtaBtns"><a class="button primary" href="/#launch-wizard">Set up your channel →</a><a class="button" href="/deploy">Compare server options ↗</a><a class="button" href="/setup/assistant">Set up with AI</a></div></section></main>${footer}</body></html>`
+   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Open source · AGPL-3.0</span><h2>Ready to own your 24/7 Twitch &amp; YouTube channel?</h2><p>Preview your playlist privately. Add your stream key when you’re ready to go live.</p></div><div class="pCtaBtns"><a class="button primary" href="/#launch-wizard">Set up your channel →</a><a class="button" href="/deploy">Compare server options ↗</a><a class="button" href="/setup/assistant">Set up with AI</a></div></section></main>${footer}</body></html>`
   }
  }
 }
@@ -554,31 +621,33 @@ export function buildPseoPages(){
  // HUB 1: /compare
  pages.push(wrapPage({
   path:'/compare',
-  title:'Compare 247ctrl vs Hosted 24/7 Streaming Platforms',
-  desc:'Honest, side-by-side comparisons of open-source 247ctrl against Upstream.so, Gyre.pro, VODPilot, NONSTOPVOD, Streamloop, LiveReacting, and running OBS 24/7 on your PC.',
+  title:'Compare 24/7 streaming tools and hosting costs',
+  desc:'Compare schedules, storage, live handoff and destination limits for 247ctrl, AlwaysOn.gg, NONSTOPVOD, Restream, OBS and other streaming tools.',
   crumbs:[['Home','/'],['Comparisons','/compare']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">Transparent Comparisons · Published Pricing</div><h1>247ctrl vs Hosted 24/7 Platforms.</h1><p class="pLead">Stop paying $14–€100/month to loop videos you already own. Every comparison below uses published vendor tiers and highlights honestly when a hosted tool makes sense vs when self-hosting 247ctrl wins.</p>
-  <div class="pGrid">${COMPARISONS.map(c=>`<a class="pCard" href="/compare/${c.slug}"><span class="pTag">${esc(c.publishedPrice)}</span><h3>247ctrl vs ${esc(c.name)}</h3><p>${esc(c.desc)}</p><em>Read comparison →</em></a>`).join('')}</div>
-  <div class="pCross"><span>Related tools:</span><a href="/tools/bandwidth-calculator">Calculate your 24/7 bandwidth &amp; savings →</a><a href="/self-host">Compare self-host cloud costs →</a></div>`
+  body:`<div class="eyebrow">Streaming tools · Checked <time datetime="${checked}">${checked}</time></div><h1>Compare 24/7 streaming tools</h1><p class="pLead">Start with the job you need to do. One program can go to several destinations. Two independently scheduled shows need two programs. Check how much of your library can stay in rotation.</p>
+  <div class="pCross"><a href="/tools/bandwidth-calculator">Estimate storage, traffic and cost →</a><a href="/self-host">Explore self-hosting →</a></div>
+  ${groups.map((label,group)=>`<section class="pSection"><h2>${esc(label)}</h2><div class="pGrid">${COMPARISONS.filter(c=>c.group===group).map(c=>`<a class="pCard" href="/compare/${c.slug}"><span class="pTag">${esc(c.publishedPrice)}</span><h3>${esc(c.name)}</h3><p>${esc(c.desc)}</p><em>Compare with 247ctrl →</em></a>`).join('')}</div></section>`).join('')}`
  }))
 
  // SPOKES: /compare/:slug
  for(const c of COMPARISONS){
-  const siblings=COMPARISONS.filter(x=>x.slug!==c.slug).slice(0,3)
+  const siblings=COMPARISONS.filter(x=>x.group===c.group&&x.slug!==c.slug).slice(0,3)
   pages.push(wrapPage({
    path:'/compare/'+c.slug,
    title:c.headline,
    desc:c.desc,
-   crumbs:[['Home','/'],['Comparisons','/compare'],['vs '+c.name,'/compare/'+c.slug]],
+   crumbs:[['Home','/'],['Comparisons','/compare'],[c.name,'/compare/'+c.slug]],
    faqs:c.faqs,
-   extraType:'SoftwareApplication',
-   extraFields:{applicationCategory:'MultimediaApplication',operatingSystem:'macOS, Linux, Windows',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'}},
-   body:`<div class="eyebrow">Honest Comparison · Open Source vs Hosted</div><h1>${esc(c.headline)}</h1><p class="pLead">${esc(c.desc)}</p>
-   <div class="pCalloutGrid"><div class="pBox good"><strong>When 247ctrl wins</strong><p>${esc(c.when247)}</p></div><div class="pBox"><strong>When ${esc(c.name)} makes sense</strong><p>${esc(c.whenOther)}</p></div></div>
-   <section class="pSection"><h2>Side-by-side comparison</h2><div class="pTableWrap"><table class="pTable"><thead><tr><th>Capability</th><th>247ctrl (Open Source)</th><th>${esc(c.name)}</th></tr></thead><tbody>${c.rows.map(([k,a,b])=>`<tr><td><strong>${esc(k)}</strong></td><td class="pWin">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div><p class="pNote">Published competitor tiers as researched; always verify current pricing on the vendor’s site.</p></section>
-   <div class="pCross"><span>Next step:</span><a href="/tools/bandwidth-calculator">Run the 24/7 Savings &amp; Egress Calculator →</a><a href="/deploy">Launch on your own cloud in 1 click →</a></div>
-   <section class="pSection"><h2>More comparisons</h2><div class="pGrid">${siblings.map(s=>`<a class="pCard" href="/compare/${s.slug}"><span class="pTag">${esc(s.publishedPrice)}</span><h3>247ctrl vs ${esc(s.name)}</h3><em>Compare →</em></a>`).join('')}</div></section>`
+   extraType:'TechArticle',
+   extraFields:{dateModified:checked,citation:c.sources.map(([,url])=>url)},
+   body:`<div class="eyebrow">${esc(groups[c.group])} · Checked <time datetime="${checked}">${checked}</time></div><h1>${esc(c.headline)}</h1><p class="pLead">${esc(c.desc)}</p>
+   <div class="pCalloutGrid"><div class="pBox"><strong>When to choose 247ctrl</strong><p>${esc(c.when247)}</p></div><div class="pBox"><strong>When to choose ${esc(c.name)}</strong><p>${esc(c.whenOther)}</p></div></div>
+   <section class="pSection"><h2>Costs and features</h2><div class="pTableWrap" role="region" tabindex="0" aria-label="Comparison table"><table class="pTable"><thead><tr><th scope="col">Feature</th><th scope="col">247ctrl · self-hosted</th><th scope="col">${esc(c.name)}</th></tr></thead><tbody>${c.rows.map(([k,a,b])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+   <p class="pNote">These are published features and list prices. Check current billing terms, add-ons and local taxes with the provider.</p>
+   <div class="pCross"><span>Sources</span><a href="/docs">247ctrl guide</a>${c.sources.map(([label,url])=>`<a href="${esc(url)}" rel="noreferrer">${esc(label)} ↗</a>`).join('')}</div></section>
+   <div class="pCross"><a href="/tools/bandwidth-calculator">Compare your costs →</a><a href="/compare">All comparisons →</a></div>
+   <section class="pSection"><h2>More comparisons</h2><div class="pGrid">${siblings.map(s=>`<a class="pCard" href="/compare/${s.slug}"><span class="pTag">${esc(s.publishedPrice)}</span><h3>${esc(s.headline)}</h3><em>Compare →</em></a>`).join('')}</div></section>`
   }))
  }
 
@@ -691,32 +760,48 @@ export function buildPseoPages(){
  }))
 
  // FREE INTERACTIVE MICRO-TOOL 1: /tools/bandwidth-calculator
+ const costInput=(id,label,placeholder='0')=>`<label>${label}<input id="${id}" type="text" inputmode="decimal" maxlength="14" placeholder="${placeholder}" aria-describedby="bwCostHelp"></label>`
  pages.push(wrapPage({
   path:'/tools/bandwidth-calculator',
-  title:'24/7 Stream Storage, Bitrate & Monthly Egress Calculator',
-  desc:'Free calculator for 24/7 Twitch, YouTube, and Kick multistreams. Estimate exact GB disk storage, 30-day TB egress across 1–5 outputs, VPS tier, and yearly savings.',
-  crumbs:[['Home','/'],['Free Tools','/tools'],['Bandwidth Calculator','/tools/bandwidth-calculator']],
+  title:FREE_TOOLS[0].title,
+  desc:FREE_TOOLS[0].desc,
+  crumbs:[['Home','/'],['Free tools','/tools'],['Bandwidth calculator','/tools/bandwidth-calculator']],
   script:'/tools-pseo.js',
   extraType:'WebApplication',
   extraFields:{applicationCategory:'UtilitiesApplication',operatingSystem:'Any',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'}},
   faqs:[
-   ['How much bandwidth does a 1080p60 24/7 stream use per month?','At 6.0 Mbps video + 160 kbps AAC audio (6.16 Mbps total), one continuous 24/7 output uses ~1.99 TB every 30 days (~2.2 TB with ~10% RTMP/TCP overhead).'],
-   ['Does multistreaming multiply outbound server traffic?','Yes. Even with zero-CPU stream copy, each destination (Twitch, YouTube, Kick) receives its own outbound stream, multiplying monthly TB traffic by the number of active destinations.']
+   ['How much traffic does one destination use?','At 6 Mbps video and 160 kbps audio, one continuous output sends about 2.00 TB in 30 days. A 10% planning margin brings the budget to 2.20 TB. Actual traffic depends on the media, protocol and time on air.'],
+   ['How are storage and traffic calculated?','Add the audio and video bitrates in Mbps. Multiply by 0.45 and the library hours for decimal GB. For 30 days of continuous traffic, multiply the combined rate by 0.324 and the destination count for decimal TB.'],
+   ['What belongs in the cost comparison?','Compare the same number of programs, destinations, hours and active storage. Include taxes and add-ons on both sides. The annual estimate repeats the monthly amounts twelve times. It excludes one-time purchases unless you spread them across your monthly costs.']
   ],
-  body:`<div class="eyebrow">Free Creator Tool · Runs Locally</div><h1>24/7 Stream Storage &amp; Bandwidth Calculator.</h1><p class="pLead">Plan your exact disk size, 30-day server egress across 1–5 destinations, and yearly savings before picking a VPS or hosted plan.</p>
-  <section class="toolPanel" id="bwTool">
+  body:`<div class="eyebrow">Free tool · Calculated in your browser</div><h1>24/7 stream cost calculator</h1><p class="pLead">Size a library and an uplink for one continuous program. Enter your own monthly costs to compare self-hosting with a managed plan.</p>
+  <section class="toolPanel" id="bwTool" aria-label="Channel size and cost">
    <div class="toolInputs">
-    <label><span>Library length: <strong id="bwHoursOut">120 hrs</strong></span><input type="range" id="bwHours" min="5" max="600" step="5" value="120"></label>
-    <label><span>Video bitrate: <strong id="bwRateOut">6.0 Mbps</strong></span><input type="range" id="bwRate" min="1.5" max="12" step="0.5" value="6"></label>
-    <label><span>Audio bitrate: <strong id="bwAudioOut">160 kbps</strong></span><select id="bwAudio"><option value="128">128 kbps AAC</option><option value="160" selected>160 kbps AAC</option><option value="192">192 kbps AAC</option><option value="320">320 kbps AAC</option></select></label>
-    <label><span>Simultaneous outputs: <strong id="bwDestOut">2 (Twitch + YouTube)</strong></span><input type="range" id="bwDest" min="1" max="5" step="1" value="2"></label>
+    <label><span>Library length <strong id="bwHoursOut">120 hrs</strong></span><input type="range" id="bwHours" min="1" max="600" step="1" value="120"></label>
+    <label><span>Video bitrate <strong id="bwRateOut">6.0 Mbps</strong></span><input type="range" id="bwRate" min="1.5" max="12" step="0.5" value="6"></label>
+    <label>Audio bitrate<select id="bwAudio"><option value="128">128 kbps AAC</option><option value="160" selected>160 kbps AAC</option><option value="192">192 kbps AAC</option><option value="320">320 kbps AAC</option></select></label>
+    <label><span>Destinations <strong id="bwDestOut">2</strong></span><input type="range" id="bwDest" min="1" max="5" step="1" value="2"></label>
    </div>
-   <div class="toolMetrics">
-    <div class="tStat"><span>Storage needed</span><strong id="bwStorage">332.6 GB</strong><small id="bwPerHr">2.77 GB / hour</small></div>
-    <div class="tStat"><span>30-day egress (+10%)</span><strong id="bwTraffic">4.39 TB</strong><small id="bwMbps">12.32 Mbps outbound</small></div>
-    <div class="tStat accent"><span>Recommended host</span><strong id="bwHost">Hetzner CX23 / Hostinger KVM</strong><small id="bwSave">Saves ~$360–$960/yr vs hosted SaaS</small></div>
+   <div class="toolMetrics" aria-live="polite">
+    <div class="tStat"><span>Video library</span><strong id="bwStorage">332.6 GB</strong><small id="bwPerHr">2.77 GB per hour</small></div>
+    <div class="tStat"><span>Outbound bitrate</span><strong id="bwMbps">12.32 Mbps</strong><small>Across all destinations</small></div>
+    <div class="tStat"><span>30-day transfer</span><strong id="bwTraffic">3.99 TB</strong><small id="bwBudget">4.39 TB with 10% headroom</small></div>
    </div>
-   <div class="pCross"><a href="/self-host/hetzner">Hetzner 20 TB guide →</a><a href="/self-host/hostinger">Hostinger 8 TB KVM guide →</a><a href="/compare">Compare SaaS tiers →</a></div>
+   <p class="pNote">Allow extra disk space for conversion and backups. Each destination adds outgoing traffic. The transfer budget includes a 10% planning margin.</p>
+   <div><h2>Compare monthly costs</h2><p class="pNote" id="bwCostHelp">Enter amounts in one currency using a decimal point. Enter 0 for a free plan or existing equipment. Empty optional fields count as zero. Include taxes and add-ons in your quotes.</p></div>
+   <div class="toolFormGrid">
+    <label>Currency for both quotes<select id="bwCurrency"><option>USD</option><option>EUR</option><option>GBP</option><option>CAD</option><option>AUD</option><option>INR</option><option>BRL</option></select></label>
+    ${costInput('bwManaged','Managed plan per month','Enter quote')}
+    ${costInput('bwBase','Self-hosted server per month','Enter cost')}
+    ${costInput('bwDisk','Extra disk and backups per month')}
+    ${costInput('bwIncluded','Included outgoing traffic in TB per month')}
+    ${costInput('bwOverage','Price per extra TB')}
+    ${costInput('bwPower','Electricity per month')}
+    ${costInput('bwOther','Maintenance and other monthly costs')}
+   </div>
+   <div class="tVerdict" id="bwSave" role="status">Enter the managed plan and server costs to compare.</div>
+   <p class="pNote">Transfer charges use the budget with headroom above the included allowance, prorated per TB. If your provider bills in blocks, check its rounding rules. Use the same currency for both quotes. This tool does not convert currencies.</p>
+   <div class="pCross"><a href="/compare">Check published plans →</a><a href="/self-host">Explore server options →</a></div>
   </section>`
  }))
 
@@ -796,7 +881,7 @@ export function buildPseoPages(){
 }
 
 export function buildPseoLlmsSummary(root=''){
- const compLines=COMPARISONS.map(c=>`- [247ctrl vs ${c.name}](${root}/compare/${c.slug}): ${c.publishedPrice} vs $0 open-source AGPL-3.0`).join('\n')
+ const compLines=`Published offers checked ${checked}. Self-hosted 247ctrl has no software fee. Include infrastructure costs when comparing.\n\n`+COMPARISONS.map(c=>`- [${c.headline}](${root}/compare/${c.slug}) · ${c.publishedPrice} · [Source](${c.sources[0][1]})`).join('\n')
  const hostLines=SELF_HOST_GUIDES.map(g=>`- [${g.title}](${root}/self-host/${g.slug}): ${g.recommended}`).join('\n')
  const useLines=USE_CASES.map(u=>`- [${u.title}](${root}/use-cases/${u.slug}): ${u.tag}`).join('\n')
  const toolLines=FREE_TOOLS.map(t=>`- [${t.title}](${root}${t.path}): ${t.badge}`).join('\n')

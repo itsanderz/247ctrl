@@ -55,14 +55,30 @@
      <label class="button primary" style="margin:0;height:40px">Choose video<input type="file" id="cmFile" accept="video/*" hidden></label>
     </div>
    </div>
+   <details id="cmArchiveBrowser" hidden>
+    <summary>Browse Twitch archives</summary>
+    <form class="cmRow" id="cmBrowseForm">
+     <input id="cmLogin" aria-label="Twitch channel login" placeholder="Twitch channel login" maxlength="26" required>
+     <button type="submit">Find VODs</button>
+    </form>
+    <p id="cmBrowseStatus" class="cmSub" role="status"></p>
+    <div id="cmArchives" class="cmClips"></div>
+   </details>
    <form id="cmTwitchForm" class="cmRow">
     <input type="url" id="cmTwitchUrl" aria-label="Twitch replay URL" placeholder="Twitch replay URL" required>
-    <button type="submit">Import VOD</button>
+    <button type="submit" id="cmTwitchSubmit">Import VOD</button>
    </form>
+   <small class="cmSub">Import only public replays you have permission to broadcast. <span id="cmBudget">Up to 100 GB each.</span></small>
+   <div class="cmRow">
+    <span id="cmTwitchStatus" class="cmStatus" role="status"></span>
+    <button type="button" class="small" id="cmCancelImport" hidden>Cancel download</button>
+    <button type="button" class="small" id="cmReviewImport" hidden>Review VOD</button>
+   </div>
    <div id="cmLibBox" hidden>
     <div class="cmRow"><strong style="font-size:13px">Mounted local library</strong><button type="button" id="cmScanLib" class="small">Scan folder</button></div>
     <div id="cmLibFiles" class="cmClips" style="margin-top:8px"></div>
    </div>
+   <p id="cmRotation" hidden></p>
    <div id="cmClips" class="cmClips"></div>
    <p class="cmStatus" id="cmMediaMsg" role="status"></p>
      <button id="cmBumper" type="button">+ Generate “Up Next” bumper</button>
@@ -70,9 +86,9 @@
 
    <section class="cmCard">
 
-    <h3>2 · Choose where to stream</h3>
-    <p class="cmSub">Connect one or both channels. You’ll review before sending video.</p>
-    <div class="cmPlatGrid">
+    <h3 id="cmOutTitle">2 · Choose where to stream</h3>
+    <p class="cmSub" id="cmOutHint">Connect one or both channels. You’ll review before sending video.</p>
+    <div class="cmPlatGrid" id="cmPlatforms">
      <form class="cmPlat" data-preset-form="twitch">
       <div class="cmPlatHead"><svg viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg>Twitch 24/7</div>
       <input type="password" autocomplete="off" aria-label="Twitch stream key" placeholder="Paste Twitch stream key" required>
@@ -85,6 +101,8 @@
      </form>
     </div>
     <div class="cmPills" id="cmOutputs"></div>
+    <div id="cmOutputHealth" hidden></div>
+    <a id="cmMonitorSetup" class="cmSub" href="#routes">Add a custom destination with receiver checks in Studio</a>
     <p class="cmStatus" id="cmOutMsg" role="status"></p>
    </section>
  </div>
@@ -93,8 +111,9 @@
 <details class="cmTool"><summary>Channel identity, chat &amp; affiliate links</summary><div class="cmPanel">    <form id="cmSettingsForm" style="display:grid;gap:10px">
      <div class="cmRow">
       <input id="cmName" maxlength="60" placeholder="Channel name (e.g. After Hours)">
-      <input id="cmMainUrl" type="url" maxlength="160" placeholder="Main live URL (https://twitch.tv/you)">
+      <input id="cmMainUrl" type="url" maxlength="160" aria-label="Public main channel link shown to viewers" placeholder="https://twitch.tv/you">
      </div>
+     <small class="cmSub">Your public channel link appears on /watch and the OBS overlay. Leave it blank to hide it.</small>
      <div class="cmRow">
       <input id="cmChatLogin" maxlength="25" placeholder="Twitch chat (!vote, !rate 1-5)">
       <input id="cmKickLogin" maxlength="36" placeholder="Kick slug or chatroom ID">
@@ -235,10 +254,33 @@
   </div>
  </dialog>
 
+ <dialog id="cmScanDialog" aria-labelledby="cmScanTitle">
+  <button class="close icon" type="button" id="cmScanClose" aria-label="Close scan">×</button>
+  <div class="eyebrow">Recording review</div>
+  <h2 id="cmScanTitle">Check for breaks</h2>
+  <p class="cmSub" id="cmScanStatus" role="status"></p>
+  <div id="cmScanReport" hidden>
+   <video id="cmScanVideo" preload="metadata" controls playsinline aria-label="Preview original recording"></video>
+   <p class="cmSub" id="cmScanRange" role="status"></p>
+   <h3>Possible breaks</h3>
+   <div class="cmScanList" id="cmBreaks"></div>
+   <h3>Sections you could keep</h3>
+   <p class="cmSub">Review one section at a time. Check the exact cut before adding a copy to the playlist. Your original stays intact.</p>
+   <div class="cmScanList" id="cmKeeps"></div>
+   <button type="button" id="cmManualTrim">Choose my own range</button>
+  </div>
+  <button type="button" id="cmScanDone">Cancel scan</button>
+ </dialog>
+
  <dialog id="cmEnhanceDialog" aria-labelledby="cmEnhTitle" style="width:min(640px,94vw)">
   <button class="close icon" type="button" id="cmEnhClose" aria-label="Close">×</button>
   <div class="eyebrow">Post-Edit Rerun · Affiliate Commerce · SAM 3.1 Ready</div>
   <h2 id="cmEnhTitle">Enhance episode</h2>
+  <form id="cmAirForm" class="cmRow">
+   <label>Original air date · optional<input id="cmAirDate" type="date" min="1000-01-01"></label>
+   <button type="submit">Save date</button>
+  </form>
+  <p class="cmSub" id="cmAirMsg" role="status"></p>
   <p class="cmSub">Click directly on an item in the video frame (or enter a SAM 3.1 concept) to attach a live spatial hotspot, Amazon/Shopify affiliate link, and FTC-compliant QR drop.</p>
   <div id="cmStageBox" style="position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0a0a0f;border:1px solid #3c3554;margin-top:12px;cursor:crosshair">
    <video id="cmStageVideo" muted playsinline style="width:100%;height:100%;object-fit:contain;display:block;pointer-events:none"></video>
@@ -338,11 +380,81 @@
   $('cmStageCoord').textContent='Hotspot pinned · ('+Math.round(pinX*100)+'%, '+Math.round(pinY*100)+'%)'
  }
 
- async function api(path,body){
-  const r=await fetch('/api/'+path,{method:'POST',headers:{'X-247':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ async function api(path,body,signal){
+  const r=await fetch('/api/'+path,{method:'POST',signal,headers:{'X-247':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
   const d=await r.json()
   if(!r.ok)throw Error(d.error||'Action failed')
   return d
+ }
+
+ const scanDialog=$('cmScanDialog'),scanVideo=$('cmScanVideo')
+ let activeScan,previewEnd
+ $('cmScanClose').onclick=$('cmScanDone').onclick=()=>scanDialog.close()
+ scanDialog.onclose=()=>{
+  activeScan?.abort()
+  activeScan=null;previewEnd=null
+  scanVideo.pause();scanVideo.removeAttribute('src');scanVideo.load()
+ }
+ scanVideo.ontimeupdate=()=>{
+  if(previewEnd!=null&&scanVideo.currentTime>=previewEnd){
+   scanVideo.pause();previewEnd=null
+  }
+ }
+ async function reviewRecording(v){
+  const controller=activeScan=new AbortController()
+  const status=$('cmScanStatus'),report=$('cmScanReport')
+  $('cmScanTitle').textContent=v.name
+  status.textContent='Checking for silence and still pictures lasting at least 15 seconds…'
+  $('cmScanDone').textContent='Cancel scan'
+  report.hidden=true
+  scanDialog.showModal()
+  try{
+   const {suggestions,suggestedKeeps}=await api('analyze',{id:v.id},controller.signal)
+   if(activeScan!==controller||!scanDialog.open)return
+   if(!suggestions.length){
+    status.textContent='No long stretches of silence or still pictures detected.'
+    return
+   }
+   status.textContent=suggestions.length+(suggestions.length===1?' possible break.':' possible breaks.')+' Still images can be intentional. Preview each suggestion before trimming.'
+   scanVideo.src='/video/'+v.id
+   function trimCopy(range){
+    scanVideo.pause()
+    const player=$('clipPlayer')
+    player.querySelector('video').src='/video/'+v.id
+    setupTrim(v.id,v.duration,false,range)
+    player.showModal()
+   }
+   function section(range,keep){
+    const row=document.createElement('div');row.className='cmClip'
+    const time=range.start+'–'+range.end+' s'
+    const title=document.createElement('strong')
+    title.textContent=keep?time:range.reasons.map(r=>r==='freeze'?'Still picture':'Silence').join(' + ')+' · '+time
+    const actions=document.createElement('div');actions.className='cmClipActions'
+    const preview=document.createElement('button')
+    preview.textContent='Preview';preview.setAttribute('aria-label','Preview '+time)
+    preview.onclick=()=>{
+     scanVideo.pause();previewEnd=range.end;scanVideo.currentTime=range.start
+     $('cmScanRange').textContent='Selected '+time+'. Press play to preview.'
+     scanVideo.focus();scanVideo.scrollIntoView({block:'nearest'})
+    }
+    actions.append(preview)
+    if(keep){
+     const trim=document.createElement('button')
+     trim.textContent='Trim a copy';trim.setAttribute('aria-label','Trim a copy from '+time)
+     trim.onclick=()=>trimCopy(range)
+     actions.append(trim)
+    }
+    row.append(title,actions)
+    return row
+   }
+   $('cmScanRange').textContent='Choose a range to preview the original.'
+   $('cmBreaks').replaceChildren(...suggestions.map(r=>section(r,false)))
+   $('cmKeeps').replaceChildren(...suggestedKeeps.map(r=>section(r,true)))
+   if(!suggestedKeeps.length)$('cmKeeps').textContent='No separate sections found. Choose a range manually if needed.'
+   $('cmManualTrim').onclick=()=>trimCopy({start:0,end:v.duration})
+   report.hidden=false
+  }catch(e){if(!controller.signal.aborted)status.textContent=e.message}
+  finally{if(activeScan===controller)$('cmScanDone').textContent='Done'}
  }
 
  // Real-time affiliate detection & FTC / Amazon Associates compliance linter
@@ -408,12 +520,51 @@
  drop.ondragleave=()=>drop.classList.remove('drag')
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');uploadAutoConform(e.dataTransfer.files[0])}
 
+ let pickedArchive
+ function reviewArchive(video){
+  pickedArchive=video
+  $('cmTwitchUrl').value='https://www.twitch.tv/videos/'+video.id
+  $('cmArchiveBrowser').open=false
+  $('cmTwitchUrl').focus()
+ }
+ $('cmBrowseForm').onsubmit=async e=>{
+  e.preventDefault()
+  const box=$('cmArchives'),status=$('cmBrowseStatus'),button=e.currentTarget.querySelector('button')
+  button.disabled=true;box.replaceChildren();status.textContent='Checking Twitch…'
+  try{
+   const res=await fetch('/api/twitch/vods?login='+encodeURIComponent($('cmLogin').value.trim()))
+   const data=await res.json()
+   if(!res.ok)throw Error(data.error||'Could not load Twitch archives.')
+   status.textContent=data.videos.length?'Choose a replay, then select Import VOD.':'No public archives found.'
+   for(const video of data.videos){
+    const row=document.createElement('div');row.className='cmClip'
+    const meta=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small')
+    name.textContent=video.title||'Twitch VOD '+video.id
+    detail.textContent=[video.airDate,video.duration].filter(Boolean).join(' · ')
+    meta.append(name,detail)
+    const choose=document.createElement('button')
+    choose.type='button';choose.className='small'
+    choose.disabled=latest?.videos?.some(v=>v.twitchId===video.id)
+    choose.textContent=choose.disabled?'In library':'Choose'
+    choose.onclick=()=>reviewArchive(video)
+    row.append(meta,choose);box.append(row)
+   }
+  }catch(err){status.textContent=err.message}
+  finally{button.disabled=false}
+ }
+ $('cmCancelImport').onclick=async()=>{
+  try{await api('twitch/cancel');await sync()}catch(err){$('cmMediaMsg').textContent=err.message}
+ }
  $('cmTwitchForm').onsubmit=async e=>{
   e.preventDefault()
   try{
-   await api('twitch',{url:$('cmTwitchUrl').value.trim(),authorized:true})
+   const url=$('cmTwitchUrl').value.trim()
+   if(!confirm('I have permission to import and broadcast this Twitch recording. Add it to the playlist?'))return
+   const airDate=url===pickedArchive?.url?pickedArchive.airDate:undefined
+   await api('twitch',{url,authorized:true,airDate})
+   pickedArchive=null
    $('cmTwitchUrl').value=''
-   $('cmMediaMsg').textContent='Importing Twitch VOD in background…'
+   $('cmMediaMsg').textContent=''
    await sync()
   }catch(err){$('cmMediaMsg').textContent=err.message}
  }
@@ -426,6 +577,132 @@
    await sync()
   }catch(err){$('cmMediaMsg').textContent=err.message}
  }
+
+ // Keep each row and its controls mounted between polls so focus and expanded
+ // history survive while counters advance. Never interpolate output names into HTML.
+ function makeOutputRow(id){
+  const row=document.createElement('section')
+  row.className='cmOutput'
+  row.innerHTML=`<div class="cmRow"><strong></strong><span role="status"></span></div>
+   <p class="cmSub cmSender"></p><p class="cmSub cmReceiver"></p><p class="cmCause"></p>
+   <div class="cmRow cmActions"><button type="button">Retry now</button><button type="button">Check receiver</button></div>
+   <details><summary></summary><p class="cmSub cmQueue"></p><ol></ol></details>`
+  const [retry,verify]=row.querySelectorAll('button')
+  const title=row.querySelector('strong'),status=row.querySelector('[role=status]')
+  const sender=row.querySelector('.cmSender'),receiver=row.querySelector('.cmReceiver'),cause=row.querySelector('.cmCause')
+  const actions=row.querySelector('.cmActions'),summary=row.querySelector('summary'),list=row.querySelector('ol'),queue=row.querySelector('.cmQueue')
+  let pending=false,previous
+  async function request(path){
+   if(pending||!id)return
+   pending=true;retry.disabled=verify.disabled=true
+   $('cmOutMsg').textContent=''
+   try{await api(path,{id})}
+   catch(e){$('cmOutMsg').textContent=e.message}
+   finally{pending=false;await sync()}
+  }
+  retry.onclick=()=>request('retry')
+  verify.onclick=()=>request('verify')
+  function update(j,now,checking){
+   const age=at=>Math.max(0,Math.floor((now-at)/1000))
+   const until=at=>Math.max(0,Math.ceil((at-now)/1000))
+   const active=j.status==='running'
+   const stale=active&&now-j.updated>=5000
+   title.textContent=j.name
+   const label=j.status==='retrying'?'Retry in '+until(j.nextRetry)+' s':
+    !active?({starting:'Starting',failed:'Failed',stopping:'Stopping'}[j.status]||'Waiting'):
+    stale?'Progress stalled':j.congested?'Congested':j.degraded?'Low frame rate':id?'Sending':'Playing locally'
+   if(status.textContent!==label)status.textContent=label
+   status.dataset.tone=stale||j.congested||j.degraded||['failed','retrying'].includes(j.status)?'warn':active?'ok':''
+   sender.hidden=!active
+   if(active){
+    const fps=j.rate??j.fps
+    const count=j.frame?j.frame.toLocaleString()+' frames'+(fps>0?' · '+fps+' fps':''):(j.outputUs/1e6).toFixed(1)+' s of media'
+    sender.textContent='Sender · '+count+' · updated '+age(j.updated)+' s ago'
+   }
+   const monitored=j.delivery!=='unknown'
+   receiver.hidden=!id
+   if(id){
+    const sampled=j.checked&&['confirmed','unconfirmed'].includes(j.delivery)
+    const result=!monitored?'No playback URL configured':j.delivery==='checking'?'Checking playback…':
+     j.delivery==='confirmed'?'Audio and video sampled':j.delivery==='unconfirmed'?'Playback unconfirmed':
+     active&&j.awaitingReceiver?'Awaiting a new sample':'No current sample'
+    receiver.textContent='Receiver · '+result+
+     (sampled?' · '+age(j.checked)+' s ago'+(age(j.checked)>60?' (stale)':''):'')+
+     (j.nextCheck?(j.nextCheck<=now?' · check queued':' · next check in '+until(j.nextCheck)+' s'):'')
+   }
+   cause.textContent=j.lastError||(
+    j.congested?'Queue backed up for '+(j.queueMs/1000).toFixed(1)+' s. Check upload speed and CPU.':
+    j.issues?.length?'Last sample detected '+j.issues.join(', ')+'. Check the platform preview.':
+    j.delivery==='unconfirmed'?'Check the playback URL and platform preview.':
+    j.degraded?'Check server load and upload speed.':'')
+   cause.hidden=!cause.textContent
+   retry.hidden=!id||j.status!=='retrying'
+   verify.hidden=!id||!active||!monitored
+   retry.setAttribute('aria-label','Retry now for '+j.name)
+   verify.setAttribute('aria-label','Check receiver for '+j.name)
+   retry.disabled=pending;verify.disabled=pending||checking
+   actions.hidden=retry.hidden&&verify.hidden
+   summary.textContent='Session history · '+j.retries+(j.retries===1?' retry':' retries')
+   queue.hidden=!j.peakQueueBytes
+   queue.textContent='Peak local queue '+(j.peakQueueBytes/1048576).toFixed(2)+' MiB · '+j.backpressureRestarts+(j.backpressureRestarts===1?' restart':' restarts')+' from congestion'
+   const signature=JSON.stringify(j.history)
+   if(previous!==signature){
+    previous=signature
+    list.replaceChildren(...(j.history||[]).map(event=>{
+     const item=document.createElement('li')
+     item.textContent=new Date(event.at).toLocaleTimeString()+' · '+event.message
+     return item
+    }))
+   }
+  }
+  return {id,row,update}
+ }
+ const outputRows=[]
+ function renderImport(s){
+  $('cmArchiveBrowser').hidden=!s.canBrowseTwitch
+  const download=s.importing?.twitchId?s.importing:null,last=s.lastTwitchImport
+  const budget=Number.isFinite(s.freeBytes)?Math.max(0,Math.min(100,Math.floor((s.freeBytes-1e9)/1e8)/10)):null
+  $('cmBudget').textContent=budget==null?'Up to 100 GB each.':budget?'Up to '+budget+' GB per VOD with 1 GB reserved.':'Free space is low. Keep 1 GB in reserve.'
+  $('cmTwitchSubmit').disabled=!!s.importing||!s.twitch||!s.tools
+  $('cmCancelImport').hidden=download?.phase!=='Downloading'
+  $('cmReviewImport').hidden=!!s.importing||!last||last.added
+  $('cmReviewImport').onclick=()=>reviewArchive(last)
+  const status=download
+   ?download.phase+' VOD '+download.twitchId+' · '+(download.bytes/1e9).toFixed(2)+' GB'+(download.limit?' · '+(download.limit/1e9).toFixed(1)+' GB limit':'')
+   :!s.twitch?'Install yt-dlp and restart to import Twitch replays.'
+   :last?(last.added?'Imported Twitch VOD '+last.id+'.':last.reason):''
+  if($('cmTwitchStatus').textContent!==status)$('cmTwitchStatus').textContent=status
+ }
+ document.addEventListener('channelprogress',e=>{
+  const previous=latest
+  latest=e.detail
+  if($('cmPairDialog').open&&(
+   JSON.stringify(previous?.pendingApprovals)!==JSON.stringify(latest.pendingApprovals)||
+   JSON.stringify(previous?.pairedRemotes)!==JSON.stringify(latest.pairedRemotes)))renderPairingState()
+  renderPlayback(e.detail)
+  renderImport(e.detail)
+  const {jobs,outputs,mode,serverTime}=e.detail
+  const health=$('cmOutputHealth'),local=mode==='test',running=jobs.length>0
+  const sending=jobs.filter(j=>j.status==='running'&&serverTime-j.updated<5000).length
+  $('cmPlatforms').hidden=$('cmMonitorSetup').hidden=$('cmOutputs').hidden=running
+  $('cmOutTitle').textContent=running?(local?'2 · Private playback':'2 · Destination health'):'2 · Choose where to stream'
+  $('cmOutHint').textContent=!running?'Connect one or both channels. You’ll review before sending video.':
+   local?'This test stays on your server. No destinations receive video.':
+   'Sending to '+sending+' of '+outputs.length+' destinations. Receiver checks sample playback separately.'
+  health.hidden=!running
+  while(outputRows.length>jobs.length)outputRows.pop().row.remove()
+  const checking=jobs.some(j=>j.delivery==='checking')
+  jobs.forEach((job,i)=>{
+   const id=local?null:outputs[i]?.id
+   if(!outputRows[i]||outputRows[i].id!==id){
+    const next=makeOutputRow(id)
+    if(outputRows[i])outputRows[i].row.replaceWith(next.row)
+    else health.append(next.row)
+    outputRows[i]=next
+   }
+   outputRows[i].update(job,serverTime,checking)
+  })
+ })
 
  host.querySelectorAll('[data-preset-form]').forEach(form=>{
   form.onsubmit=async e=>{
@@ -615,6 +892,15 @@
 
  // Post-Edit Enhance Episode Drawer (Shopping / Affiliate Drops / Chapters / Callouts)
  $('cmEnhClose').onclick=()=>$('cmEnhanceDialog').close()
+ $('cmAirForm').onsubmit=async e=>{
+  e.preventDefault()
+  const id=editingVideoId,airDate=$('cmAirDate').value
+  try{
+   await api('air-date',{id,airDate})
+   if(id===editingVideoId)$('cmAirMsg').textContent=airDate?'Original air date saved.':'Original air date removed.'
+   await sync()
+  }catch(err){$('cmAirMsg').textContent=err.message}
+ }
  function renderCueList(){
   const list=$('cmCueList');list.replaceChildren()
   const cues=latest?.cues?.[editingVideoId]||[]
@@ -727,12 +1013,9 @@
 
  let savedSettings,savedTiming
  function render(s){
-  latest=s
   const running=s.jobs?.length>0
   const busy=running||!!s.importing
   $('cmLibBox').hidden=!s.libraryRoots?.length
-
-
   const settings=JSON.stringify(s.settings)
   if(savedSettings!==settings){
    savedSettings=settings
@@ -797,6 +1080,9 @@
   }
 
   const clips=$('cmClips');clips.replaceChildren()
+  $('cmRotation').hidden=!s.videos?.length
+  const unplayed=(s.videos||[]).filter(v=>!v.lastAiredAt).length
+  $('cmRotation').textContent=unplayed?unplayed+(unplayed===1?' entry has':' entries have')+' no broadcast history. Choose Least recently aired in Autopilot to play these first.':'Every playlist entry has broadcast history.'
   if(s.videos?.length){
    for(const v of s.videos){
     const item=document.createElement('div');item.className='cmClip'
@@ -805,25 +1091,25 @@
     const cueCount=(s.cues?.[v.id]||[]).length
     const small=document.createElement('small')
     small.append(document.createTextNode(Math.round(v.duration)+'s · '+(v.size/1e6).toFixed(1)+' MB'+(cueCount?' · '+cueCount+' cue(s)':'')+(v.hasCaptions?' · CC ('+(v.captionCount||0)+')':'')))
+    if(v.airDate)small.append(document.createTextNode(' · Original '+v.airDate))
+    small.append(document.createTextNode(v.lastAiredAt?' · Last sent '+new Date(v.lastAiredAt).toLocaleString():' · No broadcasts recorded'))
     if(s.ratings?.[v.id])small.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+s.ratings[v.id].avg.toFixed(1)+' ('+s.ratings[v.id].count+')'))
     meta.append(strong,small)
     const acts=document.createElement('div');acts.className='cmClipActions'
     const enhBtn=document.createElement('button')
-    enhBtn.append(ico('bag',13),document.createTextNode(' Drops & Cues'))
+    enhBtn.append(ico('bag',13),document.createTextNode(' Edit episode'))
+    enhBtn.title='Original air date, drops, cues and captions'
     enhBtn.onclick=()=>{
+     $('cmAirDate').value=v.airDate||''
+     $('cmAirDate').max=new Date().toISOString().slice(0,10)
+     $('cmAirMsg').textContent='Shown on /watch and the OBS overlay. Clear the field and save to remove it.'
      editingVideoId=v.id;$('cmEnhTitle').textContent='Enhance · '+v.name;$('cmStageVideo').src='/video/'+v.id;$('cmCueMsg').textContent='';$('cmAffBox').hidden=true
      $('cmCcStatus').textContent=v.hasCaptions?('Closed Captions: '+(v.captionCount||0)+' line(s) active on /watch & OBS CC'):'Closed Captions (.vtt / .srt): none loaded'
      renderCueList();$('cmEnhanceDialog').showModal()
     }
-    const scanBtn=document.createElement('button');scanBtn.textContent='Scan dead air';scanBtn.disabled=busy
-    scanBtn.onclick=async()=>{
-     try{
-      $('cmMediaMsg').textContent='Scanning '+v.name+' for long AFK/silence pauses…'
-      const res=await api('analyze',{id:v.id})
-      if(!res.silences.length){$('cmMediaMsg').textContent='Clean! No long dead-air pauses found in '+v.name+'.';return}
-      $('cmMediaMsg').textContent='Found '+res.silences.length+' silent pause(s) ('+Math.round(res.totalSilenceSeconds)+'s total). Open Studio Mode → click clip to apply lossless trim.'
-     }catch(err){$('cmMediaMsg').textContent=err.message}
-    }
+    const scanBtn=document.createElement('button');scanBtn.textContent='Scan for breaks';scanBtn.disabled=busy||s.armed||!s.tools
+    scanBtn.title=scanBtn.disabled?'Stop playback, pause Autopilot and check FFmpeg first.':'Review silence and still pictures before trimming a copy.'
+    scanBtn.onclick=()=>reviewRecording(v)
     const delBtn=document.createElement('button');delBtn.textContent='Remove';delBtn.disabled=busy
     delBtn.onclick=async()=>{
      const res=await api('remove',{id:v.id,soft:true})
@@ -860,6 +1146,12 @@
    outs.append(pill)
   }
 
+  if($('cmEnhanceDialog').open&&editingVideoId)renderCueList()
+ }
+
+ function renderPlayback(s){
+  const running=s.jobs?.length>0
+  const busy=running||!!s.importing
   const poll=s.audience?.poll
   $('cmApplyPoll').hidden=!poll
   $('cmClosePoll').hidden=!poll
@@ -888,14 +1180,14 @@
    running?'Playback is private. Nothing is being sent to your destinations.':
    !hasVideo?'Start with a sample or add your own video. No stream key needed to test.':
    !s.outputs?.length?'Test your playlist now or connect a destination below.':'Check your playlist and destinations before going live.')
-  if($('cmEnhanceDialog').open&&editingVideoId)renderCueList()
-  if($('cmPairDialog').open)renderPairingState()
  }
 
 
  async function sync(){await pollState()}
  document.addEventListener('channelstate',e=>render(e.detail))
  document.addEventListener('channeloffline',()=>{
+  $('cmOutputHealth').hidden=true
+  $('cmOutHint').textContent='Connection lost. Check delivery in each platform preview.'
   $('cmLiveHeadline').textContent='Connection lost'
   $('cmLiveSub').textContent='Checking the server again automatically. Check your platform preview for delivery.'
   $('cmLocalTestBtn').disabled=$('cmGoLiveBtn').disabled=$('cmSampleBtn').disabled=true

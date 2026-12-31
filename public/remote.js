@@ -520,6 +520,7 @@ $('firstReplay').onclick=()=> $('openVodSheet').click()
 $('openVodSheet').onclick=()=>{buzz(10);$('vodSheet').showModal()}
 $('vodForm').onsubmit=async e=>{
  e.preventDefault();buzz(14)
+ if(!confirm('I have permission to import and broadcast this Twitch recording. Add it to the playlist?'))return
  try{await api('twitch',{url:$('vodUrl').value.trim(),authorized:true});$('vodForm').reset();$('vodSheet').close();toast('Importing Twitch VOD…');refresh()}
  catch(err){toast(err.message)}
 }

@@ -74,14 +74,18 @@ For a rehearsal with your own recording, use a short MP4 you have permission to 
 
 Add a compatible MP4. Under **Autopilot**, select **Edit workflow**. Follow the four connected stages from source to queue, schedule and output. The editor uses a fixed path. It never runs code from an imported recipe.
 
-For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Restarting the server starts playback from the beginning. Use the default playlist order and an unlimited clip count to make changes during playback. Use a daily schedule for Twitch discovery or daily shuffle.
+For a continuous channel, choose **Always on** from the templates. It starts immediately when armed and repeats the same queue until stopped. Use the default playlist order and an unlimited clip count to make changes during playback. Use a daily schedule for Twitch discovery or daily shuffle.
 
 1. Select **5 min daily from now** to try a local rehearsal. The start time is rounded down to the current UTC minute. Choose a playlist order, bottom first or a daily shuffle. The clip limit applies after ordering. Zero includes everything.
 2. Choose **Preview run** to see the first five clips, total loop length and whether live ingest takes priority. A preview never starts playback or imports anything.
 3. **Save draft** remembers the settings. **Arm Autopilot** starts the schedule. An open window starts immediately. Rehearsal runs on the server without sending video to any destination.
 4. Select **Pause Autopilot** to stop the scheduled run and disarm future runs. **Stop & disarm** also cancels future runs. Pause before changing destinations, deleting files or starting manually.
 
-For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Choose **Every day** to select specific weekdays. Times use UTC. A window that crosses midnight belongs to the day it starts. Playback starts at the beginning on restart. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
+For a real broadcast, check every saved destination, select **All destinations** and confirm. Armed schedules persist across restarts even on local installations. The server must stay on. Choose **Every day** to select specific weekdays. Times use UTC. A window that crosses midnight belongs to the day it starts. The scheduler checks every five seconds. At 1440 minutes it stops and starts a new run daily, which can briefly interrupt delivery. Choose **Always on** to avoid this scheduled interruption.
+
+**Least recently aired** puts recordings with no air history first, then those sent longest ago. Identical files with matching digests appear once. The limit applies after sorting. For a new subset each day, choose a timed schedule. Continuous rotation loops the full selection. Air history starts with this version and records local sender progress during broadcasts. Rehearsals and live input do not count. Receiver checks are separate.
+
+**Resume interrupted recordings** is optional for Autopilot and Encore. The shared reader saves a nearby keyframe about every ten seconds and at automatic stops. Playback can repeat a few seconds after a crash. The position expires after eight days and applies only to the same armed workflow, selected queue, media and destinations. A changed selection, missing position or disabled option starts the queue from the beginning. Explicit **Pause** or **Stop** clears the position. A new shuffle or timed rotation can select a different queue. Independent readers with SHARED_READER=0 cannot use this option.
 
 ## Encore
 
@@ -89,7 +93,7 @@ Play recordings on a separate replay channel while your main Twitch channel is o
 
 1. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the private server environment. Restart the server or recreate the Compose service. A downloader is unnecessary for status checks.
 2. Use **Use playlist only** under Shield if you have a live input configured. Open **Autopilot → Edit workflow** and select **Encore · while I’m offline**. Enter your main Twitch login without an @ sign. Check the spelling carefully.
-3. Keep **Local rehearsal** selected. Choose **Preview run** and **Arm Autopilot**. The server checks at roughly 30-second intervals. It needs two consecutive offline results before starting from the beginning. When the creator is live or a check fails, replays stop. Checks resume automatically. Network delays and Twitch reporting delays can extend overlap.
+3. Keep **Local rehearsal** selected. Choose **Preview run** and **Arm Autopilot**. The server checks at roughly 30-second intervals. It needs two consecutive offline results before starting or resuming playback. When the creator is live or a check fails, replays stop. Checks resume automatically. Network delays and Twitch reporting delays can extend overlap.
 4. Pause before changing settings. For a public run, use separate replay destinations only. **All destinations** sends to every configured output. Check each address, especially the account behind each key. 247ctrl cannot identify an account from a stream key. Publishing back to the watched channel can cause repeated stops and starts.
 5. Before arming, follow the disclosure checklist below. Arming persists after restart. **Pause Autopilot** or **Stop** disarms future playback.
 
@@ -102,6 +106,10 @@ Use only recordings you can rebroadcast. In Twitch stream information select **R
 If you use OBS, select **Download OBS badge** in Encore and add the PNG to the replay scene as an image source. Direct server playback does not insert graphics into the stream. An OBS badge does not change platform labels.
 
 ## Change a playing queue
+
+The viewer guide, chapter cues, current rating target and XMLTV schedule follow the committed queue, including repeats, filtered selections and shuffle order. Draft edits take effect after a successful handoff. Independent readers estimate position from an advancing sender. A live feed or unavailable position suppresses playlist timing. The idle guide previews the library. Future slots are projections.
+
+The watch page labels replays and counts down to the next scheduled recording. Set a public main channel link in Channel mode and use **Edit episode** to set or clear an original air date. Twitch archives can supply this date automatically. These details appear on the watch page only. Apply platform labels and OBS graphics separately.
 
 1. Add or reorder clips. The saved order applies on the next start unless a persistent timed switch is waiting.
 2. Under **Playlist**, review the new first clip. Choose **After this clip** to let the current video finish, **Now** to interrupt it or **At a time…** to start switching at a local time within seven days. Confirm your choice. Publishers stay connected during a successful handoff. If Shield is carrying live video, the change affects the backup.
@@ -117,6 +125,8 @@ Use manual playback or **Always on** with playlist order, all clips and the shar
 
 ## Trim a recording
 
+In Channel mode, stop playback and pause Autopilot, then choose **Scan for breaks**. Review stretches of silence or a nearly still picture, including waiting screens with music. A quiet scene or slide can be intentional. Preview each suggestion and select a range to keep. No automatic cuts are made. The original stays in your playlist.
+
 Stop playback and disarm Autopilot. Open a title in **Playlist**, choose **Trim a copy**, and mark the start and end in the player or enter seconds. Choose **Check cut**. Review the actual range before selecting **Add trimmed copy**. The new file joins the playlist alongside the original, so remove the original from playback if needed.
 
 Cuts snap inward to video keyframes. Widen the range if there are too few keyframes. The server copies encoded audio and video without re-encoding. Allow disk space for the copy. Check both tracks before broadcasting, especially around sensitive material. This tool is unsuitable for precise redaction.
@@ -131,7 +141,7 @@ Optional. Install yt-dlp and configure TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET
 
 Enter the broadcaster login and confirm you have rights to import and replay their public archives. Arming checks immediately and every 15 minutes, including outside the playback window. The first check can import the latest existing replay. While the channel is live the check waits. Only the newest public archive is considered. This is not a backfill or a guarantee that every stream is imported.
 
-Unattended imports require 11 GB free and retain a 10 GB limit per recording. For a longer recording, use manual import. Failed or cancelled downloads are skipped for that archive while armed. Retry manually or pause and re-arm. Files are never automatically deleted. Check **Activity** for errors. Selecting bottom first plays recent additions first unless you manually reorder them.
+Automatic imports need 11 GB free to begin. Newly armed workflows allow up to 100 GB per recording and reserve 1 GB of disk space. Existing arms keep their 10 GB cap until you pause and re-arm. Check Autopilot for the limit, latest result and next check. A failed or cancelled download is skipped while armed. Choose **Review VOD** to fill the manual form, verify rights again and retry. **Browse Twitch archives** in Channel mode helps you choose from recent public recordings. It never starts an import on its own. Selecting bottom first plays recent additions first unless you manually reorder them.
 
 ## Twitch imports
 
@@ -277,6 +287,8 @@ Keep free space for an entire incoming file during uploads. Back up recordings, 
 ## Mission Control
 
 The receiver summary counts successful, recent audio and video checks for healthy senders within the last minute. An unchecked feed may still be working. Confirm visibility in each platform’s player.
+
+In Channel mode, look at each destination’s local queue, progress and receiver check separately. Expand **Session history** for recent congestion, retries and recoveries. A sender can recover before a fresh receiver sample arrives. History resets when the session ends.
 
 Follow a cable to see which inputs feed Shield. The moving line represents local progress. The waveform opens the first queued clip for preview. It is not a confidence monitor. Choose **Edit workflow** to schedule playout. **Review & go live** repeats your playlist until stopped. Use an approved persistent endpoint and check your platform’s account settings, event limits and content rules. For a radio channel, upload an authorized MP4 program with a visual track and audio.
 

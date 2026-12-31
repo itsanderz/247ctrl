@@ -5,6 +5,12 @@
 - Archive scans now check up to three files at once. Large library copies run in the background, and dashboard and phone refreshes reuse unchanged library data.
 - The guide, timed cues and ratings follow the playing queue through Autopilot runs and playlist edits. The guide marks estimated positions and withholds the current episode when readers disagree.
 - The phone remote can move an episode to the front in one request. Limited playlists and read-ahead avoid repeated scans of the archive.
+- The watch page identifies replays and shows an optional original air date and main channel link.
+- Autopilot and Encore can resume at a recent keyframe after interruption. Least recently aired rotation favors unplayed recordings and groups identical copies.
+- Channel mode shows each destination’s congestion, retries and receiver checks. Review suspected breaks before trimming a copy.
+- Review recent Twitch archives and retry interrupted imports manually. Newly armed workflows allow up to 100 GB per recording with a disk reserve. The JavaScript SDK now requires an explicit authorization argument for manual Twitch imports.
+- Compare 13 streaming products with linked pricing and updated bandwidth estimates.
+
 - Preview older pending queue files with `247 cleanup-queues`. Stop all servers using the library and add `--apply` to remove verified files older than eight days.
 - Large playlists build their TV guide faster. Repeated dashboard updates reuse unchanged activity logs and shopping QR codes, and uploads and streaming need fewer temporary buffers.
 - After a forced shutdown, the private server clears abandoned temporary playlists on restart and restores scheduled changes from saved state.

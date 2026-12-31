@@ -105,11 +105,12 @@ This document defines the ownership boundaries, security guarantees, data flows,
 | `relay.js`, `supervisor.js`, `continuity.mjs` | Shared FLV relay, live failover, cadence & receiver verification |
 | `vault.mjs` | Local AES-256-GCM encryption at rest (`data/.vault.key`) |
 | `conform.mjs`, `prepare.mjs`, `intake.mjs` | Auto-conform, FFmpeg optimization, resumable 100 GB uploads |
-| `workflow.mjs`, `platforms.mjs` | Autopilot, Encore Twitch live check, zero-OAuth Twitch IRC listener |
+| `workflow.mjs`, `platforms.mjs`, `twitch.js` | Autopilot, Encore Twitch live check, archive discovery and bounded imports, Twitch IRC listener |
+| `playout.mjs` | Committed queue clock, recording rotation and scoped position bookmarks |
 | `audience.mjs`, `epg.mjs` | `/watch` state, viewer polls, 1–5 ratings, reactions, 24h EPG & XMLTV |
 | `cues.mjs`, `affiliate.mjs`, `hotspots.mjs`, `qr.mjs` | Live Shopping drops, affiliate tag/FTC engine, SAM 3.1 tracks, ISO QR |
 | `pairing.mjs` | Fragment-safe QR pairing, topology discovery, encrypted remote sessions |
-| `stinger.mjs`, `analyze.mjs`, `library.mjs`, `manifest.mjs` | Zero-GPU bumpers, dead-air scanner, read-only library, portable manifests |
+| `stinger.mjs`, `analyze.mjs`, `library.mjs`, `manifest.mjs` | Zero-GPU bumpers, silence and still-picture suggestions, read-only library, portable manifests |
 | `mcp.mjs`, `assistant.mjs`, `diagnostic-tools.mjs` | Read-only MCP diagnostics server & local OAuth approval |
 | `bin/247.mjs` | CLI entrypoint (`start`, `pair`, `approve`, `doctor`, `rehearse`) |
 | `public/icons.js` | Shared zero-emoji bespoke 1.75px SVG icon registry |

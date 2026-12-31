@@ -20,6 +20,12 @@ body:not(.channelMode) #channelMode{display:none}
 .cmClip small{display:block;font:11.5px Mono,monospace;color:#a5a1b8}
 .cmClipActions{display:flex;gap:6px;flex-wrap:wrap}
 .cmClipActions button{height:30px;padding:0 10px;font-size:12px;border-radius:7px}
+#cmScanDialog{width:min(640px,94vw);overflow-wrap:anywhere}
+#cmScanDialog h2{font-size:22px;margin:8px 0}
+#cmScanDialog h3{font-size:16px;margin:18px 0 6px}
+#cmScanVideo{width:100%;max-height:32vh;margin:12px 0 4px;background:#09090c;border-radius:10px}
+.cmScanList{display:grid;gap:8px;max-height:26vh;overflow:auto;margin:10px 0}
+#cmScanDone{margin-top:14px}
 .cmPlatGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cmPlat{padding:15px;border-radius:14px;background:#121119;border:1px solid #302d40;display:grid;gap:10px}
 .cmPlatHead{display:flex;align-items:center;gap:8px;font-weight:620;font-size:15px}
@@ -29,6 +35,20 @@ body:not(.channelMode) #channelMode{display:none}
 .cmPills{display:flex;gap:8px;flex-wrap:wrap}
 .cmPill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:#1b1829;border:1px solid #3c3457;font-size:12.5px;color:#dfd4ff}
 .cmPill button{height:20px;padding:0 6px;border-radius:999px;font-size:11px;background:#2a243d;border:none}
+#cmOutputHealth{display:grid;gap:10px}
+.cmOutput{border:1px solid #383446;border-radius:12px;background:#13121a;padding:14px;display:grid;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.cmOutput>.cmRow:first-child{justify-content:space-between}
+.cmOutput [role=status]{font-size:12px;color:#cabcf4;font-weight:600}
+.cmOutput [data-tone=ok]{color:#83e1bd}
+.cmOutput [data-tone=warn],.cmOutput .cmCause{color:#ffbe9e}
+.cmOutput .cmCause{font-size:13px;line-height:1.5;margin:0}
+.cmOutput .cmActions button{font-size:13px;padding:0 12px;height:36px;margin-top:4px}
+.cmOutput summary{cursor:pointer;font-size:13px;color:var(--violet);padding:5px 0}
+.cmOutput ol{padding:0;list-style:none;margin:4px 0 0;font-size:12px;line-height:1.75}
+body.daylight .cmOutput{background:#efeff6;border-color:#2d2c3f}
+body.daylight .cmOutput summary,body.daylight .cmOutput [role=status]{color:#4121a3}
+body.daylight .cmOutput [data-tone=ok]{color:#005a38}
+body.daylight .cmOutput [data-tone=warn],body.daylight .cmOutput .cmCause{color:#8a3200}
 .cmLinks{display:flex;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #ffffff12}
 .cmLinks a,.cmLinks button{height:36px;padding:0 13px;font-size:13px;border-radius:9px}
 .cmStatus{font-size:13px;color:#c9b6ff;min-height:18px;margin:0}

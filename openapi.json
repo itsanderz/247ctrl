@@ -14,6 +14,68 @@
     "securitySchemes": {
       "remoteBearer": { "type": "http", "scheme": "bearer", "description": "Zero-trust paired mobile remote token" },
       "adminBasic": { "type": "http", "scheme": "basic", "description": "HTTPS deployment admin credentials" }
+    },
+    "schemas": {
+      "AirDate": {
+        "description": "Original broadcast date (YYYY-MM-DD) through today in UTC. An empty string clears the date on an existing episode.",
+        "oneOf": [{ "type": "string", "format": "date", "pattern": "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$" }, { "const": "" }]
+      },
+      "OutputSelection": {
+        "type": "object", "required": ["id"],
+        "properties": { "id": { "type": "string", "description": "Destination ID from the dashboard's outputs array" } }
+      },
+      "WorkflowRecipe": {
+        "type": "object", "additionalProperties": false,
+        "required": ["version", "channel", "order", "limit", "start", "minutes", "target"],
+        "properties": {
+          "version": { "const": 1 },
+          "channel": { "type": "string", "pattern": "^[a-z0-9_]{0,25}$", "description": "Optional Twitch login for latest public archive discovery. Use an empty string for a local playlist or Encore." },
+          "creator": { "type": "string", "pattern": "^[a-z0-9_]{1,25}$", "description": "Encore checks this creator's status and pauses replays when live. Cannot be combined with discovery or a live input." },
+          "order": { "enum": ["playlist", "recent", "shuffle", "rotation"], "description": "Rotation groups identical recordings by digest, then selects never-aired and least recently aired recordings first." },
+          "limit": { "type": "integer", "minimum": 0, "maximum": 500, "description": "Zero selects all recordings. Continuous rotation requires zero." },
+          "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "UTC start time" },
+          "minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
+          "days": { "type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "items": { "type": "integer", "minimum": 0, "maximum": 6 }, "description": "UTC weekdays starting at Sunday (0). Omit for every day." },
+          "continuous": { "const": true, "description": "Run continuously. Omit days and use an empty channel. Daily shuffle is unavailable." },
+          "resumePosition": { "type": "boolean", "default": false, "description": "Resume at a saved keyframe when the same armed workflow and media still match. Requires a shared reader. Pausing clears the bookmark." },
+          "target": { "enum": ["rehearsal", "broadcast"] }
+        }
+      },
+      "WorkflowState": {
+        "type": "object",
+        "properties": {
+          "recipe": { "$ref": "#/components/schemas/WorkflowRecipe" },
+          "enabled": { "type": "boolean" },
+          "status": { "type": "string" },
+          "poll": { "type": "string" },
+          "nextCheck": { "type": "integer", "description": "Next discovery check in Unix milliseconds, or zero when unscheduled." },
+          "archiveLimit": { "type": "integer", "description": "Maximum bytes per unattended VOD. Previously armed workflows keep the 10 GB limit until rearmed. New arms allow 100 GB, require 11 GB free to start and reserve 1 GB." },
+          "archive": {
+            "type": ["object", "null"], "description": "The latest unsuccessful import available for manual review.",
+            "properties": { "id": { "type": "string" }, "airDate": { "$ref": "#/components/schemas/AirDate" }, "reason": { "type": "string" } }
+          },
+          "canWatch": { "type": "boolean" }, "canDiscover": { "type": "boolean" }
+        }
+      },
+      "TimeRange": {
+        "type": "object", "description": "Recording time in seconds", "required": ["start", "end", "duration"],
+        "properties": { "start": { "type": "number" }, "end": { "type": "number" }, "duration": { "type": "number" } }
+      },
+      "AnalysisReport": {
+        "type": "object",
+        "properties": {
+          "silences": { "type": "array", "items": { "$ref": "#/components/schemas/TimeRange" } },
+          "freezes": { "type": "array", "items": { "$ref": "#/components/schemas/TimeRange" } },
+          "totalSilenceSeconds": { "type": "number" },
+          "keptRanges": { "type": "array", "description": "Ranges outside silence only", "items": { "$ref": "#/components/schemas/TimeRange" } },
+          "bestSegment": { "oneOf": [{ "$ref": "#/components/schemas/TimeRange" }, { "type": "null" }] },
+          "suggestions": { "type": "array", "description": "Merged intervals for operator review", "items": { "allOf": [
+            { "$ref": "#/components/schemas/TimeRange" },
+            { "type": "object", "properties": { "reasons": { "type": "array", "items": { "enum": ["silence", "freeze"] } } } }
+          ] } },
+          "suggestedKeeps": { "type": "array", "description": "Ranges outside merged silence and freeze intervals", "items": { "$ref": "#/components/schemas/TimeRange" } }
+        }
+      }
     }
   },
   "paths": {
@@ -27,10 +89,10 @@
       "get": { "tags": ["Diagnostics"], "summary": "Download a 100% secret-free crash & bug report bundle for GitHub issues", "responses": { "200": { "description": "Sanitized crash bundle JSON" } } }
     },
     "/api/state": {
-      "get": { "tags": ["Control"], "summary": "Read full dashboard & channel state (stream keys redacted)", "responses": { "200": { "description": "Channel state JSON" } } }
+      "get": { "tags": ["Control"], "summary": "Read dashboard and channel state with stream keys redacted", "responses": { "200": { "description": "Includes per-job delivery, checked time and recent history, optional recording airDate and lastAiredAt, canBrowseTwitch, active importing bytes and limit, and lastTwitchImport." } } }
     },
     "/api/public/guide": {
-      "get": { "tags": ["Public TV"], "summary": "Public TV Guide snapshot (now playing, active drop, ratings, poll, disclosures)", "responses": { "200": { "description": "Public guide JSON" } } }
+      "get": { "tags": ["Public TV"], "summary": "Read the current program, replay disclosure, main channel link and audience interactions", "responses": { "200": { "description": "nowPlaying follows committed playback, previews the first queued item when idle, and is null for live input or unknown progress. Recordings may include airDate, estimated, elapsedSec and remainingMs. mainChannelUrl is empty unless a public link is configured." } } }
     },
     "/api/public/epg": {
       "get": { "tags": ["Public TV"], "summary": "24-hour day-parted Electronic Program Guide (JSON)", "responses": { "200": { "description": "EPG JSON" } } }
@@ -54,6 +116,93 @@
     },
     "/api/stop": {
       "post": { "tags": ["Control"], "summary": "Stop playout and pause Autopilot", "responses": { "200": { "description": "Stopped" } } }
+    },
+    "/api/workflow": {
+      "get": { "tags": ["Control"], "summary": "Read Autopilot status and Twitch discovery progress", "responses": { "200": { "description": "Current workflow", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkflowState" } } } } } },
+      "post": {
+        "tags": ["Control"], "summary": "Preview, save, arm or pause Autopilot",
+        "description": "Preview first. Arming a broadcast requires confirmation and the current output IDs. Supply the preview review value. Discovery requires separate authorization to import the latest public archive every 15 minutes, including outside scheduled hours. Encore broadcasts require confirmation of separate replay destinations and rerun labeling.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["action"],
+          "if": { "properties": { "action": { "enum": ["preview", "save", "arm"] } } }, "then": { "required": ["recipe"] },
+          "properties": {
+            "action": { "enum": ["preview", "save", "arm", "pause"] },
+            "recipe": { "$ref": "#/components/schemas/WorkflowRecipe" },
+            "review": { "type": "string" }, "outputs": { "type": "array", "items": { "type": "string" } },
+            "authorized": { "type": "boolean" }, "disclosed": { "type": "boolean" }, "confirm": { "type": "boolean" }
+          }
+        } } } },
+        "responses": { "200": { "description": "Preview returns recipe, count, seconds, first, outputs, names and review. Other actions return WorkflowState." }, "400": { "description": "Invalid recipe, missing confirmation or changed channel" } }
+      }
+    },
+    "/api/receivers": {
+      "get": { "tags": ["Diagnostics"], "summary": "Read up to 500 redacted receiver checks", "responses": { "200": { "description": "Persistence status saved and rows with slot, at, elapsedMs, confirmed and issues" } } }
+    },
+    "/api/verify": {
+      "post": {
+        "tags": ["Diagnostics"], "summary": "Sample a running destination's configured receiver by output id",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutputSelection" } } } },
+        "responses": { "202": { "description": "Check started. Follow delivery in dashboard state." } }
+      }
+    },
+    "/api/retry": {
+      "post": {
+        "tags": ["Control"], "summary": "Retry one destination by output id during its retry window",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OutputSelection" } } } },
+        "responses": { "200": { "description": "Retry requested" } }
+      }
+    },
+    "/api/twitch/vods": {
+      "get": {
+        "tags": ["Media"], "summary": "Browse up to 20 recent public Twitch archives without importing them",
+        "parameters": [{ "name": "login", "in": "query", "required": true, "schema": { "type": "string", "pattern": "^@?[a-zA-Z0-9_]{1,25}$" } }],
+        "responses": { "200": { "description": "Broadcaster user and videos with id, title, duration, createdAt, airDate, url and viewCount" }, "400": { "description": "Check the Twitch login and app credentials" } }
+      }
+    },
+    "/api/twitch": {
+      "post": {
+        "tags": ["Media"], "summary": "Import one authorized public Twitch VOD up to 1080p and 100 GB",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["url", "authorized"],
+          "properties": { "url": { "type": "string", "format": "uri" }, "authorized": { "const": true }, "airDate": { "$ref": "#/components/schemas/AirDate" } }
+        } } } },
+        "responses": { "202": { "description": "Accepted for download. Follow importing and lastTwitchImport in dashboard state." }, "400": { "description": "Invalid, unauthorized or duplicate VOD, or active media work" } }
+      }
+    },
+    "/api/twitch/cancel": {
+      "post": { "tags": ["Media"], "summary": "Cancel the active download or optimization", "responses": { "200": { "description": "Cancellation requested" } } }
+    },
+    "/api/air-date": {
+      "post": {
+        "tags": ["Media"], "summary": "Set or clear an episode's original broadcast date in the public guide and overlay",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["id", "airDate"],
+          "properties": { "id": { "type": "string" }, "airDate": { "$ref": "#/components/schemas/AirDate" } }
+        } } } },
+        "responses": { "200": { "description": "Updated airDate" }, "400": { "description": "Invalid date or unknown clip" } }
+      }
+    },
+    "/api/analyze": {
+      "post": {
+        "tags": ["Media"], "summary": "Scan a stopped recording for silence and frozen frames without editing it",
+        "description": "Stop playback and pause Autopilot first. Allow up to ten minutes for the scan. Review suggested ranges before trimming a copy.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["id"],
+          "properties": { "id": { "type": "string" }, "noiseDb": { "type": "number", "minimum": -80, "maximum": -10, "default": -42 }, "minDuration": { "type": "number", "minimum": 0.5, "default": 15 } }
+        } } } },
+        "responses": { "200": { "description": "Review ranges in seconds", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnalysisReport" } } } }, "400": { "description": "Unavailable recording, busy server or scan failure" } }
+      }
+    },
+    "/api/trim": {
+      "post": {
+        "tags": ["Media"], "summary": "Preview keyframe boundaries or save a separate clip using the preview token",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["action", "id", "start", "end"],
+          "properties": { "action": { "enum": ["preview", "save"] }, "id": { "type": "string" }, "start": { "type": "number" }, "end": { "type": "number" }, "token": { "type": "string" } },
+          "if": { "properties": { "action": { "const": "save" } } }, "then": { "required": ["token"] }
+        } } } },
+        "responses": { "200": { "description": "Preview returns from, to and token. Save returns ok and a new clip id." } }
+      }
     },
     "/api/remove": {
       "post": { "tags": ["Media"], "summary": "Remove a clip (pass {id, soft:true} for 30s Undo staging)", "responses": { "200": { "description": "Removed" } } }

@@ -112,7 +112,7 @@ async function refresh(){
      line.append(el('div','Sending again after '+(j.recoveryMs/1000).toFixed(1)+' s. Check the platform preview.'))
     if(j.status==='retrying')line.append(el('button','Retry now',()=>action('retry',{id:outputs[i].id})))
     const seconds=Math.max(0,Math.floor((data.serverTime-j.checked)/1000))
-    const result=j.awaitingReceiver&&j.delivery!=='checking'?'Sending again. Waiting for receiver confirmation':j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
+    const result=j.status==='running'&&j.awaitingReceiver&&j.delivery!=='checking'?'Sending again. Waiting for receiver confirmation':j.delivery==='confirmed'?'Receiver audio and video sampled':j.delivery==='unconfirmed'?'Receiver unconfirmed':j.delivery==='checking'?'Checking receiver…':'Receiver unchecked'
     line.append(el('div',result+(j.checked&&j.delivery!=='checking'?' · '+seconds+'s ago'+(seconds>60?' · stale':''):'')+(j.nextCheck?' · '+(j.nextCheck<=data.serverTime?'Check queued':'Next check in '+Math.ceil((j.nextCheck-data.serverTime)/1000)+'s'):'')))
     if(j.issues?.length){
      const warning=el('div',j.issues.join(' + ')+' · '+advice(j.issues)+(j.issues.includes('drift')?' Peak '+j.peakDriftMs+' ms.':''))
@@ -129,6 +129,7 @@ async function refresh(){
  $('#logWarning').hidden=data.logSaved
  paintCanvas(r,healthy)
  paintLog(events)
+ document.dispatchEvent(new CustomEvent('channelprogress',{detail:data}))
  const signature=JSON.stringify([data.libraryRevision||videos,outputs,busy,!!data.armed,!!data.importing,uploading]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
@@ -141,6 +142,7 @@ async function refresh(){
  document.dispatchEvent(new CustomEvent('channelstate',{detail:data}))
  }catch{
   if(request!==stateRequest)return
+  last=''
   document.dispatchEvent(new Event('channeloffline'))
   $('#state').textContent='Server unreachable'
   $('#step').textContent='Connection lost'

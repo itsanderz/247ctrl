@@ -26,7 +26,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
  const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
- for(const path of ['server.js','playlists.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+ for(const path of ['server.js','playlists.mjs','playout.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
  for(const [,digest,path] of manifest){
@@ -75,6 +75,7 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal(source.status,200)
  const archive=Buffer.from(await source.arrayBuffer())
  assert.equal(execFileSync('tar',['xOzf','-','playlists.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playlists.mjs'))
+ assert.equal(execFileSync('tar',['xOzf','-','playout.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playout.mjs'))
  assert.equal((await fetch(url+'/api/state',{headers:{Authorization:'Basic YWJj'}})).status,401)
  await halt()
  const file=join(dir,'state.json')

@@ -21,6 +21,10 @@
 .tvNowRow{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .tvNow{font-size:clamp(22px,3vw,30px);font-weight:640;letter-spacing:-.04em;color:#fff;margin:0 0 6px}
 .tvSub{font-size:14px;color:#b4b1c5;margin:0}
+.tvNowRow>div{min-width:0;overflow-wrap:anywhere}
+.tvReplay{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:#ded8ee}
+.tvReplay a{color:#cab7ff;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.tvReplay .tvBadge{letter-spacing:.05em}
 .ratingPill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:11px;background:#1d182e;border:1px solid #4d3d78;font:600 13.5px Mono,monospace;color:#ffe08a}
 .rateBar[hidden],.stars[hidden],#epgCard[hidden]{display:none!important}
 .rateBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff12}
@@ -132,7 +136,7 @@ body.overlay .dropQr svg{width:84px;height:84px}
 <div class="tvTitle"><img src="/mark.svg" width="28" height="28" alt=""><h1 id="tvName">247ctrl Channel</h1></div>
 <div class="tvHeadRight">
 <button type="button" class="ccToggle" id="ccToggle" aria-pressed="true" data-sico="cc" data-sico-size="14" hidden>CC On</button>
-<span class="tvBadge" id="tvStatus" role="status">REPLAY</span>
+<span class="tvBadge" id="tvStatus" role="status">CONNECTING</span>
 </div>
 </div>
 <div class="tvBanner" id="liveBanner" hidden><div><strong>Host is live right now</strong><p class="tvSub">Replays are paused automatically by Encore.</p></div><a class="button primary" id="mainLink" target="_blank" rel="noreferrer">Watch live →</a></div>
@@ -161,10 +165,15 @@ body.overlay .dropQr svg{width:84px;height:84px}
 </section>
 
 <section class="tvCard">
-<h2><span id="tvDisclosure">REPLAY · RECORDED EARLIER</span><span id="chatCmdHint" style="color:#a8a4ba"></span></h2>
+<h2><span id="tvDisclosure">CHANNEL GUIDE</span><span id="chatCmdHint" style="color:#a8a4ba"></span></h2>
 <div class="tvNowRow">
-<div><div class="tvNow" id="tvNow">Loading schedule…</div><p class="tvSub" id="tvMeta"></p></div>
+<div><div class="tvNow" id="tvNow">Loading schedule…</div><p class="tvSub" id="tvMeta"></p><p class="tvSub" id="tvNext" hidden></p></div>
 <div class="ratingPill" id="ratingPill" hidden>0.0</div>
+</div>
+<div class="tvReplay" id="tvReplay" hidden>
+ <span class="tvBadge" id="rerunBadge" hidden>RERUN</span>
+ <time id="airDate" hidden></time>
+ <a id="creatorLink" target="_blank" rel="noopener noreferrer" hidden></a>
 </div>
 <div class="rateBar" hidden>
 <div class="stars" role="group" aria-label="Rate this episode 1 to 5 stars">
@@ -199,7 +208,7 @@ body.overlay .dropQr svg{width:84px;height:84px}
 </section>
 
 <section class="tvCard" id="epgCard">
-<h2><span>Next 24 hours · local time</span><a href="/epg.xml" style="color:#c9b4ff;font-size:11.5px;text-transform:none">XMLTV feed ↗</a></h2>
+<h2><span>Upcoming shows · local time</span><a href="/epg.xml" style="color:#c9b4ff;font-size:11.5px;text-transform:none">XMLTV feed ↗</a></h2>
 <div class="epgRail" id="epgRail"></div>
 </section>
 

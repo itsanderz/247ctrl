@@ -3,19 +3,20 @@ import {audit,identity,journal,verifyMedia} from './reliability.mjs'
 import {intake,prefetch} from './intake.mjs'
 import {configureOBS} from './obs.mjs'
 import {assistant} from './assistant.mjs'
-import {vodId,download} from './twitch.js'
+import {vodId,download,vodLimit} from './twitch.js'
 import {prepare,inspect} from './prepare.mjs'
 import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify,dueReceiver} from './supervisor.js'
 import {createRelay} from './relay.js'
 import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './playlists.mjs'
+import {advancing,bookmark,recordingKey} from './playout.mjs'
 import {createVault} from './vault.mjs'
 import {conform,probeAny,needsConform} from './conform.mjs'
 import {createBus} from './bus.mjs'
 import {generateStinger} from './stinger.mjs'
 import {createAudience} from './audience.mjs'
-import {buildPresetUrl,fetchTwitchVods,checkCoopRoster,createChatHub,youtubeLifecycleStatus} from './platforms.mjs'
+import {buildPresetUrl,fetchTwitchVods,fetchTwitchAirDate,validAirDate,checkCoopRoster,createChatHub,youtubeLifecycleStatus} from './platforms.mjs'
 import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile} from './library.mjs'
 import {detectDeadAir} from './analyze.mjs'
 import {exportManifest,validateManifest} from './manifest.mjs'
@@ -249,6 +250,8 @@ if(!hosted){
 }
 let uncache
 function stop(){
+ trackPlayout(true)
+ positionStore=null;lastPlay=''
  forgetPlan()
  observeIncidents=null
  standby=null
@@ -264,7 +267,7 @@ function validURL(value){
  if(typeof value!=='string'||!/^(rtmp|rtmps):\/\/[^\s/]+\/\S+$/.test(value))return false
  try{return Boolean(new URL(value).hostname)}catch{return false}
 }
-let importing=null,controller
+let importing=null,controller,lastTwitchImport=null
 async function digestFile(path,signal){
  const hash=createHash('sha256')
  for await(const chunk of fs.createReadStream(path,{signal}))hash.update(chunk)
@@ -306,7 +309,7 @@ async function optimize(id,name,path,preset){
   fs.rmSync(prepared,{force:true});controller=null;importing=null;busy=false
  }
 }
-async function register(id,name,path,twitchId,digest){
+async function register(id,name,path,twitchId,digest,airDate){
       const size=fs.statSync(path).size
       check(size>0&&size<=100e9,'Use a video up to 100 GB.')
       // Identical uploads share disk blocks but remain independently removable.
@@ -328,23 +331,48 @@ async function register(id,name,path,twitchId,digest){
       check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
       const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
       check(!state.videos.length||state.videos[0].profile===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
-      state.videos.push({id,name,size,profile,digest,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{})})
-      try{save()}catch(e){state.videos.pop();throw e}
+      state.videos.push({id,name,size,profile,digest,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{}),...(validAirDate(airDate)?{airDate}:{})})
+      // Complete a retry in the same write that adds the recording. Keep
+      // pilot.last so removal cannot trigger an unsolicited second import.
+      const pending=twitchId&&state.pilot?.archive?.id===twitchId?state.pilot.archive:null
+      if(pending)delete state.pilot.archive
+      try{save()}catch(e){
+       if(pending)state.pilot.archive=pending
+       state.videos.pop()
+       throw e
+      }
       note('Recording added.')
 }
-async function importTwitch(twitchId,limit=100e9){
+async function importTwitch(twitchId,limit=vodLimit,airDate=''){
  const id=randomUUID(),path=dir+'/'+id+'.mp4'
  busy=true
  controller=new AbortController()
  importing={twitchId,bytes:0,phase:'Downloading'}
+ lastTwitchImport=null
  try{
   await download(twitchId,path,importing,controller.signal,limit)
   importing.phase='Checking'
-  await register(id,'Twitch VOD '+twitchId,path,twitchId,await digestFile(path,controller.signal))
+  const [digest,date]=await Promise.all([
+   digestFile(path,controller.signal),
+   airDate||(!twitchCreds?'':fetchTwitchAirDate(twitchId,twitchCreds.id,twitchCreds.secret).catch(()=>''))
+  ])
+  if(controller.signal.aborted)throw Error('Twitch import cancelled.')
+  await register(id,'Twitch VOD '+twitchId,path,twitchId,digest,date)
+  lastTwitchImport={id:twitchId,added:true}
  }catch(e){
-  note(e.code?'Could not validate or save Twitch video.':e.message,'warning')
-  fs.rmSync(path,{force:true})
- }finally{busy=false;importing=null;controller=null}
+  const reason=controller.signal.aborted?'Twitch import cancelled.':e.code||e instanceof SyntaxError?'Could not validate or save Twitch video. Check the file and disk space.':e.message
+  lastTwitchImport={id:twitchId,added:false,reason}
+  if(state.pilot?.archive?.id===twitchId){
+   state.pilot.archive.reason=reason
+   try{save()}catch{note('Could not save the import result. Check storage.','warning')}
+  }
+  note(reason,'warning')
+  try{fs.rmSync(path,{force:true})}catch{note('Could not remove the partial Twitch download. Check storage.','warning')}
+ }finally{
+  busy=false;importing=null;controller=null
+  bus?.emit('admin','state',{at:Date.now()})
+ }
+ return lastTwitchImport
 }
 const files={'/':'index.html','/dashboard':'dashboard.html','/watch':'watch.html','/remote':'remote.html','/remote/pair':'pair.html','/pair.js':'pair.js','/icons.js':'icons.js','/sw.js':'sw.js','/style.css':'style.css','/remote.css':'remote.css','/manifest.webmanifest':'manifest.webmanifest','/app.js':'app.js','/dashboard.js':'dashboard.js','/watch.js':'watch.js','/remote.js':'remote.js','/channel-mode.js':'channel-mode.js','/channel-mode.css':'channel-mode.css','/dusk.png':'dusk.png','/geist.woff2':'geist.woff2','/geist-mono.woff2':'geist-mono.woff2','/mark.svg':'mark.svg'}
 function sendFile(res,path,req){
@@ -373,14 +401,36 @@ function sendFile(res,path,req){
 }
 let testing=false,standby=null
 let currentQueue='',editable=false,runId=''
-let activeList=[],directClock=null
+let activeList=[],directClock=null,positionStore,lastPlay='',lastWrite=0
+function trackPlayout(final=false){
+ const now=Date.now()
+ if(!activeList.length)return
+ const {clipPosition,remainingMs}=playback()
+ const video=activeList[clipPosition-1]
+ if(!video)return
+ // A publisher may have stalled on the previous recording. Only advance
+ // history and the bookmark after progress on this occurrence.
+ if(relay&&!jobs.some(j=>advancing(j,now)&&j.updated>=Math.max(relay.state.changed,relay.state.clip.began)))return
+ const boundary=lastPlay!==clipPosition||remainingMs>lastRemaining+500
+ lastPlay=clipPosition;lastRemaining=remainingMs
+ if(positionStore&&pilot?.enabled()&&(final||boundary||now-lastWrite>=10000)){
+  positionStore.write(relay.state.clip,now)
+  lastWrite=now
+ }
+ if(!testing&&boundary){
+  const key=recordingKey(video)
+  for(const v of state.videos)if(recordingKey(v)===key)v.lastAiredAt=now
+  try{save()}catch{note('Could not save air history. Check storage.','warning')}
+ }
+}
+let lastRemaining=0
 const ids=list=>JSON.stringify(list.map(v=>v.id))
 // Only the committed queue can supply a position. A live input or missing
 // progress must never expose cues from a backup reader or an edited draft.
 function playback(){
  if(!jobs.length)return {source:'idle'}
  const source=relay?.state.source||'playlist'
- const clip=relay?(source==='playlist'&&relay.state.backup==='ready'?relay.state.clip:null):directClock?.(jobs)
+ const clip=relay?(source==='playlist'&&relay.state.backup==='ready'&&jobs.some(j=>advancing(j))?relay.state.clip:null):directClock?.(jobs)
  return {source,playout:clip?activeList:[],clipPosition:clip?.position,
   remainingMs:clip?.remainingMs,estimated:!!clip&&(!relay||clip.estimated)}
 }
@@ -403,6 +453,7 @@ function updateQueue(d,restore=false){
  if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
  const list=state.videos.slice(),key=ids(list),path=temporaryPlaylist(dir,'next')
  fs.writeFileSync(path,queueFile(list),{flag:'wx'})
+ let nextPosition
  try{
   const persistent=when==='time'&&(pilot.enabled()||resume&&!testing)
   if(persistent&&!restore){
@@ -412,10 +463,11 @@ function updateQueue(d,restore=false){
   relay.replace(path,()=>{
    check(key===ids(state.videos)&&!busy,'Queue changed during preparation.')
    queueFile(list)
+   if(positionStore)nextPosition=bookmark(dir,state.pilot,list,runFps,note)
    fs.renameSync(path,dir+'/queue.txt')
   },(ok,cancelled)=>{
    if(ok){
-    activeList=list
+    activeList=list;lastPlay='';positionStore=nextPosition
     currentQueue=key
     pollReview=undefined
     lastGuide=undefined
@@ -515,12 +567,13 @@ function promote(d){
  standby=null;testing=false;observeIncidents??=incidents(notify)
  if(!active){
   const rehearsal=jobs[0]
-  jobs=[]
+  jobs=[];lastPlay=''
   rehearsal.stop()
  }
  publish(false,expected,state.outputs.slice(active))
  note('Standby promoted. Check receiver playback.')
 }
+let runFps
 function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=null){
     let active=0
     if(subset!==null){
@@ -538,24 +591,30 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
      playlist=plan.before.map(id=>byId.get(id))
      check(playlist.length&&playlist.every(Boolean),'Check the scheduled recordings.')
     }else forgetPlan()
-    if(playlist===state.videos)playlist=playlist.slice()
-    fs.writeFileSync(dir+'/queue.txt',queueFile(playlist))
-    currentQueue=ids(playlist);runId=randomUUID();pollReview=undefined
+    playlist=playlist.slice()
+    const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
+    const expected=runFps=Number(num)/Number(den)
     const recipe=state.pilot?.recipe
+    const remember=scheduled&&recipe?.resumePosition&&state.pilot.session
+    check(!remember||process.env.SHARED_READER!=='0'&&expected>0,'Resume requires the shared reader and a known frame rate.')
+    positionStore=remember?bookmark(dir,state.pilot,playlist,expected,note):null
+    const saved=positionStore?.restore()
+    const first=saved?(saved.index+(saved.frame?1:0))%playlist.length:0
+    fs.writeFileSync(dir+'/queue.txt',queueFile(first?playlist.slice(first).concat(playlist.slice(0,first)):playlist))
+    if(saved)note('Resuming recording '+(saved.index+1)+' near '+Math.floor(saved.frame/expected)+'s.')
+    currentQueue=ids(playlist);runId=randomUUID();pollReview=undefined
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
     observeIncidents=test?null:incidents(notify)
-    const [, ,num,den]=playlist[0]?.profile?.split('/')||[]
-    const expected=Number(num)/Number(den)
-    if(active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm)
+    if(remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
     if(state.switchPlan){
      try{updateQueue({when:'time',at:plan.at,review:review()},true)}
      catch(e){relay.stop();relay=null;throw e}
      note('Restored scheduled switch.')
     }
     standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
-    activeList=playlist
+    activeList=playlist;lastPlay=''
     directClock=relay?null:createPlayoutClock(playlist)
     broadcastStartedAt=test?0:Date.now()
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
@@ -579,8 +638,9 @@ if(!hosted){
  if(id&&secret)twitchCreds={id,secret}
  const twitchAPI=id&&secret?discoverer(id,secret):null
  pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list)=>broadcast(test,list,true),
-  inspect:()=>({busy,running:!!jobs.length,ready:tools,get free(){return diagnostics().freeBytes}}),
-  watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:id=>importTwitch(id,10e9)})
+  clearPosition:()=>{try{fs.rmSync(dir+'/playhead.json',{force:true})}catch{note('Could not remove the inactive position file.','warning')}},
+  inspect:()=>({busy:busy||!!state.switchPlan,running:!!jobs.length,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
+  watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:importTwitch})
 }
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
@@ -662,7 +722,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -808,7 +868,7 @@ const server=http.createServer(async(req,res)=>{
      review:pollReview??=review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),
      standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,
      pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',
-     mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,
+     mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,lastTwitchImport,canBrowseTwitch:!!twitchCreds,
      liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,
      outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools,
      settings:state.settings,audience:audience.guide(),epg:revision?{blocks:state.epgBlocks}:audience.epg(),
@@ -936,6 +996,16 @@ const server=http.createServer(async(req,res)=>{
     const list=dir+'/waitlist.jsonl'
     if(!fs.existsSync(list)||!fs.readFileSync(list,'utf8').includes(JSON.stringify(email)))fs.appendFileSync(list,JSON.stringify({email,at:new Date()})+'\n')
     return json({ok:true})
+  }
+  if(url==='/api/air-date'){
+    const clip=state.videos.find(v=>v.id===d.id)
+    check(clip,'Choose a video in your library.')
+    check(d.airDate===''||validAirDate(d.airDate),'Enter a past or current date in YYYY-MM-DD format, or clear it.')
+    const previous=clip.airDate
+    if(d.airDate)clip.airDate=d.airDate
+    else delete clip.airDate
+    try{save()}catch(e){if(previous)clip.airDate=previous;else delete clip.airDate;throw e}
+    return json({ok:true,airDate:d.airDate})
   }
   if(url==='/api/twitch/cancel'){
     check(['Downloading','Optimizing'].includes(importing?.phase),'No active download.')
@@ -1186,10 +1256,22 @@ const server=http.createServer(async(req,res)=>{
     }
   }
   if(url==='/api/analyze'){
+    check(!busy,'Wait for the active scan or media transfer.')
+    check(!jobs.length&&!pilot.enabled(),'Stop playback and pause Autopilot before scanning.')
     const v=state.videos.find(x=>x.id===d.id)
     check(v&&!v.quarantined&&tools,'Choose an available recording.')
     const source=identity(dir,v)
-    return json(await detectDeadAir(source.path,{noiseDb:d.noiseDb,minDuration:d.minDuration,totalDuration:v.duration}))
+    const scan=new AbortController(),cancel=()=>scan.abort()
+    busy=true
+    res.once('close',cancel)
+    try{
+     const report=await detectDeadAir(source.path,{noiseDb:d.noiseDb,minDuration:d.minDuration,totalDuration:v.duration},scan.signal)
+     check(identity(dir,v).key===source.key,'Recording changed during the scan. Scan it again.')
+     return json(report)
+    }finally{
+     res.off('close',cancel)
+     busy=false
+    }
   }
   if(url==='/api/library/attach'){
     check(!busy,'Wait for active media work.')
@@ -1270,7 +1352,7 @@ const server=http.createServer(async(req,res)=>{
     check(token===d.token,'Recording or selection changed. Check the cut again.')
     await cut(source.path,out,plan,Math.min(100e9,(diskFree()??0)-1e9))
     check(identity(dir,v).key===source.key,'Recording changed. Try again.')
-    await register(id,'Clip · '+v.name.slice(0,170)+' · '+plan.from+'–'+plan.to+'s',out,null,await digestFile(out))
+    await register(id,'Clip · '+v.name.slice(0,170)+' · '+plan.from+'–'+plan.to+'s',out,null,await digestFile(out),v.airDate)
     return json({ok:true,id})
    }finally{
     busy=false
@@ -1300,7 +1382,9 @@ const server=http.createServer(async(req,res)=>{
     check(id,'Paste a Twitch video link such as https://www.twitch.tv/videos/123456.')
     check(d.authorized===true,'Confirm that you have permission to use this video.')
     check(!state.videos.some(v=>v.twitchId===id),'That Twitch VOD is already in the playlist.')
-    void importTwitch(id)
+    check(d.airDate===undefined||d.airDate===''||validAirDate(d.airDate),'Enter a past or current original air date in YYYY-MM-DD format.')
+    const pending=state.pilot?.archive
+    void importTwitch(id,vodLimit,d.airDate||(pending?.id===id&&pending.airDate)||'')
     return json({ok:true},202)
   }
   if(url==='/api/quality'){
@@ -1397,6 +1481,7 @@ server.listen(port,bind,()=>{
   const watchIncidents=setInterval(()=>{
    if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)
    if(bus.count('public'))sendGuide(audience.guide(),false,true)
+   trackPlayout()
   },1000)
   watchIncidents.unref()
   interval=setInterval(tick,5000)

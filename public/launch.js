@@ -212,11 +212,13 @@ trim.innerHTML=`<summary>Trim a copy</summary>
 document.querySelector('#clipPlayer').append(trim)
 let trimSession
 function closeTrim(){trimSession=null}
-function setupTrim(id,duration,locked){
+function setupTrim(id,duration,locked,range){
  const session=trimSession={}
  const video=$('#clipPlayer video'),start=$('#cutStart'),end=$('#cutEnd'),btn=$('#saveCut'),status=$('#cutStatus')
- trim.open=false;trim.hidden=locked
- start.value=0;end.value=duration.toFixed(3)
+ trim.open=!!range&&!locked;trim.hidden=locked
+ start.value=(range?.start??0).toFixed(3)
+ end.value=Math.min(range?.end??duration,duration).toFixed(3)
+ if(range)video.currentTime=range.start
  function reset(){
   session.token=null
   btn.disabled=false;btn.textContent='Check cut'

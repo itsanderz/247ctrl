@@ -2,6 +2,13 @@ import fs from 'node:fs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {pipeline} from 'node:stream/promises'
+import {dirname} from 'node:path'
+
+export const vodLimit=100e9
+export function importBudget(free,cap=vodLimit){
+ if(!Number.isFinite(free)||!Number.isFinite(cap))return 0
+ return Math.max(0,Math.floor(Math.min(vodLimit,cap,free-1e9)))
+}
 
 export function vodId(input){
  if(typeof input!=='string')return null
@@ -9,13 +16,14 @@ export function vodId(input){
 }
 
 // Never pass the submitted URL, query parameters or a user-selected path to a child.
-export async function download(id,path,job,signal,cap=100e9){
- const disk=fs.statfsSync(path.slice(0,path.lastIndexOf('/'))||'.')
- const limit=Math.min(cap,Math.floor(disk.bavail*disk.bsize-1e9))
+export async function download(id,path,job,signal,cap=vodLimit){
+ const free=()=>{const disk=fs.statfsSync(dirname(path));return disk.bavail*disk.bsize}
+ const limit=job.limit=importBudget(free(),cap)
  if(limit<1e6)throw Error('Free up space before importing. Keep 1 GB in reserve.')
  const children=[]
  const kill=()=>{for(const p of children)if(p.exitCode===null)p.kill('SIGKILL')}
- const timeout=setTimeout(kill,24*3600*1000)
+ let timedOut=false,lowSpace=false,nextCheck=32e6
+ const timeout=setTimeout(()=>{timedOut=true;kill()},24*3600*1000)
  signal.addEventListener('abort',kill,{once:true})
  try{
   const source=spawn('yt-dlp',['--ignore-config','--no-playlist','--no-cache-dir','--no-part',
@@ -27,12 +35,24 @@ export async function download(id,path,job,signal,cap=100e9){
    {stdio:['pipe','ignore','ignore']})
   children.push(mux)
   const exits=children.map(p=>once(p,'close'))
-  source.stdout.on('data',b=>{job.bytes+=b.length;if(job.bytes>limit)kill()})
+  source.stdout.on('data',b=>{
+   job.bytes+=b.length
+   // Long downloads share a disk with other processes. Re-check as data arrives.
+   if(job.bytes>=nextCheck){
+    nextCheck=job.bytes+32e6
+    try{if(free()<=1e9)lowSpace=true}catch{lowSpace=true}
+   }
+   if(job.bytes>limit||lowSpace)kill()
+  })
   const [a,b]=await Promise.all([...exits,pipeline(source.stdout,mux.stdin)])
-  if(a[0]!==0||b[0]!==0||!fs.existsSync(path)||fs.statSync(path).size>=limit)throw Error()
+  if(a[0]!==0||b[0]!==0||!fs.existsSync(path)||fs.statSync(path).size>=limit||job.bytes>limit||lowSpace||timedOut)throw Error()
  }catch(e){
   if(signal.aborted)throw Error('Twitch import cancelled.')
-  if(job.bytes>limit||fs.existsSync(path)&&fs.statSync(path).size>=limit)throw Error('Recording exceeds the available space or import limit.')
+  if(timedOut)throw Error('Twitch import timed out after 24 hours. Retry manually.')
+  if(lowSpace||job.bytes>limit||fs.existsSync(path)&&fs.statSync(path).size>=limit){
+   if(lowSpace||limit<cap)throw Error('Free up disk space for this VOD and a 1 GB reserve. Then retry manually.')
+   throw Error('Recording exceeds the '+limit/1e9+' GB import limit.')
+  }
   if(e.code==='ENOENT')throw Error('Install yt-dlp and FFmpeg to import Twitch videos.')
   throw Error('Could not import this VOD. Check that it is public and available, or upload your Twitch export.')
  }finally{

@@ -39,6 +39,31 @@ async function twitchAppToken(clientId,clientSecret,request=fetch){
  return data.access_token
 }
 
+// Store a calendar date. Never infer the original air date from upload time or file mtime.
+export function validAirDate(value){
+ if(typeof value!=='string'||!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value))return false
+ const ms=Date.parse(value+'T00:00:00Z')
+ return ms<=Date.now()&&new Date(ms).toISOString().slice(0,10)===value
+}
+export function twitchAirDate(v){
+ const stamp=v?.created_at
+ if(typeof stamp!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(stamp)||!Number.isFinite(Date.parse(stamp)))return ''
+ const date=stamp.slice(0,10)
+ return validAirDate(date)?date:''
+}
+
+// Best effort only. A pasted VOD can be downloaded without Twitch credentials.
+export async function fetchTwitchAirDate(id,clientId,clientSecret,request=fetch){
+ if(!/^[1-9]\d{0,19}$/.test(id)||!clientId||!clientSecret)return ''
+ const token=await twitchAppToken(clientId,clientSecret,request)
+ const response=await request('https://api.twitch.tv/helix/videos?id='+id,{
+  headers:{'Client-Id':clientId,Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(12000)
+ })
+ if(!response.ok)return ''
+ const [v]=(await response.json()).data||[]
+ return v?.id===id&&v.type==='archive'&&v.viewable==='public'?twitchAirDate(v):''
+}
+
 // Visual VOD Picker: browse a broadcaster's recent public Twitch VODs with metadata.
 export async function fetchTwitchVods(login,clientId,clientSecret,request=fetch){
  const clean=String(login||'').trim().toLowerCase().replace(/^@/,'')
@@ -49,14 +74,14 @@ export async function fetchTwitchVods(login,clientId,clientSecret,request=fetch)
  const uRes=await request('https://api.twitch.tv/helix/users?login='+encodeURIComponent(clean),{headers,redirect:'error',signal:AbortSignal.timeout(12000)})
  if(!uRes.ok)throw Error('Could not look up Twitch user.')
  const [user]=(await uRes.json()).data||[]
- if(!user)throw Error('Twitch channel not found.')
+ if(!user||!/^\d+$/.test(user.id))throw Error('Twitch channel not found.')
  const vRes=await request('https://api.twitch.tv/helix/videos?user_id='+user.id+'&type=archive&first=20',{headers,redirect:'error',signal:AbortSignal.timeout(12000)})
  if(!vRes.ok)throw Error('Could not load Twitch archives.')
  const videos=(await vRes.json()).data||[]
  return {
   user:{id:user.id,login:user.login,displayName:user.display_name},
-  videos:videos.filter(v=>v.viewable==='public').map(v=>({
-   id:v.id,title:v.title,duration:v.duration,createdAt:v.created_at,url:v.url,viewCount:v.view_count
+  videos:videos.filter(v=>v.viewable==='public'&&v.user_id===user.id&&/^[1-9]\d{0,19}$/.test(v.id)).slice(0,20).map(v=>({
+   id:v.id,title:v.title,duration:v.duration,createdAt:v.created_at,airDate:twitchAirDate(v),url:'https://www.twitch.tv/videos/'+v.id,viewCount:v.view_count
   }))
  }
 }

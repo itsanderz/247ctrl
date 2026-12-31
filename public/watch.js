@@ -15,8 +15,9 @@ if(Number.isFinite(scaleParam)&&scaleParam>=0.75&&scaleParam<=1.75){
 }
 
 const timeFormat=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'})
+const dateFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'})
 const fmtTime=ms=>timeFormat.format(ms)
-const fmtDur=s=>s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':Math.max(1,Math.round(s/60))+'m'
+const fmtDur=s=>s<60?Math.max(1,Math.round(s))+'s':s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':Math.round(s/60)+'m'
 const fmtSec=s=>{
  const t=Math.max(0,Math.floor(Number(s||0)))
  const m=Math.floor(t/60),sec=t%60
@@ -267,36 +268,70 @@ function setStatusBadge(shape,label,cls=''){
  badge.replaceChildren(ico(shape,10),document.createTextNode(label))
 }
 
+function renderReplay(g){
+ const replay=!!g.nowPlaying&&!g.liveSource
+ const date=replay&&g.nowPlaying.airDate
+ const link=$('creatorLink'),time=$('airDate')
+ $('rerunBadge').hidden=!replay
+ time.hidden=!date
+ time.dateTime=date||''
+ time.textContent=date?'Originally aired '+dateFormat.format(Date.parse(date+'T00:00:00Z')):''
+ link.hidden=!g.mainChannelUrl||g.encoreLive
+ if(!link.hidden){
+  const url=new URL(g.mainChannelUrl)
+  link.href=url.href
+  link.textContent=isOverlay?'Live shows at '+url.host+url.pathname.replace(/\/$/,'')+url.search:'Visit the creator’s channel ↗'
+ }else link.removeAttribute('href')
+ $('tvReplay').hidden=!replay&&link.hidden
+}
+
+let nextShow
+function countdown(){
+ if(!nextShow)return
+ const left=Math.max(0,Math.ceil((nextShow.end-performance.now())/1000))
+ const minutes=Math.floor(left/60),seconds=String(left%60).padStart(2,'0')
+ const eta=minutes+':'+seconds
+ $('tvNext').textContent=!left?'Checking playback…':nextShow.name?'Up next in '+eta+' · '+nextShow.name:'Loop restarts in '+eta
+}
+setInterval(countdown,1000)
+
 function render(g){
  if(!g)return
  $('tvName').textContent=g.channelName||'247ctrl Channel'
  document.title=(g.channelName||'247ctrl')+' · Live TV Guide'
  if(g.encoreLive)setStatusBadge('shapeCircle','HOST LIVE','live')
+ else if(g.mode==='test')setStatusBadge('shapeSquare','REHEARSAL')
  else if(g.liveSource)setStatusBadge('shapeCircle','LIVE','live')
  else if(g.mode==='idle')setStatusBadge('shapeSquare','OFFLINE','')
+ else if(!g.nowPlaying)setStatusBadge('shapeTriangle','CHECKING','warn')
  else setStatusBadge('shapeDiamond','REPLAY','')
 
  document.querySelector('.rateBar').hidden=!g.nowPlaying&&!g.liveSource
  document.querySelector('.stars').hidden=!g.nowPlaying
- $('tvDisclosure').textContent=!g.nowPlaying&&!g.liveSource?'CHANNEL GUIDE':g.liveSource?'LIVE BROADCAST':(g.disclosure||'REPLAY · RECORDED EARLIER')
+ const disclosure=(g.disclosure||'').replace(/^\[rerun\]\s*/i,'')
+ $('tvDisclosure').textContent=g.liveSource?(g.mode==='test'?'LIVE INPUT TEST':'LIVE BROADCAST'):!g.nowPlaying?'CHANNEL GUIDE':disclosure||'RECORDED EARLIER'
+ renderReplay(g)
  const plats=g.chatPlatforms?.length?' ('+g.chatPlatforms.join(' + ')+')':''
  $('chatCmdHint').textContent=g.chatVoting?'Chat'+plats+': !rate 1-5 · !vote 1/2 · !fire':''
 
  const banner=$('liveBanner')
  banner.hidden=!g.encoreLive
  if(g.mainChannelUrl){$('mainLink').href=g.mainChannelUrl;$('mainLink').hidden=false}
- else $('mainLink').hidden=true
+ else{$('mainLink').hidden=true;$('mainLink').removeAttribute('href')}
 
  renderDrop(g.activeCue)
 
  latestChapters=g.nowPlaying?.chapters||[]
+ nextShow=g.nowPlaying?.remainingMs!=null&&g.mode!=='idle'?
+  {end:performance.now()+g.nowPlaying.remainingMs,name:g.upNext?.[0]?.name}:null
+ $('tvNext').hidden=!nextShow
+ countdown()
  if(g.nowPlaying){
   captionElapsedBase=Number(g.nowPlaying.elapsedSec||0)
   captionSyncedAt=performance.now()
   $('tvNow').textContent=g.nowPlaying.name
-  const rem=g.nowPlaying.remainingMs!=null?' · ~'+Math.max(1,Math.ceil(g.nowPlaying.remainingMs/60000))+' min left':''
   const label=g.mode==='idle'?'Queued first':g.mode==='test'?'Rehearsal':g.nowPlaying.estimated?'Estimated playback':'On air now'
-  $('tvMeta').textContent=label+' · '+fmtDur(g.nowPlaying.duration)+rem
+  $('tvMeta').textContent=label+' · '+fmtDur(g.nowPlaying.duration)
   const rp=$('ratingPill')
   if(g.nowPlaying.rating){
    rp.hidden=false

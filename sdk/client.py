@@ -23,7 +23,7 @@ class Client247:
         base_url: str = "http://127.0.0.1:3247",
         bearer_token: str = "",
         basic_auth: str = "",
-        timeout: float = 15.0,
+        timeout: Optional[float] = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.bearer_token = bearer_token
@@ -41,7 +41,7 @@ class Client247:
             headers.update(extra)
         return headers
 
-    def _request(self, method: str, path: str, body: Any = None, raw_text: bool = False, extra_headers: Optional[Dict[str, str]] = None) -> Any:
+    def _request(self, method: str, path: str, body: Any = None, raw_text: bool = False, extra_headers: Optional[Dict[str, str]] = None, *, default_timeout: float = 15.0) -> Any:
         data = None
         headers = self._headers(extra_headers)
         if method == "POST":
@@ -55,7 +55,8 @@ class Client247:
                 data = json.dumps(body or {}).encode("utf-8")
         req = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            timeout = self.timeout if self.timeout is not None else default_timeout
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 payload = resp.read().decode("utf-8")
                 return payload if raw_text else json.loads(payload)
         except urllib.error.HTTPError as err:
@@ -68,6 +69,9 @@ class Client247:
 
     def diagnostics(self) -> Dict[str, Any]:
         return self._request("GET", "/api/diagnostics")
+
+    def receiver_checks(self) -> Dict[str, Any]:
+        return self._request("GET", "/api/receivers")
 
     def crash_report(self) -> Dict[str, Any]:
         return self._request("GET", "/api/crash-report")
@@ -93,6 +97,60 @@ class Client247:
 
     def stop(self) -> Dict[str, Any]:
         return self._request("POST", "/api/stop", {})
+
+    def verify_receiver(self, output_id: str) -> Dict[str, Any]:
+        return self._request("POST", "/api/verify", {"id": output_id})
+
+    def retry_output(self, output_id: str) -> Dict[str, Any]:
+        return self._request("POST", "/api/retry", {"id": output_id})
+
+    def workflow(self) -> Dict[str, Any]:
+        return self._request("GET", "/api/workflow")
+
+    def preview_workflow(self, recipe: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", "/api/workflow", {"action": "preview", "recipe": recipe})
+
+    def save_workflow(self, recipe: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", "/api/workflow", {"action": "save", "recipe": recipe})
+
+    def arm_workflow(
+        self,
+        recipe: Dict[str, Any],
+        *,
+        review: Optional[str] = None,
+        outputs: Optional[list[str]] = None,
+        confirm: bool = False,
+        authorized: bool = False,
+        disclosed: bool = False,
+    ) -> Dict[str, Any]:
+        return self._request("POST", "/api/workflow", {
+            "action": "arm", "recipe": recipe, "review": review or "", "outputs": outputs or [],
+            "confirm": confirm, "authorized": authorized, "disclosed": disclosed,
+        })
+
+    def pause_workflow(self) -> Dict[str, Any]:
+        return self._request("POST", "/api/workflow", {"action": "pause"})
+
+    def browse_twitch_vods(self, login: str) -> Dict[str, Any]:
+        return self._request("GET", "/api/twitch/vods?" + urllib.parse.urlencode({"login": login}))
+
+    def import_twitch_vod(self, url: str, authorized: bool, air_date: str = "") -> Dict[str, Any]:
+        return self._request("POST", "/api/twitch", {"url": url, "authorized": authorized, "airDate": air_date})
+
+    def set_air_date(self, video_id: str, air_date: str) -> Dict[str, Any]:
+        """An empty string removes the original broadcast date."""
+        return self._request("POST", "/api/air-date", {"id": video_id, "airDate": air_date})
+
+    def analyze_clip(self, video_id: str, noise_db: float = -42, min_duration: float = 15) -> Dict[str, Any]:
+        """Allow a full ten-minute scan unless a client timeout was specified."""
+        return self._request("POST", "/api/analyze", {"id": video_id, "noiseDb": noise_db, "minDuration": min_duration}, default_timeout=630)
+
+    def preview_trim(self, video_id: str, start: float, end: float) -> Dict[str, Any]:
+        return self._request("POST", "/api/trim", {"action": "preview", "id": video_id, "start": start, "end": end}, default_timeout=120)
+
+    def save_trim(self, video_id: str, start: float, end: float, token: str) -> Dict[str, Any]:
+        """Copy and verify the clip. After a timeout, check the library before retrying."""
+        return self._request("POST", "/api/trim", {"action": "save", "id": video_id, "start": start, "end": end, "token": token}, default_timeout=3900)
 
     def update_settings(self, settings: Dict[str, Any]) -> Dict[str, Any]:
         return self._request("POST", "/api/settings", settings)

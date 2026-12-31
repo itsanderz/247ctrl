@@ -11,7 +11,7 @@
     "build:docs": "node docs/build.mjs",
     "build:deploy": "node deploy/build.mjs",
     "start": "node server.js",
-    "test": "node docs/build.mjs --check && node --test reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs",
+    "test": "node docs/build.mjs --check && node --test reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js mcp.test.mjs assistant.test.mjs archive.test.mjs cleanup.test.mjs comparisons.test.mjs guide-playout.test.mjs output-diagnostics.test.mjs playout.test.mjs",
     "mcp:check": "node mcp.mjs --check",
     "mcp:codex": "node mcp.mjs --codex"
   },

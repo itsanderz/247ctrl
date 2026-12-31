@@ -557,6 +557,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  assert.equal((await api('state')).standby,null)
  assert.equal((await api('state')).mode,'broadcast')
  await until(s=>s.relay.source==='playlist'&&frames>10&&!bright)
+ await until(s=>s.videos.some(v=>v.lastAiredAt>=s.jobs[0].started))
  const publisher=send()
  await until(s=>s.relay.source==='live'&&bright)
  const before=frames
@@ -604,6 +605,9 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
 test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-vod-'))
  const file=dir+'/fixture.ts'
+ fs.writeFileSync(dir+'/state.json',JSON.stringify({outputs:[],videos:[],pilot:{
+  enabled:false,last:'123',archive:{id:'123',reason:'Retry manually.',airDate:'2024-01-01'}
+ }}))
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-c:a','aac',file])
  // Satisfy installed() without ever invoking the machine's real downloader.
  fs.writeFileSync(path.join(dir,process.platform==='win32'?'yt-dlp.exe':'yt-dlp'),'',{mode:0o700})
@@ -628,6 +632,10 @@ test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t
  const result=await done()
  assert.match(JSON.parse(fs.readFileSync(dir+'/state.json')).videos[0].digest,/^[a-f0-9]{64}$/)
  assert.equal(result.videos[0]?.twitchId,'123',JSON.stringify(result))
+ const saved=JSON.parse(fs.readFileSync(dir+'/state.json'))
+ assert.equal(saved.pilot.last,'123')
+ assert.equal(saved.pilot.archive,undefined)
+ assert.equal(result.videos[0].airDate,'2024-01-01')
  assert.ok(result.videos[0].duration>1)
  assert.equal((await start(url)).status,400)
  assert.equal((await start('https://www.twitch.tv/videos/124')).status,202)

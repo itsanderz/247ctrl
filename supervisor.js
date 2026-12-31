@@ -7,6 +7,13 @@ export const playlist = dir => ['-re','-stream_loop','-1','-f','concat','-safe',
 export const copy = ['-map','0:v:0','-map','0:a:0','-c','copy']
 export const quiet = ['-hide_banner','-loglevel','error','-nostdin']
 
+// Small, per-session trail for the operator. Only local status messages and
+// counters go here, never FFmpeg stderr, names, URLs or command arguments.
+function remember(job,message){
+ job.history.unshift({at:Date.now(),message})
+ if(job.history.length>12)job.history.pop()
+}
+
 // Sender cadence is a warning only. Never tear down a healthy socket on load alone.
 export function cadence(expected){
  let base,slow=0,good=0,degraded=false
@@ -44,7 +51,8 @@ export function recordCheck(job,ok){
 
 // Each output owns its timer and process. Only public counters enter API state.
 export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
- const job={name:output.name,frame:0,fps:0,updated:0,retries:0,failures:0,nextRetry:0,lastError:''}
+ const job={name:output.name,frame:0,fps:0,updated:0,retries:0,failures:0,nextRetry:0,lastError:'',
+  history:[],queueMs:0,queueBytes:0,peakQueueBytes:0,backpressureRestarts:0,congested:false}
  let proc,timer,watch,stopped=false,reason,downSince
  job.autoCheck=!!(output.monitor&&output.autoCheck)
  Object.defineProperty(job,'probeDue',{value:Infinity,writable:true})
@@ -68,8 +76,30 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    ['-f','mpegts',output.url]:['-f','flv',output.url]
   proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe','ignore']})
   const child=proc
-  const detach=relay?.subscribe(child)
-  child.on('error',()=>{reason='Could not launch FFmpeg'})
+  // Measure how long the local pipe has been backed up, not network latency.
+  // Brief bursts (including large keyframes) do not trigger a warning.
+  let pressureSince
+  const detach=relay?.subscribe(child,(bytes,now,overflow)=>{
+   if(stopped||child!==proc)return
+   job.queueBytes=bytes
+   job.peakQueueBytes=Math.max(job.peakQueueBytes,bytes)
+   if(bytes>=256*1024)pressureSince??=now
+   else pressureSince=undefined
+   job.queueMs=pressureSince===undefined?0:Math.round(now-pressureSince)
+   if(overflow){
+    reason='Publisher queue exceeded 4 MiB'
+    job.backpressureRestarts++
+    return
+   }
+   const congested=job.queueMs>=1000
+   if(congested!==job.congested){
+    job.congested=congested
+    const message=congested?'Publisher queue backed up. Check upload speed and CPU.':'Publisher queue cleared.'
+    remember(job,message)
+    note(message,congested?'warning':'info')
+   }
+  })
+  child.on('error',()=>{reason||='Could not launch FFmpeg'})
   createInterface({input:child.stdout}).on('line',line=>{
    if(stopped)return
    const [key,value]=line.split('=')
@@ -82,30 +112,40 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
    else if(key==='out_time_us'&&!job.frame&&n>job.outputUs)job.outputUs=n
    else return
    progress=performance.now()
-   if(!job.updated)scheduleCheck(job,job.retries?3000:10000)
+   if(!job.updated){
+    scheduleCheck(job,job.retries?3000:10000)
+    if(!job.retries)remember(job,'Sender started')
+   }
    if(!job.updated&&job.retries){
     job.recoveredAt=Date.now()
     job.recoveryMs=Math.round(progress-downSince)
     job.outageAt=null
+    remember(job,'Sender resumed after '+(job.recoveryMs/1000).toFixed(1)+' s')
     note('Output progress resumed.');job.lastError=''
    }
    job.updated=Date.now();job.status='running'
    const window=sample(progress,job.frame)
    if(window){
-    if(window.degraded!==job.degraded)note(window.degraded?'Frame rate low for 30 seconds. Check upload and CPU.':'Frame rate recovered.',window.degraded?'warning':'info')
+    if(window.degraded!==job.degraded){
+     const message=window.degraded?'Frame rate low for 30 seconds. Check upload and CPU.':'Frame rate recovered.'
+     remember(job,message)
+     note(message,window.degraded?'warning':'info')
+    }
     Object.assign(job,window)
    }
    if(progress-began>60000)job.failures=0
   })
   watch=setInterval(()=>{
    if(performance.now()-progress>(job.updated?10000:20000)){
-    reason='Frame progress stalled';child.kill('SIGKILL')
+    reason||='Frame progress stalled';child.kill('SIGKILL')
    }
   },1000)
   child.once('close',code=>{
    clearInterval(watch);detach?.();proc=null;resetProbe()
+   job.queueBytes=job.queueMs=0;job.congested=false
    if(stopped){remove(job);return}
    job.lastError=reason||'Publisher exited ('+(code??'signal')+')'
+   remember(job,job.lastError)
    if(!job.outageAt)downSince=performance.now()
    job.outageAt??=Date.now()
    job.awaitingReceiver=job.autoCheck
@@ -123,6 +163,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
  }
  Object.defineProperty(job,'retry',{value(){
   if(stopped||proc||job.status!=='retrying')throw Error('Wait for the next retry window.')
+  remember(job,'Manual retry requested')
   clearTimeout(timer);note('Retry requested.');start()
  }})
  Object.defineProperty(job,'stop',{value(){
@@ -156,6 +197,9 @@ export function verify(job,report=()=>{}){
   job.issues=[...m.seen]
   job.peakDriftMs=m.advanced(1)?m.peakMs:null
   recordCheck(job,job.delivery==='confirmed')
+  const result=job.delivery==='confirmed'?'Receiver audio and video sampled':'Receiver unconfirmed'
+  const message=result+(job.issues.length?' · '+job.issues.join(', '):'')
+  if(job.history[0]?.message!==message)remember(job,message)
   report(job.delivery==='confirmed')
  })
 }

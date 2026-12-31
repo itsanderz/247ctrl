@@ -1,7 +1,16 @@
 // Recipes are data, never executable instructions. No credentials or destinations in exports.
+import {twitchAirDate} from './platforms.mjs'
+import {vodLimit} from './twitch.js'
+import {randomUUID} from 'node:crypto'
+import {rotation} from './playout.mjs'
 export const defaults={version:1,channel:'',order:'playlist',limit:0,start:'09:00',minutes:60,target:'rehearsal'}
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function validate(w){
+ if(w&&Object.hasOwn(w,'resumePosition')){
+  const {resumePosition,...base}=w
+  requireThat(typeof resumePosition==='boolean','Choose whether to resume interrupted recordings.')
+  return {...validate(base),resumePosition}
+ }
  if(w&&Object.hasOwn(w,'creator')){
   const {creator,...base}=w
   requireThat(typeof creator==='string'&&/^[a-z0-9_]{1,25}$/.test(creator)&&base.channel==='','Enter the main Twitch login. Encore uses your existing playlist.')
@@ -16,7 +25,8 @@ export function validate(w){
  if(continuous){w={...w};delete w.continuous}
  requireThat(w&&Object.keys(w).sort().join()===Object.keys(defaults).sort().join()&&w.version===1,'Expected a complete version 1 workflow.')
  requireThat(typeof w.channel==='string'&&/^[a-z0-9_]{0,25}$/.test(w.channel),'Use a lowercase Twitch login, not a URL.')
- requireThat(['playlist','recent','shuffle'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
+ requireThat(['playlist','recent','shuffle','rotation'].includes(w.order)&&Number.isInteger(w.limit)&&w.limit>=0&&w.limit<=500,'Choose a play order and a clip limit of 0–500.')
+ requireThat(!(continuous&&w.order==='rotation'&&w.limit),'Use all recordings for continuous rotation or schedule a new selection each day.')
  requireThat(typeof w.start==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)&&Number.isInteger(w.minutes)&&w.minutes>=1&&w.minutes<=1440,'Choose a UTC start and 1–1440 minutes.')
  requireThat(['rehearsal','broadcast'].includes(w.target),'Choose rehearsal or broadcast.')
  if(continuous){
@@ -40,6 +50,7 @@ export function windowAt(w,now){
  return {start,end,active,next}
 }
 export function select(w,videos,seed){
+ if(w.order==='rotation')return rotation(videos).slice(0,w.limit||undefined)
  // A limited run only needs the selected prefix or suffix of the archive.
  if(w.order==='recent')return videos.slice(w.limit?-w.limit:0).reverse()
  if(w.order!=='shuffle')return videos.slice(0,w.limit||undefined)
@@ -60,7 +71,7 @@ export function discoverer(id,secret,request=fetch){
   if(!r.ok)throw Error('Twitch unavailable')
   return r.json()
  }
- return async (channel,statusOnly=false)=>{
+ return async (channel,statusOnly=false,details=false)=>{
   if(Date.now()>=expires){
    const auth=await call('https://id.twitch.tv/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:id,client_secret:secret,grant_type:'client_credentials'})})
    token=auth.access_token
@@ -73,14 +84,15 @@ export function discoverer(id,secret,request=fetch){
    const streams=await get('streams?user_id='+user.id)
    if(!Array.isArray(streams))throw Error('Missing Twitch status')
    if(statusOnly)return streams.length>0
-   if(streams.length)return null
+   if(streams.length)return details?{live:true}:null
    const [video]=await get('videos?user_id='+user.id+'&type=archive&sort=time&first=1')
-   return video?.user_id===user.id&&video.viewable==='public'&&/^[1-9]\d{0,19}$/.test(video.id)?video.id:null
+   if(video?.user_id!==user.id||video.viewable!=='public'||!/^[1-9]\d{0,19}$/.test(video.id))return null
+   return details?{id:video.id,airDate:twitchAirDate(video)}:video.id
   }catch(e){expires=0;throw e}
  }
 }
 
-export function autopilot({state,save,note,inspect,play,stop,cancel,discover,watch,ingest,clock=Date.now}){
+export function autopilot({state,save,note,inspect,play,stop,cancel,discover,watch,ingest,clearPosition,clock=Date.now}){
  let ownedUntil=0,checking=false,revision=0,nextCheck=0,status='Paused',poll='Idle'
  let gate=null
  function resetGate(){gate={due:0,offline:0,busy:false,reason:'Checking Twitch'}}
@@ -117,13 +129,14 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
  }
  function pause(){
   const wasEnabled=enabled()
-  if(wasEnabled){state.pilot.enabled=false;revision++}
+  if(wasEnabled){state.pilot.enabled=false;delete state.pilot.session;delete state.pilot.rotation;revision++}
   resetGate()
   if(ownedUntil)stop()
   if(poll==='Importing latest archive')cancel?.()
   ownedUntil=0
   status='Paused';poll='Idle';nextCheck=0
   if(wasEnabled){
+   clearPosition?.()
    try{save()}catch{throw Error('Stopped in memory. Could not save pause. Fix storage before restarting.')}
   }
  }
@@ -134,6 +147,7 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   const p=plan(d.recipe),w=p.recipe,arm=d.action==='arm'
   if(arm){
    requireThat(!inspect().running&&!state.broadcast&&p.ready,'Stop playback and check FFmpeg before arming.')
+   requireThat(!w.resumePosition||inspect().shared!==false,'Position resume needs the shared reader. Remove SHARED_READER=0 or disable resume.')
    if(w.creator){
     requireThat(watch,'Configure Twitch app credentials to check your main channel.')
     requireThat(!p.live,'Choose playlist only before using Encore. Shield uses a separate live input.')
@@ -143,29 +157,52 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
    requireThat(!w.channel||(discover&&d.authorized===true),'Configure Twitch discovery and confirm permission.')
    if(w.target==='broadcast')requireThat(d.confirm===true&&p.outputs.length&&JSON.stringify(p.outputs)===JSON.stringify(d.outputs),'Confirm all current destinations before arming.')
   }
-  persist({recipe:w,enabled:arm,outputs:p.outputs})
+  persist({recipe:w,enabled:arm,outputs:p.outputs,...(arm&&w.channel?{archiveLimit:vodLimit}:{}),...(arm&&w.resumePosition?{session:randomUUID()}:{})})
   resetGate()
   note(arm?'Autopilot armed for '+w.target+'.':'Workflow saved.')
   status=arm?'Waiting for schedule':'Paused'
   if(arm)tick()
   return view()
  }
- function view(){return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canWatch:!!watch,canDiscover:!!discover,slot:windowAt(config(),clock())}}
+ // Workflows armed before the larger cap keep their original disk allowance until rearmed.
+ const archiveLimit=()=>enabled()&&state.pilot.archiveLimit!==vodLimit?10e9:vodLimit
+ function view(){
+  const pending=state.pilot?.archive
+  const archive=pending&&poll!=='Importing latest archive'&&!state.videos.some(v=>v.twitchId===pending.id)?pending:null
+  return {recipe:config(),enabled:enabled(),status,poll,nextCheck,ownedUntil,canWatch:!!watch,canDiscover:!!discover,slot:windowAt(config(),clock()),
+   ...(config().channel?{archiveLimit:archiveLimit(),archive}:{})}
+ }
+ function recordArchive(id,archive){
+  const old=state.pilot
+  state.pilot={...old,last:id,archive}
+  try{save()}catch(e){state.pilot=old;throw e}
+ }
  async function scan(w){
   const rev=revision
   checking=true;poll='Checking Twitch'
   try{
-   const id=await discover(w.channel)
+   if(!discover){poll='Check yt-dlp and Twitch app credentials.';return}
+   const result=await discover(w.channel,false,true)
    if(rev!==revision)return
-   if(!id||state.pilot.last===id){poll='No new archive';return}
-   if(state.videos.some(v=>v.twitchId===id)){state.pilot.last=id;save();poll='Already in library';return}
-   if(inspect().busy){poll='Import busy';return}
-   if(!(inspect().free>=11e9)){poll='Need 11 GB free';return}
+   if(result?.live){poll='Creator live · waiting for the archive';return}
+   const id=typeof result==='string'?result:result?.id
+   if(!id){poll='No public archive available';return}
+   if(state.pilot.last===id){poll='No new archive';return}
+   if(state.videos.some(v=>v.twitchId===id)){recordArchive(id);poll='Already in library';return}
+   const runtime=inspect()
+   if(runtime.busy){poll='Waiting for media work or a scheduled switch';return}
+   if(!(runtime.free>=11e9)){poll='Need 11 GB free to start an automatic import';return}
    // Mark before starting so a failed, removed or cancelled VOD cannot loop.
-   state.pilot.last=id;save()
+   const airDate=result.airDate||''
+   const pending={id,airDate,reason:'Previous import did not finish. Retry manually.'}
    poll='Importing latest archive'
-   await ingest(id)
-   if(rev===revision)poll=state.videos.some(v=>v.twitchId===id)?'Archive added':'Import skipped · see activity'
+   recordArchive(id,pending)
+   let failure
+   try{failure=await ingest(id,archiveLimit(),airDate)}catch{}
+   if(rev!==revision)return
+   const added=state.videos.some(v=>v.twitchId===id)
+   poll=added?'Archive added':'Archive needs manual review'
+   recordArchive(id,added?undefined:{...pending,reason:failure?.reason||'Check Activity and retry manually.'})
   }catch{if(rev===revision){poll='Archive check failed';note('Autopilot archive check failed. Retrying in 15 minutes.','warning')}}
   finally{checking=false}
  }
@@ -195,7 +232,21 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   if(w.target==='broadcast'&&JSON.stringify(state.pilot.outputs)!==JSON.stringify(state.outputs.map(o=>o.id))){
    pause();note('Autopilot paused because destinations changed.','warning');return
   }
-  const playlist=select(w,state.videos,slot.start)
+  let playlist=select(w,state.videos,slot.start)
+  if(w.resumePosition&&w.order==='rotation'){
+   // An interrupted program has already changed lastAiredAt. Preserve the
+   // original selection inside its window, then rotate at the next window.
+   const start=w.continuous?0:slot.start
+   const library=JSON.stringify(state.videos.map(v=>v.id))
+   const prev=state.pilot.rotation
+   const byId=new Map(state.videos.map(v=>[v.id,v]))
+   if(prev?.start===start&&prev.library===library&&prev.ids?.length===playlist.length&&prev.ids.every(id=>byId.has(id))){
+    playlist=prev.ids.map(id=>byId.get(id))
+   }else{
+    state.pilot.rotation={start,library,ids:playlist.map(v=>v.id)}
+    save()
+   }
+  }
   ownedUntil=slot.end
   try{play(w.target==='rehearsal',playlist);status='Running · '+w.target}
   catch{pause();note('Autopilot could not start. Check media and destinations.','error')}

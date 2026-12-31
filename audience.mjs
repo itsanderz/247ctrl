@@ -1,6 +1,21 @@
 import {randomUUID} from 'node:crypto'
 import {buildEpg,DEFAULT_BLOCKS} from './epg.mjs'
 import {attachQr,activeCueAt} from './cues.mjs'
+import {validAirDate} from './platforms.mjs'
+
+// Only the public channel link supplied by the operator may appear in the guide.
+// Do not derive it from a workflow login, ingest address or temporary link token.
+function channelLink(value){
+ if(!value)return ''
+ try{
+  const url=new URL(value)
+  if(url.protocol!=='https:'||url.username||url.password)return ''
+  const video=url.searchParams.get('v')
+  url.search='';url.hash=''
+  if(/^(www\.|m\.)?youtube\.com$/.test(url.hostname)&&url.pathname==='/watch'&&/^[\w-]{11}$/.test(video||''))url.searchParams.set('v',video)
+  return url.href
+ }catch{return ''}
+}
 
 // Keep the first five in rating order. Exact ties retain playlist order.
 function topFive(videos,ratings){
@@ -19,8 +34,11 @@ function topFive(videos,ratings){
  return best
 }
 
-// These library-wide summaries are independent of the clip clock, voting,
-// reactions and any manually pinned cue.
+// During playback only the committed queue matches the playhead. An empty
+// committed queue means the source or position is unavailable.
+const playbackList=s=>s.source==='live'?[]:s.playout??s.videos??[]
+
+// Library-wide results don't depend on clock ticks, reactions or pinned cues.
 function summarize(s){
  const topRated=topFive(s.videos||[],s.ratings)
  let amazon=Boolean(s.settings?.amazonTag)||Object.keys(s.settings?.amazonGeoTags||{}).length>0
@@ -96,9 +114,9 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
 
  function rate(stars,voterKey,videoId){
   const s=getState()
-  const list=s.playout??s.videos??[]
+  const list=playbackList(s)
   const pos=Math.max(0,(s.clipPosition||1)-1)
-  const target=videoId?s.videos?.find(v=>v.id===videoId):(list[pos]||list[0])
+  const target=videoId?s.videos?.find(v=>v.id===videoId):list[pos]
   if(!target)throw Error('No episode available to rate right now.')
   const val=Number(stars)
   if(!Number.isInteger(val)||val<1||val>5)throw Error('Rate between 1 and 5 stars.')
@@ -119,6 +137,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   rec.dist[val-1]=(rec.dist[val-1]||0)+1
   rec.avg=+(rec.sum/rec.count).toFixed(2)
   ratings[target.id]=rec
+  summary=undefined
   onRateSave?.(target.id,rec)
   onChange?.(guide())
   return {videoId:target.id,...rec}
@@ -175,7 +194,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   const s=getState()
   return buildEpg({
    channelName:s.channelName||'247ctrl Channel',
-   videos:s.playout??s.videos??[],
+   videos:playbackList(s),
    committed:s.playout!=null,
    onAir:s.mode==='broadcast',
    blocks:s.epgBlocks||DEFAULT_BLOCKS,
@@ -189,8 +208,8 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
  function guide(){
   const s=getState()
   const pos=Math.max(0,(s.clipPosition||1)-1)
-  const list=s.playout??s.videos??[]
-  const nowClip=list[pos]||list[0]||null
+  const list=playbackList(s)
+  const nowClip=list[pos]||null
   const upNext=[]
   if(list.length>1){
    for(let i=1;i<=Math.min(5,list.length-1);i++){
@@ -198,6 +217,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
     const cr=s.ratings?.[clip.id]
     upNext.push({
      id:clip.id,name:clip.name,duration:Math.round(clip.duration||0),
+     ...(validAirDate(clip.airDate)?{airDate:clip.airDate}:{}),
      rating:cr?{avg:cr.avg,count:cr.count}:null,
      productCount:(s.cues?.[clip.id]||[]).filter(c=>c.type==='product').length
     })
@@ -224,7 +244,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
 
   return {
    channelName:s.channelName||'247ctrl Channel',
-   mainChannelUrl:s.mainChannelUrl||'',
+   mainChannelUrl:channelLink(s.mainChannelUrl),
    disclosure:s.disclosure||'[Rerun] Recorded earlier',
    affiliateDisclosure,
    hasAmazonAffiliate,
@@ -234,6 +254,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    liveSource:s.source==='live',
    nowPlaying:nowClip?{
     id:nowClip.id,name:nowClip.name,duration:Math.round(nowClip.duration||0),
+    ...(validAirDate(nowClip.airDate)?{airDate:nowClip.airDate}:{}),
     estimated:Boolean(s.estimated),
     remainingMs:s.remainingMs??null,
     elapsedSec:s.remainingMs!=null&&Number(nowClip.duration||0)>0?+Math.max(0,Number(nowClip.duration)-(s.remainingMs/1000)).toFixed(1):0,

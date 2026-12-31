@@ -70,7 +70,7 @@ export function unwrap(raw,clock){
  const wrap=2**32
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
-export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false){
+export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false,resume=null){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
  if(rehearse&&url)state.drill='waiting'
  const detector=url&&policy.length?guard(policy,state,note):null
@@ -78,7 +78,8 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  let active,base=0,last=-1,offset=0,stopped=false
  let videoEnd=0,audioEnd=0,pace=true
  const frameMs=fps>0?1000/fps:40
- let vod={clips:clips.slice()},pending
+ let vod={clips:clips.slice(),partial:resume?.frame?resume:null,
+  start:resume?(resume.index+(resume.frame?1:0))%clips.length:0},pending
  const live={}
  // Warm an isolated reader. Only publish after both tracks and a compatible
  // keyframe arrive. The old reader remains the recovery path until commit.
@@ -114,7 +115,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  // hold a replacement reader for the length of a recording.
  function advance(s,key){
   if(!s.clips.length||!(fps>0))return
-  const boundary=s.left===0&&key
+  const boundary=(s.left===0||s.continuation)&&key
   const timed=pending?.when==='time'&&Date.now()>=pending.at
   if(timed||boundary&&pending?.when==='end'){
    const next=pending.candidate
@@ -144,13 +145,17 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    }
   }
   if(boundary){
-   s.index=(s.index+1)%s.clips.length
+   if(!s.continuation)s.index=(s.index+1)%s.clips.length
+   s.continuation=false
    s.left=null
   }
   const clip=s.clips[s.index]
-  s.left??=clip.frames||Math.max(1,Math.round(clip.duration*fps))
+  const frames=clip.frames||Math.max(1,Math.round(clip.duration*fps))
+  if(s.left==null)s.began=Date.now()
+  s.left??=frames-(s.partial?.frame||0)
+  if(key)s.keyframe=frames-s.left
   s.left=Math.max(0,s.left-1)
-  state.clip={position:s.index+1,remainingMs:Math.ceil(s.left*frameMs),estimated:!clip.frames}
+  state.clip={position:s.index+1,remainingMs:Math.ceil(s.left*frameMs),estimated:!clip.frames,keyframe:s.keyframe,began:s.began}
   if(pending?.when==='end'&&state.clip.remainingMs<=4000)warm(pending)
  }
  // A warmed reader may already have bytes in its pipe when it takes over.
@@ -291,14 +296,19 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   else audioEnd=last+(s.audioMs||22)
   let packet,origin
   for(const [child,c] of clients){
-   if(child.stdin.destroyed)continue
+   if(child.stdin.destroyed||c.blocked)continue
    if(c.start===null){
     if(!key)continue
     c.start=last
     child.stdin.write(header)
     child.stdin.write(stamp(s.video,0));child.stdin.write(stamp(s.audio,0))
    }
-   if(child.stdin.writableLength>4*1024*1024){child.kill('SIGKILL');continue}
+   // A single slow publisher must never pause the shared reader. Report
+   // the local queue before killing it so the exit retains the real cause.
+   const queued=child.stdin.writableLength
+   c.blocked=queued>4*1024*1024
+   c.onQueue?.(queued,now,c.blocked)
+   if(c.blocked){child.kill('SIGKILL');continue}
    // Destinations that joined on the same keyframe share an immutable packet.
    if(origin!==c.start){
     origin=c.start
@@ -321,13 +331,17 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  }
  function launch(s,failures=0,path){
   if(stopped||s.retired)return
-  Object.assign(s,{index:0,left:null,clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
-  const input=s!==live?(path?[...playlist(dir).slice(0,-1),path]:playlist(dir)):['-rw_timeout','5000000','-i',url]
+  Object.assign(s,{index:s.partial?.index??s.start??0,left:null,keyframe:0,began:null,clock:0,a:0,v:0,audio:null,video:null,prefix:null,bytes:0})
+  // Seek only the first pass. Repeating a seeked concat list would truncate
+  // every subsequent loop. Keep the publisher open across the two readers.
+  const seek=s.partial?.frame?['-ss',String((s.partial.frame+0.25)/fps)]:[]
+  const input=s.partial?['-re',...seek,'-i',dir+'/'+s.clips[s.index].id+'.mp4']:
+   s!==live?(path?[...playlist(dir).slice(0,-1),path]:playlist(dir)):['-rw_timeout','5000000','-i',url]
   // Windows FFmpeg locks an open concat list against rename. Give each reader
   // a private list beside the clips so next-*.txt can still replace queue.txt
   // atomically while both readers are playing. Never copy the video files.
   let snapshot
-  if(process.platform==='win32'&&s!==live){
+  if(process.platform==='win32'&&s!==live&&!s.partial){
    snapshot=temporaryPlaylist(dir,path?'next-reader':'reader')
    try{copyFileSync(input.at(-1),snapshot,constants.COPYFILE_EXCL)}
    catch{return failed(s,failures)}
@@ -359,7 +373,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    for(const p of clients.keys())p.stdin.cork()
    try{parse(chunk);if(s.buffer&&!s.wake)drain(s)}finally{for(const p of clients.keys())p.stdin.uncork()}
   })
-  p.once('close',()=>{
+  p.once('close',code=>{
    if(snapshot)removePlaylist(snapshot,note)
    clearInterval(watch);children.delete(p);clearTimeout(s.wake);s.wake=null;s.buffer=null
    if(stopped||s.retired)return
@@ -367,13 +381,30 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
     pace=false
     return launch(s,failures,path)
    }
+   if(s===vod&&s.partial){
+    if(active===s){active=null;state.source='waiting'}
+    delete state.clip
+    state.backup='warming'
+    if(code!==0||!s.began||!s.a){
+     // Do not keep seeking into an unreadable tail. Try the same recording
+     // from its first frame once, then let the regular concat reader recover.
+     if(s.partial.frame){
+      note('Saved position unavailable. Restarting this recording.','warning')
+      s.partial={index:s.partial.index,frame:0}
+      return launch(s)
+     }
+     note('Could not play the interrupted recording. Continuing the queue.','warning')
+    }
+    s.partial=null;s.continuation=true
+    return launch(s)
+   }
    failed(s,performance.now()-started>30000&&s.video?0:failures)
   })
  }
  launch(vod);if(url)launch(live)
- return {state,replace,cancel(){if(pending)reject(pending.candidate,true)},subscribe(child){
+ return {state,replace,cancel(){if(pending)reject(pending.candidate,true)},subscribe(child,onQueue){
   child.stdin.on('error',()=>{})
-  clients.set(child,{start:null})
+  clients.set(child,{start:null,onQueue,blocked:false})
   return ()=>clients.delete(child)
  },stop(){
   stopped=true;detector?.stop()
