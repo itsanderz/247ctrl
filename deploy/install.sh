@@ -2,6 +2,26 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 cd /opt/247
+# Re-arm the lost timer before any downloads. Network failures must not
+# consume the retry budget while we are waiting for the issuer.
+retry=.cert-retry
+defer_order(){
+ local delay=$(( $1 - $(date +%s) ))
+ if ((delay>0)); then
+  # Allow the current oneshot to exit before a very short timer fires.
+  if ((delay<5)); then delay=5; fi
+  echo "Certificate issuance delayed. Retrying in $delay seconds." >&2
+  systemd-run --on-active="${delay}s" --timer-property=AccuracySec=1s /bin/bash -c '
+   systemctl is-enabled --quiet install247.service || exit 0
+   systemctl reset-failed install247.service || :
+   systemctl start --no-block install247.service'
+  exit 0
+ fi
+}
+if [[ -s $retry ]]; then
+ read -r deadline < "$retry"
+ if [[ $deadline =~ ^[1-9][0-9]{0,10}$ ]]; then defer_order "$deadline"; fi
+fi
 ip=$(ip -4 -j route get 1.1.1.1 | python3 -c 'import json,sys,ipaddress;print(ipaddress.IPv4Address(json.load(sys.stdin)[0]["prefsrc"]))')
 # Begin package setup
 apt_options=(-o DPkg::Lock::Timeout=180 -o Acquire::Retries=4)
@@ -158,21 +178,6 @@ systemctl daemon-reload
 systemctl enable --now stream247
 curl -fsS --retry-connrefused --retry 5 --max-time 15 -H "Host: $ip" http://127.0.0.1:3247/_ready
 # Begin certificate setup
-# A recycled IP can already be at its issuance limit. Keep the deadline on
-# disk so a reboot cannot make an early order. Leave the installer enabled.
-retry=.cert-retry
-defer_order(){
- local delay=$(( $1 - $(date +%s) ))
- if ((delay>0)); then
-  echo "Certificate issuance delayed. Retrying in $delay seconds." >&2
-  systemd-run --on-active="${delay}s" /bin/bash -c 'systemctl is-enabled --quiet install247.service && systemctl start --no-block install247.service'
-  exit 0
- fi
-}
-if [[ -s $retry ]]; then
- read -r deadline < "$retry"
- if [[ $deadline =~ ^[0-9]{1,11}$ ]]; then defer_order "$deadline"; fi
-fi
 if ! message=$(tools/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --cert-name stream247 --ip-address "$ip" --keep-until-expiring 2>&1); then
  printf '%s\n' "$message" >&2
  if [[ $message =~ retry\ after\ ([0-9-]{10}\ [0-9:]{8}\ UTC) ]]; then

@@ -146,7 +146,11 @@ echo ready >>calls
 test('certificate retry honors the issuer deadline through a reboot without opening HTTPS early',t=>{
  const cwd=mkdtempSync(join(tmpdir(),'247-order-'))
  t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5}))
- const section=read('install.sh').match(/^# Begin certificate setup\n([\s\S]*?)^# End certificate setup$/m)
+ const installer=read('install.sh')
+ const early=installer.match(/^cd \/opt\/247\n([\s\S]*?)^ip=\$\(ip /m)
+ assert.ok(early)
+ assert.ok(installer.indexOf('retry=.cert-retry')<installer.indexOf('# Begin package setup'))
+ const section=installer.match(/^# Begin certificate setup\n([\s\S]*?)^# End certificate setup$/m)
  assert.ok(section)
  const script=`set -euo pipefail
 ip=192.0.2.1
@@ -155,7 +159,10 @@ date(){
 }
 systemd-run(){
  [[ $* == *"systemctl start --no-block install247.service"* ]]
+  [[ $* == *"systemctl reset-failed install247.service"* ]]
+  [[ $* == *"--timer-property=AccuracySec=1s"* ]]
  echo "$1" >>calls
+  if [[ $mode == timerFails ]]; then return 23; fi
 }
 certbot(){
  echo order >>calls
@@ -164,7 +171,9 @@ certbot(){
   error) echo 'challenge failed' >&2; return 1 ;;
  esac
 }
-${section[1].replace('tools/bin/certbot','certbot')}
+ ${early[1]}
+ echo network >>calls
+ ${section[1].replace('tools/bin/certbot','certbot')}
 echo ready >>calls`
  const due=Date.UTC(2030,0,1)/1000
  function run(mode,now,status=0){
@@ -173,11 +182,14 @@ echo ready >>calls`
   assert.equal(r.status,status,r.stderr)
   return readFileSync(join(cwd,'calls'),'utf8').trim().split(/\s+/)
  }
- assert.deepEqual(run('limited',due-7200),['order','--on-active=7200s'])
+ assert.deepEqual(run('limited',due-7200),['network','order','--on-active=7200s'])
+ assert.deepEqual(run('timerFails',due-600,23),['--on-active=600s'])
+ assert.equal(readFileSync(join(cwd,'.cert-retry'),'utf8').trim(),String(due))
  assert.deepEqual(run('limited',due-300),['--on-active=300s'])
- assert.deepEqual(run('success',due),['order','ready'])
+ assert.deepEqual(run('limited',due-1),['--on-active=5s'])
+ assert.deepEqual(run('success',due),['network','order','ready'])
  assert.equal(existsSync(join(cwd,'.cert-retry')),false)
- assert.deepEqual(run('error',due+60,1),['order'])
+ assert.deepEqual(run('error',due+60,1),['network','order'])
 })
 
 test('installer reuses verified assets and preserves the previous file until a valid retry',t=>{

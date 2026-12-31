@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After a reboot, guided setup restores a pending certificate retry before downloading packages. Waiting for the issuer no longer uses up the installer's restart allowance.
+
 - If a newly assigned IP has reached its certificate limit, guided setup waits for the retry time reported by the certificate authority and resumes automatically.
 
 - Guided setup checks for unfinished Ubuntu package transactions after a reboot, repairs missing dependencies without allowing removals, and verifies package health before starting the stream service.
