@@ -594,10 +594,25 @@ function promotionReady(cache={}){
   (r.source==='playlist'||r.source==='live'&&r.live==='healthy'&&!r.quality?.holding)&&
   !pilot.enabled()&&(cache.matchesStandby??=standby.snapshot===snapshot()))
 }
+function rememberBroadcast(){
+ if(!resume||state.broadcast===true)return
+ state.broadcast=true
+ // An unrelated later save must never arm a start that was rejected.
+ try{save()}catch(e){state.broadcast=false;throw e}
+}
+function cancelFailedResume(){
+ // A shutdown can interrupt async recording checks. Preserve the existing
+ // intent for the next boot unless the operator explicitly requested Stop.
+ if(closing||state.broadcast!==true)return
+ state.broadcast=false
+ delete state.switchPlan
+ stop()
+ try{save()}catch{note('Could not clear automatic restart. Fix storage before restarting.','error')}
+}
 function promote(d){
  check(d.confirm===true&&standby&&d.session===standby.session,'Confirm this standby session first.')
  check(promotionReady(),'Standby is not ready or the queue changed. Check the source and restart standby.')
- if(resume){state.broadcast=true;save()}
+ rememberBroadcast()
  const {active,expected}=standby
  standby=null;testing=false;observeIncidents??=incidents(notify)
  if(!active){
@@ -605,7 +620,8 @@ function promote(d){
   jobs=[];lastPlay=''
   rehearsal.stop()
  }
- publish(false,expected,state.outputs.slice(active))
+ try{publish(false,expected,state.outputs.slice(active))}
+ catch(e){cancelFailedResume();throw e}
  note('Standby promoted. Check receiver playback.')
 }
 let runFps,pendingStart
@@ -650,12 +666,12 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
      }finally{pendingStart=null;busy=false}
     }else queue=queueFile(ordered)
     fs.writeFileSync(dir+'/queue.txt',queue)
+    if(!test&&!scheduled)rememberBroadcast()
     positionStore=position
     runFps=expected
     if(saved)note('Resuming recording '+(saved.index+1)+' near '+Math.floor(saved.frame/expected)+'s.')
     currentQueue=ids(playlist);runId=randomUUID();pollCache={}
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
-    if(resume&&!test&&!scheduled){state.broadcast=true;save()}
     testing=test
     observeIncidents=test?null:incidents(notify)
     if(remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
@@ -1533,7 +1549,11 @@ const server=http.createServer(async(req,res)=>{
   else if(url==='/api/start'){
     if('review' in d||(d.test!==true&&req.headers.origin))check(d.review===review(),'Your channel changed. Review the current sources and destinations again.')
     if('initialOutputs' in d)check(d.confirm===true&&d.initialOutputs!==null,'Confirm the initial output selection.')
-    await broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)
+    try{await broadcast(d.test===true,state.videos,false,d.standby===true,d.initialOutputs)}
+    catch(e){if(resume&&d.test!==true)cancelFailedResume();throw e}
+    // The restart intent was committed before launching the publishers.
+    // A second save here could report failure with an active sender.
+    return json({ok:true})
   }else return json({},404)
   save();return json({ok:true})
  }catch(e){if(!res.headersSent)json({error:e.code?'Could not read media or save data. Check the file and disk space.':e.message},400)}
@@ -1561,7 +1581,12 @@ server.listen(port,bind,async()=>{
   tick()
  }
  if(!hosted&&resume&&state.broadcast===true&&!pilot.enabled()){
-  try{await broadcast(false);note('Resumed after restart')}catch{note('Could not resume. Check media and destinations.','error')}
+  try{await broadcast(false);note('Resumed after restart')}catch{
+   if(!closing&&state.broadcast===true){
+    cancelFailedResume()
+    note('Could not resume. Check media and destinations, then start again.','error')
+   }
+  }
  }
  const url=origin?origin+'/dashboard':'http://127.0.0.1:'+port+'/dashboard'
  console.log(hosted?'247 listening on port '+port:'247 dashboard • '+url)

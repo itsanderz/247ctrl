@@ -822,9 +822,22 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await until(s=>!bright&&s.relay.update==='applied'&&!s.queueChanged)
  const prior=received
  assert.ok(prior>0)
+ const interrupted=(await api('state')).jobs[0]
+ const drained=once(first,'close')
  first.kill('SIGKILL')
+ await drained
  await until(s=>s.jobs[0]?.status==='retrying')
  await until(s=>received>prior+20&&s.jobs[1].retries===0)
+ // A fresh receiver must decode video after an established connection
+ // drops, without resetting the other publisher or relying on old frames.
+ frames=0
+ receiver()
+ await until(s=>frames>5&&s.jobs[0]?.status==='running'&&s.jobs[0].recoveredAt>interrupted.recoveredAt)
+ const resumed=(await api('state')).jobs
+ assert.ok(resumed[0].retries>interrupted.retries)
+ assert.equal(resumed[0].outageAt,null)
+ assert.equal(resumed[1].retries,0)
+ assert.equal(resumed[1].started,beforeSwitch.jobs[1].started)
  assert.equal(timestampError,false,'Receiver timestamps must advance during queue changes')
  await api('stop',{})
  // A stopped or rejected reader must release its private concat list.

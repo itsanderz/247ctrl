@@ -75,6 +75,9 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   job.probe=null
   old?.kill('SIGKILL')
   job.nextCheck=0;job.probeDue=Infinity
+  // The first receiver result belongs to this connection, even when it
+  // matches the last sample from the previous publishing session.
+  job.lastVerified=undefined
   if(!job.needsCheck){job.issues=[];job.peakDriftMs=null}
   job.delivery=output.monitor?'unchecked':'unknown';job.checked=0
  }

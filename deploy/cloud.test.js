@@ -191,8 +191,16 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal((await fetch(url+'/api/state',{headers:{Authorization:'Basic YWJj'}})).status,401)
  await halt()
  const file=join(dir,'state.json')
- writeFileSync(file,JSON.stringify({videos:[{id:'fixture'}],outputs:[{id:'o',name:'mock',url:'rtmp://127.0.0.1:33262/live/test'}]}))
+ const fixture={videos:[{id:'fixture'}],outputs:[{id:'o',name:'mock',url:'rtmp://127.0.0.1:33262/live/test'}]}
+ const saved=()=>JSON.parse(readFileSync(file,'utf8'))
+ // A missing clip during restart must not leave a latent broadcast that
+ // targets destinations edited by the operator while the room looks idle.
+ writeFileSync(file,JSON.stringify({...fixture,broadcast:true,switchPlan:{
+  before:['fixture'],after:JSON.stringify(['fixture']),at:Date.now()+120000,auto:false,test:false
+ }}))
  await start()
+ assert.equal(saved().broadcast,false)
+ assert.equal(saved().switchPlan,undefined)
  assert.equal((await post('start',{test:true})).status,400)
  assert.equal((await state()).jobs.length,0)
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=s=160x90:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','1','-c:v','libx264','-c:a','aac',join(dir,'fixture.mp4')])
@@ -200,10 +208,22 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  await halt();await start()
  assert.equal((await state()).jobs.length,0)
  assert.equal((await post('start')).status,400)
+ // Simulate a failed atomic write. A later successful settings save must
+ // not resurrect the rejected request, even after a full process restart.
+ mkdirSync(file+'.tmp')
+ assert.equal((await post('start',{review:(await state()).review})).status,400)
+ assert.equal((await state()).jobs.length,0)
+ rmSync(file+'.tmp',{recursive:true})
+ assert.equal((await post('live',{url:''})).status,200)
+ assert.equal(saved().broadcast,false)
+ await halt();await start()
+ assert.equal((await state()).jobs.length,0)
  assert.equal((await post('start',{review:(await state()).review})).status,200)
+ assert.equal(saved().broadcast,true)
  await halt();await start()
  assert.equal((await state()).jobs.length,1)
  assert.equal((await post('stop')).status,200)
+ assert.equal(saved().broadcast,false)
  await halt();await start()
  assert.equal((await state()).jobs.length,0)
 })

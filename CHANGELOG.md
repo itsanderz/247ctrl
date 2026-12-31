@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A rejected start or failed playlist restore no longer leaves an unintended broadcast armed for the next reboot. Receiver checks report a fresh result after reconnecting, even if the previous connection had the same result.
+
 - Guided setup checks regional capacity and rechecks pricing before ordering. It identifies powered-off servers and handles confirmed capacity rejections separately from lost order responses.
 - Fresh server installations include both dashboard fonts. Uploads keep a 1 GB disk reserve, and the proxy allows more time for large recording verification.
 

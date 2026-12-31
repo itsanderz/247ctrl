@@ -51,7 +51,9 @@ Choose this option for an independent server. You need a Hetzner account and a r
 4. Wait for the server address. The installer checks availability and pricing again before ordering. If the quote changes or capacity runs out, review the new offer and save the replacement password. Once the address appears, save it and revoke the temporary token. Installation continues even if you close the browser.
 5. Once the HTTPS check passes, select **Open dashboard** and sign in. If you see a certificate warning, wait and retry. Never bypass it.
 
-**A fresh server starts empty.** Upload or import your recordings on that server. After a restart, a broadcast you explicitly started resumes from the beginning of the playlist. **Stop stream** clears that setting.
+**A fresh server starts empty.** Upload or import your recordings on that server. After a restart, a broadcast you explicitly started resumes from the beginning of the playlist. **Stop stream** clears that setting. A private test stays offline after a restart.
+
+If the server cannot resume because a recording is missing, restore the recording, review your destinations and start again. A disconnected receiver is handled separately. The sender keeps retrying until you stop it. Check for a fresh receiver sample or verify playback at the destination after it reconnects.
 
 If creation times out, check the Hetzner Console for `stream-247` before retrying. Select **Find existing server** to check again without placing another order. If you closed the tab, start with **Check project** in the original project. An existing server keeps its original password. The guest firewall blocks SSH. Use the provider’s web console for recovery.
 
