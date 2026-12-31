@@ -50,22 +50,22 @@ dedcaa9af9302b94a89c0e0f18f23036cba40230bc75f13640e828c59debe948  manifest.mjs
 a2e8ee3a5e0c2f0c963f3a9d366e0fbd8e2ecbd5c5dc69a30ecebf17742e2f48  pairing.mjs
 b2873492693a342e7d9ce989ef8fa6cc277862a6bba6d009a30df3d2e35aa211  public/style.css
 d0916d23cdff026a0b4839b1f82fe47e5f21855e0da7ee318d03d3a12a39c3c7  public/intake.js
-3b4b96b969701d5b7171ce065eecbd6feb4fea36a2da1171909217464c649c1b  public/launch.js
+983b26b5494bb830f68b249ac573be061b3c2a376e182d7fce96b8b1df3ccb82  public/launch.js
 1612761d04b019f628b1797c444d5f3f62db06e9b032a2f6d92b5b2560df6c94  public/watch.html
 1aa15bf0385f0c9177ecd09af1074ab68928122980f0beb94b4213247a94a3e1  public/watch.js
-35f05099b50c87686d4138409d427cb5bd99062732aa70557a8a55fd7aa5a92e  public/remote.js
-b48811c36ea33bf6f81f6b001cf79f38cc6fa566ebee40a4035e61c67a6618eb  public/state.js
+3a04223f9625c4c7f1387a525701a49fe2265a12dcec3953c3d5a5145237a9a1  public/remote.js
+7f99022ed75f611c7a5ddddbca7e2597ac6e3bee0a45fb5b09da476c0754169c  public/state.js
 d4ecb7096db67682b405e7613ad8426772a87695df5b01d450f01dfbb4125868  public/remote.css
 e14cec833ca61e4fc9207e49a13bcf9cffb5fcd1d871c5ec442d20f6ca2b0d5b  public/pair.js
-60dc9d8bf36f0e74383ef215a138d9ba05894fb49a790cc374052060b63fec92  public/channel-mode.js
+bea91ab22d74d4cbd2f8607cd7985a292e77de138f968c95169fc82760328a3d  public/channel-mode.js
 dedf4563155484f63d79aaba560e430b636175a45d008750c17ae1e507fc3f55  public/channel-mode.css
-f11b986f22a69e32083cbfce77cf0eda94bdd2c999e1798245a055e818800622  workflow.mjs
+3d9ea01e4f85dc0b0d03f680f8bcc84cdf568ead3341a8f3b4c36bdbf8144ef1  workflow.mjs
 d719b9975fba6fcdc17355f3263ed08f4828c523bce49684343d9b5a661211ce  public/workflow.js
 f1696bfb9546b0361577024e7b3974135b00fd7df948a9bb9c34cdee86d16f51  public/workflow.css
 9d2e1e5e8345bdc3ea04d19d078cd5a6b86193c628c6e2fe2fbe7248b45e43e2  continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-7a45b1f041c03fdc942c8baa854fdad45b46d817288775bfc72cbde92662276a  server.js
+661a99104c90e88d1f081c99a757815348637bc0a6c51303b7232b74b1d61ab7  server.js
 e2f0d925ebcb435a37a96725942accf839eabeb2221f56a795c28c0711e74d99  playlists.mjs
 3d135ca04cfc71f91b31de1d0fdf16be0a62b285608de3fb3067ab038dc6a159  relay.js
 30709e4473d822fa1cdc6ede92f3c77ecba13384606cc08bd408420f94303dd9  playout.mjs
@@ -82,7 +82,7 @@ f336a584e176f34a9133ba1758a983fdf5ca630f8d782a3106af1af395e5fbf9  public/sw.js
 WORKFLOW
 )
 while read -r _ asset; do
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/3b9827c075cf28a2b24d3ad4884b69c050fca96e/$asset" -o "$asset"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/6d40585deac2dea59713f685e3f75ee5b8e84c87/$asset" -o "$asset"
 done <<<"$manifest"
 printf '%s\n' "$manifest" | sha256sum -c -
 id stream247 >/dev/null 2>&1 || useradd --system --home-dir /var/lib/stream247 --shell /usr/sbin/nologin stream247
