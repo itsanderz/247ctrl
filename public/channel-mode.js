@@ -24,6 +24,7 @@
   else if(target?.closest('#canvas,#pilot,#history,#samples,.plans,#jobs'))setMode(false)
   else if(!id)setMode(startChannel)
   showPane(pane)
+  refreshWelcome()
   if(pane||id==='room'){
    scrollTo(0,0)
    host.querySelector('h1').focus({preventScroll:true})
@@ -88,6 +89,7 @@
  <div class="cmGrid cmUnavailable">
   <div class="cmColumn">
    <section class="cmCard cmMonitor" aria-label="Channel preview">
+    <video id="cmFirstPlayer" aria-label="Private file preview" controls playsinline muted loop hidden></video>
     <button id="cmScreen" disabled>
      ${window.Ico.landscape()}
      <video muted playsinline preload="metadata" id="cmFrame" hidden></video>
@@ -119,6 +121,17 @@
    </section>
   </div>
   <div class="cmColumn">
+   <section id="cmWelcome" class="cmCard" aria-labelledby="cmWelcomeTitle" hidden>
+    <span class="cmPrivate">${svg('lock',16)} Private playback</span>
+    <h2 id="cmWelcomeTitle">Play your first video</h2>
+    <p>Choose a short MP4. We’ll save a copy to your playlist and test it here. Nothing goes live.</p>
+    <input id="cmFirstFile" type="file" accept="video/*,.mp4" hidden>
+    <button id="cmFirstPick" class="primary">${svg('play',18)} Choose &amp; play privately</button>
+    <small>Up to 10 GB<span class="cmDragHint"> · Drop a video here</span></small>
+    <button id="cmFirstDemo">${svg('monitor',17)} Try private demo</button>
+    <p id="cmFirstStatus" role="status"></p>
+    <button class="cmQuiet" id="cmSkip">Skip to control room ${svg('right',15)}</button>
+   </section>
    <section class="cmCard cmSetup">
     <div class="cmTitle"><h2 id="cmSetupTitle">Stream setup</h2><span id="cmSetupCount"></span></div>
     <div id="cmSteps">
@@ -470,7 +483,6 @@
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&document.body.classList.contains('menuOpen')){closeMenu();$('cmMenu').focus()}
  })
- route()
  host.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=()=>b.closest('dialog').close())
  const addDialog=$('cmAddDialog'),connectDialog=$('cmConnectDialog')
  $('cmLargeUpload').onclick=()=>addDialog.close()
@@ -525,8 +537,85 @@
   showClips(visible,(v,i)=>clipRow(v,busy,positions?.get(v.id)??i),query&&delta?.videos.length?null:delta)
  }
  $('cmFilter').oninput=()=>{$('cmClips').scrollTop=0;drawPlaylist()}
- let roomFile,roomUpload=false,online=false
- $('cmScreen').onclick=()=>roomFile?preview(roomFile):$('cmSampleBtn').click()
+ let roomFile,roomUpload=false,online=false,preparingId=''
+ let skipped=false,firstId='',firstStart=false,previewId=''
+ const welcome=$('cmWelcome'),player=$('cmFirstPlayer')
+ const firstStatus=$('cmFirstStatus')
+ const inRoom=()=>document.body.classList.contains('channelMode')&&(!location.hash||location.hash==='#room')
+ const privateRoom=s=>s.tools&&!s.outputs.length&&!s.liveConfigured&&!s.armed&&!s.pausedUpload
+ function refreshWelcome(){
+  const s=latest
+  if(!s)return
+  if(online&&preparingId&&!s.importing){
+   const added=s.videos.find(video=>video.id===preparingId)
+   $('cmMediaMsg').textContent=added?'Added '+added.name+' to the playlist.':
+    'The video could not be prepared. Check Activity for details or choose another MP4.'
+   preparingId=''
+  }
+  const show=online&&inRoom()&&!skipped&&privateRoom(s)&&!s.jobs.length&&
+   (!s.videos.length||firstStart||firstId===s.videos[0].id)&&(!s.importing||firstStart||firstId)
+  host.classList.toggle('cmFirst',!!show)
+  welcome.hidden=!show
+  $('cmFirstPick').disabled=$('cmFirstDemo').disabled=roomUpload||!!firstId||firstStart
+  const program=channelProgram(s,online)
+  const preview=online&&inRoom()&&program.test&&privateRoom(s)&&s.videos.length===1&&
+   previewId===s.videos[0].id&&program.progress&&!program.degraded&&!s.videos[0].quarantined
+  if(preview&&player.hidden){
+   player.muted=true
+   player.src='/video/'+encodeURIComponent(previewId)
+   player.hidden=false
+   player.play().catch(()=>{})
+  }else if(!preview&&!player.hidden){
+   player.pause()
+   player.removeAttribute('src')
+   player.load()
+   player.hidden=true
+  }
+  if(preview)$('cmLiveSub').textContent=player.error?'Your browser could not preview the file. Check playback in another browser.':
+   (player.muted?'Unmute the preview to check sound. ':'')+'Stop test ends the private loop.'
+  if(!firstId||roomUpload)return
+  if(!show){firstId='';firstStatus.textContent='';return}
+  if(s.importing)return
+  const id=firstId
+  firstId=''
+  if(s.videos.length!==1||s.videos[0].id!==id||!s.review||$('test').disabled){
+   firstStatus.textContent='Couldn’t prepare this clip. Try a short MP4 with sound or use the demo.'
+   refreshWelcome()
+   return
+  }
+  firstStart=true
+  previewId=id
+  firstStatus.textContent='Starting your private test…'
+  // Bind the test to this exact playlist and input. Never follow a changed live source.
+  action('start',{test:true,review:s.review}).then(ok=>{
+   firstStart=false
+   if(!ok)previewId=''
+   firstStatus.textContent=''
+   refreshWelcome()
+   if(latest.mode==='test'&&inRoom())$('cmStopBtn').focus({preventScroll:true})
+  })
+ }
+ switcher.addEventListener('click',refreshWelcome)
+ $('cmSkip').onclick=()=>{
+  skipped=true
+  refreshWelcome()
+  $('cmAdd').focus()
+ }
+ let firstReview
+ $('cmFirstPick').onclick=()=>{
+  firstReview=latest.review
+  $('cmFirstFile').click()
+ }
+ $('cmFirstFile').onchange=e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(file)uploadAutoConform(file,true,firstReview)
+ }
+ $('cmFirstDemo').onclick=()=>{
+  firstStatus.textContent=''
+  $('cmSampleBtn').click()
+ }
+ $('cmScreen').onclick=()=>roomFile?preview(roomFile):$(welcome.hidden?'cmSampleBtn':'cmFirstDemo').click()
  function roomView(s){
   const {running,test,degraded,progress,source,now,file,phase,sending}=channelProgram(s,online)
   const n=s.videos.length,out=s.outputs.length
@@ -622,12 +711,14 @@
    playingId=now?.id
    mounted(playingId)?.setAttribute('aria-current','true')
   }
+  refreshWelcome()
   return sending
  }
  $('cmFrame').onloadeddata=()=>{$('cmFrame').hidden=!$('cmFrame').hasAttribute('src')}
  $('cmFrame').onerror=()=>{$('cmFrame').hidden=true}
 
  let latest=null,editingVideoId=null,pinX=0.5,pinY=0.5,latestChatSnippet='',undoTimer=null,undoHandler=null
+ route()
 
  // An open native modal makes all other elements inert. Keep Undo inside it
  // until it closes, then return it to the shared workspace.
@@ -851,45 +942,72 @@
   catch{$('cmCueMsg').textContent=latestChatSnippet}
  }
 
- async function uploadAutoConform(file){
+ async function uploadAutoConform(file,first=false,review=latest?.review){
   if(!file||roomUpload||!online)return
+  if(first&&(firstStart||firstId))return
+  if(first&&(welcome.hidden||!review||review!==latest?.review)){
+   (welcome.hidden?$('cmNotice'):firstStatus).textContent='Your channel changed. No file was added. Review the control room before uploading.'
+   return
+  }
   if(file.size>10e9){
+   if(first){firstStatus.textContent='Choose a video up to 10 GB, or skip to the control room for larger uploads.';return}
    addVideo()
    $('cmUploadStatus').textContent=file.size>100e9?'Split this recording into files under 100 GB.':'This file exceeds 10 GB. Use the Studio upload link above.'
    $('cmLargeUpload').focus()
    return
   }
   if(!checkSpace(file,latest)){
+   if(first){firstStatus.textContent=uploadProblem.textContent;return}
    $('cmUploadStatus').textContent=$('cmMediaMsg').textContent=uploadProblem.textContent
    return
   }
   roomUpload=true
+  if(first){
+   firstStatus.textContent='Saving and checking '+file.name+'…'
+   firstStart=true
+  }
   if(latest)roomView(latest)
   $('cmUploadStatus').textContent='Uploading and checking your recording…'
   $('cmMediaMsg').textContent='Uploading & checking '+file.name+'…'
   try{
    const r=await fetch('/api/upload',{
     method:'POST',
-    headers:{'X-247':'1','X-Name':encodeURIComponent(file.name),'X-Prepare':'conform'},
+    headers:{'X-247':'1','X-Name':encodeURIComponent(file.name),'X-Prepare':'conform',...(first?{'X-First-Review':review}:{})},
     body:file
    })
    const d=await r.json()
    if(!r.ok)throw Error(d.error||'Upload failed')
+   if(first)firstStatus.textContent=r.status===202?'Preparing your video. Keep this tab open to start the test.':'Checking your playlist…'
    $('cmMediaMsg').textContent=r.status===202?'Conforming '+file.name+' to channel format in background…':'Added '+file.name+' to the playlist.'
    addDialog.close()
-   await sync()
-  }catch(e){$('cmUploadStatus').textContent=$('cmMediaMsg').textContent=e.message}
-  finally{roomUpload=false;if(latest)roomView(latest)}
+   await refresh()
+   schedulePoll()
+   if(d.conforming)preparingId=d.id
+   if(first){
+    firstId=d.id||''
+    firstStart=false
+   }
+  }catch(e){
+   if(first){
+    firstStart=false
+    firstId=''
+    firstStatus.textContent=e.message+(/channel changed/i.test(e.message)?'':' Try another MP4 or use the demo.')
+    if(welcome.hidden)$('cmNotice').textContent=e.message
+   }
+   $('cmUploadStatus').textContent=$('cmMediaMsg').textContent=e.message
+  }finally{roomUpload=false;if(latest)roomView(latest)}
  }
 
  $('cmFile').onchange=e=>{const f=e.target.files[0];e.target.value='';uploadAutoConform(f)}
- for(const drop of [$('playlist'),$('cmFilePick')]){
+ for(const drop of [$('playlist'),$('cmFilePick'),welcome,$('cmScreen')]){
   drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')}
   drop.ondragleave=()=>drop.classList.remove('drag')
   drop.ondrop=e=>{
    e.preventDefault();drop.classList.remove('drag')
-   if(e.dataTransfer.files.length>1){$('cmMediaMsg').textContent='Choose one video at a time. No files were uploaded.';return}
-   if(!$('cmAdd').disabled)uploadAutoConform(e.dataTransfer.files[0])
+   if(drop===$('cmScreen')&&welcome.hidden)return
+   const first=!welcome.hidden
+   if(e.dataTransfer.files.length>1){(first?firstStatus:$('cmMediaMsg')).textContent='Choose one video at a time. No files were uploaded.';return}
+   if(!$('cmAdd').disabled)uploadAutoConform(e.dataTransfer.files[0],first)
   }
  }
  new MutationObserver(()=>{if(addDialog.open)$('cmUploadStatus').textContent=$('cmMediaMsg').textContent})
@@ -1060,6 +1178,7 @@
  }
  document.addEventListener('channelprogress',e=>{
   const previous=latest
+  if(latest?.mode==='test'&&e.detail.mode!=='test')previewId=''
   latest=e.detail
   if($('cmPairDialog').open&&(
    JSON.stringify(previous?.pendingApprovals)!==JSON.stringify(latest.pendingApprovals)||

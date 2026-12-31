@@ -433,6 +433,30 @@ body.daylight #cmFeedbackDialog label{color:#26242e!important}
  #channelMode #cmTiming{grid-template-columns:repeat(2,minmax(0,1fr))}
  #cmTiming button{grid-column:1/-1}
 }
+/* First playback pairs the existing landscape monitor with a single choice. */
+#channelMode.cmFirst :is(.cmSetup,#destinations,#playlist,.cmTransport){display:none}
+#channelMode.cmFirst .cmGrid{align-items:center}
+#channelMode.cmFirst .cmMonitor{overflow:hidden}
+#channelMode.cmFirst #cmScreen{aspect-ratio:16/9}
+#channelMode.cmFirst .cmCaption{text-align:center}
+#channelMode #cmWelcome{display:grid;padding:clamp(20px,2.4vw,36px);gap:14px}
+#channelMode #cmWelcome.drag{background:var(--selected)}
+#cmWelcome .cmPrivate{display:flex;align-items:center;gap:8px;color:var(--accent);font-weight:550;font-size:14px}
+#channelMode #cmWelcomeTitle{font-size:clamp(24px,2vw,30px);line-height:1.15}
+#cmWelcome small{text-align:center;color:var(--muted);font-size:13px}
+#channelMode #cmWelcome button{min-height:46px;height:auto;gap:8px;padding:10px 12px;border-radius:9px;white-space:normal;font-size:15px}
+#channelMode #cmFirstPick{margin-top:6px;background:var(--accent);color:var(--paper)}
+#channelMode #cmFirstDemo{background:var(--soft);color:var(--ink);border:1px solid var(--muted)}
+#channelMode #cmWelcome button:hover:not(:disabled){text-decoration:underline}
+#channelMode #cmWelcome #cmSkip{justify-content:center;font-size:14px}
+#channelMode #cmFirstStatus{font-size:14px;color:var(--ink)}
+#cmFirstStatus:empty{display:none}
+#channelMode #cmFirstPlayer{display:block;width:100%;aspect-ratio:16/9;max-height:55vh;border-radius:15px 15px 0 0;background:black;margin:0}
+#channelMode #cmFirstPlayer:not([hidden])+#cmScreen{display:none}
+@media(max-width:780px){
+ #channelMode #cmWelcome{order:-1;gap:12px}
+ #channelMode.cmFirst .cmMonitor{order:0}
+}
 @media(prefers-reduced-motion:reduce){
  html{scroll-behavior:auto}
  #channelMode *{transition:none!important}

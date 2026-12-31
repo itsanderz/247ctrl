@@ -593,7 +593,24 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(fs.readdirSync(dir).some(f=>f.startsWith('.sample-')),false)
  console.log('Sample rehearsal ms',Date.now()-sampleStart)
  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-g','15','-sc_threshold','0','-c:a','aac',dir+'/demo.mp4'])
- for(let i=0;i<2;i++)await post('upload',fs.readFileSync(dir+'/demo.mp4'))
+ const firstClip=review=>fetch('http://127.0.0.1:'+port+'/api/upload',{
+  method:'POST',headers:{'X-247':'1','X-Prepare':'conform','X-First-Review':review},body:fs.readFileSync(dir+'/demo.mp4')
+ })
+ const initial=(await state()).review
+ assert.equal((await firstClip('expired')).status,400)
+ assert.equal((await state()).videos.length,0)
+ const firstUpload=await firstClip(initial)
+ assert.equal(firstUpload.status,200)
+ const saved=await firstUpload.json()
+ const beforeEdit=await state()
+ assert.equal(saved.conforming,false)
+ assert.equal(saved.id,beforeEdit.videos[0].id)
+ assert.equal(beforeEdit.mode,'idle')
+ for(const review of [initial,beforeEdit.review])assert.equal((await firstClip(review)).status,400)
+ assert.equal((await state()).videos.length,1)
+ await post('upload',fs.readFileSync(dir+'/demo.mp4'))
+ await assert.rejects(post('start',{test:true,review:beforeEdit.review}),/changed/)
+ assert.equal((await state()).mode,'idle')
  assert.equal((await (await get('/api/health')).json()).ready,true)
  const [first,second]=(await state()).videos
  const id=second.id

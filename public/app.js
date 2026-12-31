@@ -164,6 +164,13 @@ if($('#openWorkspace')){
  $('[data-wrun="local"] small').textContent='Ready · Private demo'
  runMeta.local={tag:'MISSION CONTROL',eta:'Already installed',btn:'Open Mission Control →',href:'/dashboard',
   step1:'Open Mission Control. Select Try private demo to check picture and sound with a sample clip.'}
+}else{
+ const download=$('#heroLaunchBtn')
+ download.setAttribute('aria-haspopup','dialog')
+ download.onclick=e=>{
+  e.preventDefault()
+  $('#install').showModal()
+ }
 }
 let wGoal='twitch',wRun='local'
 function renderWizard(){
@@ -318,7 +325,7 @@ document.addEventListener('keydown',event=>{
 
 // Suggest a download without preventing users from choosing another computer.
 const downloads={
- windows:['Windows ZIP','247-product.zip','Extract the entire ZIP to a folder you’ll keep.','Double-click Start 247.cmd in the extracted folder.','Approve any missing tools. Keep the window open while streaming.','First launch may download about 155 MB. No Docker or administrator account required for native setup.'],
+ windows:['Windows ZIP','247-product.zip','Right-click the ZIP and choose Extract All.','Open the 247 folder and double-click Start 247.cmd.','Press Y to approve missing tools, then Enter if prompted. Leave the window open.','Your dashboard opens in your browser. First launch may download about 155 MB. No administrator account required for native setup.'],
  debian:['Linux package (.deb)','247ctrl-linux.deb','Open the .deb in your software installer and choose Install.','Launch 247ctrl from Applications.','If asked, press Y then Enter to download Node.js. Keep the terminal open.','The package installs FFmpeg through your system. On x64 and ARM64, setup can download Node.js for your user account.'],
  linux:['Linux ZIP','247-product.zip','Install FFmpeg and ffprobe using your software manager.','Extract the ZIP and open a terminal in the 247 folder.','Run sh "./Start 247.sh" and follow the prompts.','Use a recent Linux distribution with curl, xz and tar. Keep the terminal open while streaming.'],
  mac:['Mac ZIP','247-product.zip','Unzip the download and open the 247 folder.','Double-click Start 247.command.','Leave the terminal open for native playback.','Use Node.js 22+ and FFmpeg, Homebrew or running Docker Compose.']

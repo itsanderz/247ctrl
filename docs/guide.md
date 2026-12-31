@@ -15,12 +15,16 @@ You can also run the local package on an existing server. Keep the admin port pr
 
 Choose your operating system under **Run locally for free**. Keep your computer awake while streaming. Select **Try private demo** to play a sample clip.
 
-- **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. If prompted, press Y to install missing Node.js and FFmpeg tools for your account. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
+- **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. Press Y to approve missing tools, then Enter if prompted. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
 - **Ubuntu or Debian desktop** — Open the .deb in your software installer and choose **Install**. Launch **247ctrl** from Applications. If asked, press Y and Enter for a private Node.js download. If the file opens as an archive, use **Open With** and select your software installer.
 - **Other Linux desktops** — Extract the ZIP, open a terminal in the 247 folder and run `sh "./Start 247.sh"`. Install FFmpeg and ffprobe with your software manager. Setup can download Node.js for recent glibc-based x64 and ARM64 systems with curl, xz, tar and sha256sum. Other systems need Node.js 22 or newer installed first.
 - **macOS** — Extract the ZIP and double-click `Start 247.command`. Use Node.js 22+ with FFmpeg, Homebrew or Docker Compose.
 
-**When you see Ready**, Mission Control opens in your browser. If it does not open, visit `http://127.0.0.1:3247/dashboard`. Choose **Try private demo**. Keep the launcher window open and press Ctrl+C there when you want to stop native playback.
+**When you see Ready**, Mission Control opens in your browser. If it does not open, visit `http://127.0.0.1:3247/dashboard`. Keep the launcher window open and press Ctrl+C there to shut down the native app.
+
+**Play a video privately** — On a new channel, select **Choose & play privately** and pick a short MP4 with sound. A small clip starts faster. The app saves a copy on your dashboard server, prepares it if necessary and starts a private loop. Leave this page open while it prepares. Unmute the file preview to check audio. Choose **Stop test** to end the loop. Your original file stays untouched.
+
+**No video handy?** Choose **Try private demo**. You can skip to the control room at any time. If you already have a playlist or use an older version, select **Add video** if needed, then **Test privately**.
 
 **Returning users** — Keep the entire original folder. An existing native library beside the app takes priority. Start Docker Desktop first if you already use a Docker library. Reuse the same Compose project folder. If Docker is unavailable, decline the separate native library prompt to avoid seeing an empty playlist.
 
@@ -65,7 +69,7 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 ## Your first stream
 
-With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. Select **Add your first video** when you’re ready to use your own recording. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
+With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
 
 For a rehearsal with your own recording, use a short MP4 you have permission to broadcast. Select **Test privately** in either dashboard mode to play your playlist without sending it to a platform.
 

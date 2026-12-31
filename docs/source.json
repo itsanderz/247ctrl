@@ -201,6 +201,7 @@
   "bin/desktop.mjs",
   "desktop/build-deb.sh",
   "desktop/check.py",
+  "desktop/first-play.py",
   ".github/workflows/desktop.yml",
   "desktop/app/package.json",
   "desktop/app/package-lock.json",

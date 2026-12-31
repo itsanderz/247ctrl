@@ -1077,6 +1077,14 @@ const server=http.createServer(async(req,res)=>{
   if(url==='/api/upload'){
     check(!busy,'Wait for the current transfer.')
     const preset=req.headers['x-prepare']||'original'
+    // The welcome screen promises a private first clip. A stale chooser
+    // must never stage a recording in an existing or active channel.
+    if('x-first-review' in req.headers){
+      check(preset==='conform'&&req.headers['x-first-review']===review()&&
+       !jobs.length&&!state.videos.length&&!state.outputs.length&&!state.live&&
+       !pilot.enabled()&&!fs.existsSync(dir+'/.upload.json'),
+       'Your channel changed. No file was added. Review the control room before uploading.')
+    }
     check(['original','1080','720','conform'].includes(preset),'Unknown preparation mode.')
     check(preset==='original'||preset==='conform'||(!jobs.length&&!pilot.enabled()),'Stop playout and pause Autopilot before conversion.')
     const size=Number(req.headers['content-length']);check(size>0&&size<=10e9,'Choose an MP4 up to 10 GB.')
@@ -1096,10 +1104,10 @@ const server=http.createServer(async(req,res)=>{
         if(needsConform(info,targetProfile)){
           check(!jobs.length&&!pilot.enabled(),'Stop playout and pause Autopilot before auto-conforming a mismatched video.')
           void conformJob(id,name,path,targetProfile)
-          return json({ok:true,conforming:true},202)
+          return json({ok:true,conforming:true,id},202)
         }
         await register(id,name,path,null,hash.digest('hex'))
-        return json({ok:true,conforming:false})
+        return json({ok:true,conforming:false,id})
       }
       if(preset!=='original'){
         void optimize(id,name,path,preset)

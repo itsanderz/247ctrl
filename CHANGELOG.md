@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New channels can play a short recording privately from the first screen. Choosing a file adds a copy, prepares it and starts a private test. A sample works without a recording. On Windows, one prompt covers both downloads when Node.js and FFmpeg are missing.
+
 - Regression checks now exercise installer interruptions and streaming recovery locally. A single manually confirmed major-release workflow covers the paid two-server test.
 
 - After a reboot, guided setup restores a pending certificate retry before downloading packages. Waiting for the issuer no longer uses up the installer's restart allowance.

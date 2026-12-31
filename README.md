@@ -8,12 +8,16 @@ Run a 24/7 channel on Twitch or YouTube from your own recordings. Preview your p
 
 ## Quick start
 
+For a private first run, have a short MP4 with sound handy. You can also use the built-in sample without a recording, account or stream key.
+
 | Computer | Download | First launch |
 | --- | --- | --- |
 | Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract All, then double-click `Start 247.cmd` |
 | Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
 | Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
 | Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.9.5/247-product.zip) | Extract and double-click `Start 247.command` |
+
+Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted. When Mission Control opens, choose **Try private demo** or add a video and select **Test privately**. In the latest source, **Choose & play privately** combines those two steps for a new playlist.
 
 [First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.9.5)
 
@@ -28,7 +32,7 @@ node bin/247.mjs doctor
 npm start
 ```
 
-Open [Mission Control](http://127.0.0.1:3247/dashboard) and select **Try private demo**. This plays a sample clip. Add a video you own and select **Test privately** to preview your playlist. Add your Twitch or YouTube stream key and review your destination when you’re ready to go live.
+Open [Mission Control](http://127.0.0.1:3247/dashboard). Select **Choose & play privately** to save a copy of your clip and start a private loop. Unmute the preview to check sound. Select **Stop test** when done.
 
 ## Choose a host
 

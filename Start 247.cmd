@@ -1,6 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "ARCHIVE="
+set "SETUP_MEDIA_APPROVED="
 title 247ctrl - Local setup
 cd /d "%~dp0" || exit /b 1
 echo.
@@ -14,11 +15,14 @@ set "PATH=%TOOLS%\node-v22.24.0-win-x64;%PATH%"
 node -e "process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)" >nul 2>&1 && goto launch
 if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 goto arch
 echo.
-echo   247ctrl needs Node.js to run. Download the private copy for your user account?
-echo   About 35 MB from nodejs.org. No administrator password is needed.
+echo   Let's set up the playback tools for 247ctrl.
+echo   We need Node.js from nodejs.org and, if missing, FFmpeg from GyanD on GitHub.
+echo   Up to about 155 MB for your account. No administrator password needed.
 if "%SETUP_ACCEPT_DOWNLOADS%"=="1" goto download
-choice /c YN /n /m "  Download now? [Y/N] "
+choice /c YN /n /m "  Press Y to download and verify these tools, or N to cancel. "
 if errorlevel 2 goto cancelled
+if not errorlevel 1 goto cancelled
+set "SETUP_MEDIA_APPROVED=1"
 :download
 if not exist "%TOOLS%" mkdir "%TOOLS%" || goto storage
 set "ARCHIVE=%TOOLS%\node-%RANDOM%-%RANDOM%.zip"

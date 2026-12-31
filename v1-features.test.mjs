@@ -310,6 +310,8 @@ test('Live server end-to-end: encrypted preset output, Auto-Conform upload, Stin
   body:fs.readFileSync(mismatched)
  })
  assert.equal(upRes.status,202)
+ const pendingUpload=await upRes.json()
+ assert.equal(pendingUpload.conforming,true)
  // Wait for background conform to finish
  let st
  for(let i=0;i<60;i++){
@@ -318,6 +320,7 @@ test('Live server end-to-end: encrypted preset output, Auto-Conform upload, Stin
   await new Promise(r=>setTimeout(r,250))
  }
  assert.equal(st.videos.length,2,'Auto-conformed mismatched clip must join playlist cleanly')
+ assert.equal(pendingUpload.id,st.videos[1].id)
  assert.equal(st.videos[0].profile,st.videos[1].profile)
 
  // Open viewer poll, cast public vote, apply winner

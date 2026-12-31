@@ -19,7 +19,7 @@ function run(cmd,args,visible=false){
 async function approve(question){
  if(env.SETUP_ACCEPT_DOWNLOADS==='1')return true
  const rl=createInterface({input:process.stdin,output:process.stdout})
- try{return /^y(es)?$/i.test((await rl.question('  '+question+' [y/N] ')).trim())}
+ try{return /^y(es)?$/i.test((await rl.question('  '+question+' [y/N] then Enter: ')).trim())}
  finally{rl.close()}
 }
 async function ready(){
@@ -36,7 +36,8 @@ async function ready(){
 }
 function openDashboard(){
  say('Ready  /  '+url+'/dashboard')
- say('Select Try private demo for a sample clip or Test privately for your playlist. Add your stream key to go live.')
+ say('On a new channel, choose a short video or select Try private demo.')
+ say('Private tests run without a stream key and never send to destinations.')
  if(env.NO_BROWSER==='1')return
  const [cmd,...args]=windows?['rundll32.exe','url.dll,FileProtocolHandler']:['xdg-open']
  const child=spawn(cmd,[...args,url+'/dashboard'],{stdio:'ignore'})
@@ -61,7 +62,7 @@ async function media(){
  env.PATH=path.join(tools,name,'bin')+path.delimiter+env.PATH
  if(hasMedia())return true
  say('FFmpeg prepares your videos and checks playback. Download size is about 120 MB.')
- if(!await approve('Install FFmpeg for this user from GyanD on GitHub?'))return false
+ if(env.SETUP_MEDIA_APPROVED!=='1'&&!await approve('Install FFmpeg for this user from GyanD on GitHub?'))return false
  fs.mkdirSync(tools,{recursive:true})
  const tmp=fs.mkdtempSync(path.join(tools,'setup-'))
  const zip=path.join(tmp,'video.zip')
@@ -108,7 +109,7 @@ async function start(){
  await import('../server.js')
  for(let i=0;i<40;i++){
   if(await ready()){
-   say('Keep this window open while streaming. Press Ctrl+C here to stop.')
+   say('Keep this window open during playback. Press Ctrl+C here to stop.')
    openDashboard()
    return
   }

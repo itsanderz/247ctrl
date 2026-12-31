@@ -135,13 +135,17 @@ function launchView(s,uploading){
 }
 document.querySelector('#demoAdd').onclick=()=>{
  $('#demoPlayer').close()
- if(document.body.classList.contains('channelMode'))$('#cmAdd').click()
+ if(document.body.classList.contains('channelMode')){
+  if($('#cmWelcome')&&!$('#cmWelcome').hidden)$('#cmFirstPick').click()
+  else $('#cmAdd').click()
+ }
  else $('#pickFile').click()
 }
 document.querySelector('#sample').onclick=async()=>{
  const dialog=$('#demoPlayer'),video=dialog.querySelector('video')
  if(trying){dialog.showModal();return}
  trying=true
+ $('#demoAdd').textContent=$('#cmWelcome')&&!$('#cmWelcome').hidden?'Choose & play privately':'Add your first video'
  $('#demoAdd').hidden=true
  $('#demoResult').textContent='Generating a three-second clip and checking two passes…'
  dialog.showModal()

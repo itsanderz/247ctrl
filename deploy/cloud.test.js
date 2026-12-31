@@ -308,9 +308,15 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const demo=await post('rehearse')
  assert.equal(demo.status,200)
  const mp4=Buffer.from((await demo.json()).clip,'base64')
- assert.equal((await post('upload',mp4,{'X-Name':'First.mp4','X-Prepare':'conform'})).status,200)
- assert.equal((await state()).videos.length,1)
- assert.equal((await post('start',JSON.stringify({test:true}))).status,200)
+ const first=await post('upload',mp4,{'X-Name':'First.mp4','X-Prepare':'conform','X-First-Review':(await state()).review})
+ assert.equal(first.status,200)
+ const {id}=await first.json()
+ const saved=await state()
+ assert.deepEqual(saved.videos.map(v=>v.id),[id])
+ const preview=await send('/video/'+id,{headers:{...headers,Range:'bytes=0-15'}})
+ assert.equal(preview.status,206)
+ assert.deepEqual(Buffer.from(await preview.arrayBuffer()),mp4.subarray(0,16))
+ assert.equal((await post('start',JSON.stringify({test:true,review:saved.review}))).status,200)
  // Ubuntu's stream-copy mode can report out_time_us without frame counters.
  // Require progress across samples, including a full pass through the demo.
  let playing,advanced=false
