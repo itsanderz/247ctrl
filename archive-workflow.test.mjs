@@ -119,11 +119,20 @@ test('private review during playout preserves originals and approves only the pr
  assert.equal((await send('prepare',{rate:2500})).created,3)
  assert.equal((await send('prepare',{rate:2500})).reused,3)
  await api('start',{test:true})
- await delay(2200)
- const multi=await api('state')
- assert.equal(multi.jobs.length,2)
- assert.ok(multi.jobs.every(j=>j.frame>0&&j.retries===0))
- assert.equal(multi.queueEditable,true)
+ // FFmpeg reports its first progress sample independently for each publisher.
+ const deadline=performance.now()+8000
+ let multi
+ for(;;){
+  multi=await api('state')
+  assert.equal(multi.jobs.length,2)
+  for(const job of multi.jobs)assert.equal(job.retries,0)
+  if(multi.queueEditable&&multi.jobs.every(job=>job.frame>0))break
+  assert.ok(performance.now()<deadline,JSON.stringify({
+   queueEditable:multi.queueEditable,
+   publishers:multi.jobs.map(({status,frame,retries})=>({status,frame,retries}))
+  }))
+  await delay(100)
+ }
  const poll=await api('audience/poll',{auto:true})
  await api('public/vote',{choice:2})
  await api('audience/apply',{})
