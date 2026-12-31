@@ -796,8 +796,8 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await assert.rejects(api('start',{}),/Stop playout/)
  await until(s=>s.jobs[0]?.status==='retrying')
  let frames=0,bright=false
- function receiver(){
-  const sink=ff(...listen,'-analyzeduration','200000','-i',out,'-vf','scale=2:2,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1')
+ function receiver(url=out){
+  const sink=ff(...listen,'-analyzeduration','200000','-i',url,'-vf','scale=2:2,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1')
   sink.stdout.on('data',b=>{frames+=b.length/4;bright=b.at(-1)>120})
   return sink
  }
@@ -859,7 +859,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  // A fresh receiver must decode video after an established connection
  // drops, without resetting the other publisher or relying on old frames.
  frames=0
- receiver()
+ const recovered=receiver()
  await until(s=>frames>5&&s.jobs[0]?.status==='running'&&s.jobs[0].recoveredAt>interrupted.recoveredAt)
  const resumed=(await api('state')).jobs
  assert.ok(resumed[0].retries>interrupted.retries)
@@ -873,6 +873,12 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await api('remove',{id:white.id})
  await api('drop',{id:(await api('state')).outputs[1].id})
  if(!process.env.MEDIAMTX){t.diagnostic('Set MEDIAMTX for live switching checks');return}
+ // A gracefully closed RTMP socket can still occupy the recovery port on
+ // Linux. Drain the decoder and isolate standby from that connection.
+ if(recovered.exitCode===null&&recovered.signalCode===null)await once(recovered,'close')
+ const standbyURL='rtmp://127.0.0.1:33246/live/private-standby'
+ await api('drop',{id:firstId})
+ await api('output',{name:'standby',url:standbyURL})
  fs.writeFileSync(dir+'/mtx.yml','rtsp: false\nrtmpAddress: 127.0.0.1:33255\nhls: false\nwebrtc: false\nsrt: false\nmoq: false\npaths:\n  all_others:\n')
  child(process.env.MEDIAMTX,[dir+'/mtx.yml'])
  const send=()=>ff('-re','-stream_loop','-1','-i',dir+'/white.mp4','-c','copy','-f','flv',live)
@@ -899,7 +905,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await until(s=>!s.jobs.length)
  restoredFeed.kill('SIGKILL')
  frames=0
- const sink=receiver()
+ const sink=receiver(standbyURL)
  await pause(400)
  await assert.rejects(api('start',{standby:true}),/manual local test/)
  await api('start',{test:true,standby:true})
