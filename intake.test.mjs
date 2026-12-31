@@ -34,6 +34,20 @@ test('Resume after restart, reject offset conflicts, torn writes and corruption'
  resumed.expire()
  assert.equal(fs.existsSync(part),false)
 })
+test('Read-ahead advances across skipped ticks and wraps back to the first clip',async t=>{
+ const list=Array.from({length:4},(_,i)=>({id:randomUUID(),duration:20,digest:String(i),size:8}))
+ let now=0,tick
+ t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {unref(){}}})
+ const files=[]
+ t.mock.method(fs.promises,'open',async file=>{
+  files.push(file)
+  return {read:async()=>{},close:async()=>{}}
+ })
+ const stop=prefetch('mock',list,()=>true,()=>now)
+ for(now of [9999,10000,18000,51000,61000,70000,80000,90000])await tick()
+ stop()
+ assert.deepEqual(files,[1,3,0,1].map(i=>'mock/'+list[i].id+'.mp4'))
+})
 test('Read-ahead respects boundaries and never edits media',async t=>{
  const dir=temp(t),videos=[1,2].map(i=>({id:randomUUID(),duration:8,digest:String(i),size:20}))
  const file=dir+'/'+videos[1].id+'.mp4'

@@ -128,6 +128,7 @@
   "public/watch.js",
   "public/remote.html",
   "public/remote.js",
+  "public/state.js",
   "public/channel-mode.js",
   "public/channel-mode.css",
   "deploy/coolify.yaml",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Archive scans now check up to three files at once. Large library copies run in the background, and dashboard and phone refreshes reuse unchanged library data.
+- The guide, timed cues and ratings follow the playing queue through Autopilot runs and playlist edits. The guide marks estimated positions and withholds the current episode when readers disagree.
+- The phone remote can move an episode to the front in one request. Limited playlists and read-ahead avoid repeated scans of the archive.
 - Preview older pending queue files with `247 cleanup-queues`. Stop all servers using the library and add `--apply` to remove verified files older than eight days.
 - Large playlists build their TV guide faster. Repeated dashboard updates reuse unchanged activity logs and shopping QR codes, and uploads and streaming need fewer temporary buffers.
 - After a forced shutdown, the private server clears abandoned temporary playlists on restart and restores scheduled changes from saved state.

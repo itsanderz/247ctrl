@@ -9,7 +9,7 @@ import {symptoms} from './continuity.mjs'
 import {caller} from './links.mjs'
 import {supervise,verify,dueReceiver} from './supervisor.js'
 import {createRelay} from './relay.js'
-import {temporaryPlaylist,removePlaylist,reclaimPlaylists} from './playlists.mjs'
+import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './playlists.mjs'
 import {createVault} from './vault.mjs'
 import {conform,probeAny,needsConform} from './conform.mjs'
 import {createBus} from './bus.mjs'
@@ -76,6 +76,7 @@ state.cues??={}
 state.epgBlocks??=DEFAULT_BLOCKS
 state.rotator??=defaultRotatorState()
 const pairing=hosted?null:createRemotePairing({dir,vault})
+let libraryRevision=randomUUID(),pollReview
 let broadcastStartedAt=0
 let chatHub=null,chatHubStatus={twitch:'',kick:'',youtube:''},chatVoterStatus=''
 const rotator=hosted?null:createSponsorRotator({
@@ -83,7 +84,7 @@ const rotator=hosted?null:createSponsorRotator({
  getSettings:()=>state.settings,
  getShortBase:()=>origin||'',
  onSave:()=>save(),
- onChange:()=>{if(bus?.count('public'))bus.emit('public','guide',audience.guide());bus?.emit('admin','state',{at:Date.now()})}
+ onChange:()=>{if(bus?.count('public'))sendGuide(audience.guide(),false);bus?.emit('admin','state',{at:Date.now()})}
 })
 const audience=hosted?null:createAudience({
  getState:()=>({
@@ -94,9 +95,8 @@ const audience=hosted?null:createAudience({
   shortBase:origin||'',
   mode:jobs.length?(testing?'test':'broadcast'):'idle',
   encoreLive:Boolean(pilot?.view?.()?.status?.includes('Creator live')),
-  source:relay?.state?.source||'playlist',
-  clipPosition:relay?.state?.clip?.position||1,
-  remainingMs:relay?.state?.clip?.remainingMs??null,
+  ...playback(),
+  libraryRevision,
   videos:state.videos,
   ratings:state.ratings,
   cues:state.cues,
@@ -111,8 +111,21 @@ const audience=hosted?null:createAudience({
  }),
  getRotatorCue:()=>rotator?.currentActive()||null,
  onRateSave:(videoId,rec)=>{state.ratings[videoId]=rec;save()},
- onChange:g=>{bus?.emit('public','guide',g);bus?.emit('admin','state',{at:Date.now()})}
+ onChange:g=>{if(bus?.count('public'))sendGuide(g,false);bus?.emit('admin','state',{at:Date.now()})}
 })
+// One clock check for all connected viewers. A reaction or poll update
+// doesn't require every viewer to download another 24-hour schedule.
+let lastGuide
+function sendGuide(g,scheduleChanged=true,clockTick=false){
+ const now=g.nowPlaying
+ const changed=scheduleChanged||!lastGuide||lastGuide.mode!==g.mode||lastGuide.live!==g.liveSource||
+  lastGuide.id!==now?.id||lastGuide.elapsed>now?.elapsedSec
+ const cue=g.activeCue?.id
+ const minutes=Math.ceil((now?.remainingMs||0)/60000)
+ const emit=changed||!clockTick||cue!==lastGuide?.cue||minutes!==lastGuide?.minutes||g.encoreLive!==lastGuide?.encore
+ lastGuide={mode:g.mode,live:g.liveSource,id:now?.id,elapsed:now?.elapsedSec,cue,minutes,encore:g.encoreLive}
+ if(emit)bus.emit('public','guide',changed?g:{...g,epgUnchanged:true})
+}
 function syncChatVoter(){
  if(hosted)return
  const cfg={
@@ -148,11 +161,15 @@ function syncChatVoter(){
  })
 }
 const save=()=>{
+ // Invalidate in-memory views even if writing the new state fails.
+ libraryRevision=randomUUID()
+ pollReview=undefined
  const payload=vault?vault.encryptState(state):state
  fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
  fs.renameSync(file+'.tmp',file)
  bus?.emit('admin','state',{at:Date.now()})
- if(bus?.count('public'))bus.emit('public','guide',audience.guide())
+ // A relay handoff completes its first frame in the same task as the save.
+ if(bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
 }
 syncChatVoter()
 let jobs=[],events=[],busy=false
@@ -238,6 +255,8 @@ function stop(){
  uncache?.()
  if(jobs.length)note('Stop requested.')
  relay?.stop();relay=null
+ activeList=[]
+ directClock=null
  for(const j of [...jobs])j.stop()
 }
 function validURL(value){
@@ -354,7 +373,17 @@ function sendFile(res,path,req){
 }
 let testing=false,standby=null
 let currentQueue='',editable=false,runId=''
+let activeList=[],directClock=null
 const ids=list=>JSON.stringify(list.map(v=>v.id))
+// Only the committed queue can supply a position. A live input or missing
+// progress must never expose cues from a backup reader or an edited draft.
+function playback(){
+ if(!jobs.length)return {source:'idle'}
+ const source=relay?.state.source||'playlist'
+ const clip=relay?(source==='playlist'&&relay.state.backup==='ready'?relay.state.clip:null):directClock?.(jobs)
+ return {source,playout:clip?activeList:[],clipPosition:clip?.position,
+  remainingMs:clip?.remainingMs,estimated:!!clip&&(!relay||clip.estimated)}
+}
 function queueFile(list){
  return list.map(v=>{
   check(!v.quarantined,'A recording failed verification. Remove or restore it and check the library.')
@@ -363,7 +392,8 @@ function queueFile(list){
  }).join('\n')+'\n'
 }
 function canUpdate(){
- return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&currentQueue!==ids(state.videos))
+ return !!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&
+  (activeList.length!==state.videos.length||activeList.some((v,i)=>v.id!==state.videos[i].id)))
 }
 function updateQueue(d,restore=false){
  check(!busy&&(restore||canUpdate())&&d.review===review(),'Queue changed or unavailable. Review it again.')
@@ -384,6 +414,13 @@ function updateQueue(d,restore=false){
    queueFile(list)
    fs.renameSync(path,dir+'/queue.txt')
   },(ok,cancelled)=>{
+   if(ok){
+    activeList=list
+    currentQueue=key
+    pollReview=undefined
+    lastGuide=undefined
+    if(!state.switchPlan&&bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
+   }
    forgetPlan()
    if(!ok)removePlaylist(path,note)
    if(closing)return
@@ -392,7 +429,6 @@ function updateQueue(d,restore=false){
     note('Queue switch cancelled. Check matching encoders and keyframe spacing.','warning')
     return
    }
-   currentQueue=key
    uncache?.()
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
@@ -438,6 +474,15 @@ function review(){
 }
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
+}
+// Only cache display labels. Scan and attachment authorize against fresh roots.
+let rootLabels=[],labelsExpire=0
+function libraryLabels(){
+ if(Date.now()>=labelsExpire){
+  rootLabels=allowedRoots().map(r=>path.basename(r)||'Library')
+  labelsExpire=Date.now()+30000
+ }
+ return rootLabels
 }
 async function rehearsal(){
  const tmp=fs.mkdtempSync(dir+'/.sample-')
@@ -493,8 +538,9 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
      playlist=plan.before.map(id=>byId.get(id))
      check(playlist.length&&playlist.every(Boolean),'Check the scheduled recordings.')
     }else forgetPlan()
+    if(playlist===state.videos)playlist=playlist.slice()
     fs.writeFileSync(dir+'/queue.txt',queueFile(playlist))
-    currentQueue=ids(playlist);runId=randomUUID()
+    currentQueue=ids(playlist);runId=randomUUID();pollReview=undefined
     const recipe=state.pilot?.recipe
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     if(resume&&!test&&!scheduled){state.broadcast=true;save()}
@@ -509,10 +555,12 @@ function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=
      note('Restored scheduled switch.')
     }
     standby=warm||active?{active,session:randomUUID(),snapshot:snapshot(),expected}:null
+    activeList=playlist
+    directClock=relay?null:createPlayoutClock(playlist)
     broadcastStartedAt=test?0:Date.now()
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
     bus?.emit('admin','state',{at:Date.now()})
-    if(bus?.count('public'))bus.emit('public','guide',audience.guide())
+    if(bus?.count('public'))sendGuide(audience.guide())
     uncache?.()
     if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }
@@ -544,7 +592,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
  const json=(o,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(o))}
- const isRemoteSurface=u=>u==='/remote'||u==='/remote.js'||u==='/remote.css'||u==='/icons.js'||u==='/sw.js'||u==='/manifest.webmanifest'||u==='/style.css'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u==='/mark.svg'||u==='/epg.xml'||u==='/api/state'||u==='/api/events'||u==='/api/start'||u==='/api/stop'||u==='/api/move'||u==='/api/queue'||u==='/api/stinger'||u==='/api/cues'||u==='/api/cues/pin'||u==='/api/cues/restore'||u==='/api/affiliate/preview'||u==='/api/sponsors/trigger'||u==='/api/sponsors/clear'||u==='/api/sponsors/config'||u==='/api/sponsors/restore'||u==='/api/hotspots/track'||u==='/api/twitch'||u==='/api/retry'||u==='/api/workflow'||u.startsWith('/api/audience/')
+ const isRemoteSurface=u=>u==='/remote'||u==='/state.js'||u==='/remote.js'||u==='/remote.css'||u==='/icons.js'||u==='/sw.js'||u==='/manifest.webmanifest'||u==='/style.css'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u==='/mark.svg'||u==='/epg.xml'||u==='/api/state'||u==='/api/events'||u==='/api/start'||u==='/api/stop'||u==='/api/move'||u==='/api/queue'||u==='/api/stinger'||u==='/api/cues'||u==='/api/cues/pin'||u==='/api/cues/restore'||u==='/api/affiliate/preview'||u==='/api/sponsors/trigger'||u==='/api/sponsors/clear'||u==='/api/sponsors/config'||u==='/api/sponsors/restore'||u==='/api/hotspots/track'||u==='/api/twitch'||u==='/api/retry'||u==='/api/workflow'||u.startsWith('/api/audience/')
  const isPublicSurface=u=>u==='/watch'||u==='/watch.js'||u==='/icons.js'||u==='/epg.xml'||u==='/style.css'||u==='/mark.svg'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u.startsWith('/api/public/')||u.startsWith('/go/')||u.startsWith('/captions/')
  const isPairSurface=u=>u==='/remote/pair'||u==='/pair.js'||u==='/icons.js'||u==='/remote.css'||u==='/mark.svg'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u==='/api/remote/claim'||u==='/api/remote/poll'
  const isLoopbackPeer=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
@@ -592,7 +640,7 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css','/pseo.css','/tools-pseo.js'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
   if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
-  if(!hosted&&!post&&['/launch.js','/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
+  if(!hosted&&!post&&['/state.js','/launch.js','/intake.js','/workflow.js','/workflow.css'].includes(url))return sendFile(res,'public'+url)
   if(!post&&!origin&&url==='/docs.md')return sendFile(res,'docs/guide.md')
   if(!post&&!origin&&['/docs','/docs/','/docs.css','/docs.js','/dashboard-preview.png'].includes(url)){
     return sendFile(res,url==='/docs'||url==='/docs/'?'public/docs.html':'public'+url)
@@ -747,7 +795,28 @@ const server=http.createServer(async(req,res)=>{
   if(!hosted&&!post&&url==='/api/state'){
     const hasYouTube=state.outputs.some(o=>/youtube\.com/i.test(o.url||''))
     const yt=hasYouTube&&jobs.length&&!testing?youtubeLifecycleStatus(broadcastStartedAt):{warning:false,message:''}
-    return json({alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),review:review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,videos:state.videos.map(({digest,...v})=>v),liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools,settings:state.settings,audience:audience.guide(),epg:audience.epg(),cues:state.cues,rotator:state.rotator,activeSponsor:rotator.currentActive(),ratings:state.ratings,pairedRemotes:pairing.list(),pendingApprovals:pairing.pendingApprovals(),requireRemoteApproval:pairing.requireApproval,chatVoterStatus,chatHubStatus,amazonStorefronts:Object.keys(AMAZON_STOREFRONTS),libraryRoots:allowedRoots().map(r=>r.split('/').at(-1)||r),youtubeWarning:yt.warning?yt.message:''})
+    // The opt-in dashboard clients keep their last complete library. Other
+    // callers still receive a standalone snapshot including all EPG slots.
+    const revision=req.headers['x-247-library']
+    const library=revision===libraryRevision?{}:{
+     videos:state.videos.map(({digest,...v})=>v),ratings:state.ratings,cues:state.cues
+    }
+    return json({
+     ...library,libraryRevision:revision?libraryRevision:undefined,
+     alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(),serverTime:Date.now(),
+     queueEditable:!!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&!busy&&relay.state.backup==='ready'),
+     review:pollReview??=review(),freeBytes:diskFree(),resume,armed:pilot.enabled(),
+     standby:standby?{active:standby.active,session:standby.session,ready:promotionReady()}:null,
+     pausedUpload:fs.existsSync(dir+'/.upload.json'),localOBS:!origin&&bind==='127.0.0.1',
+     mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,
+     liveConfigured:Boolean(state.live),qualityPolicy:state.qualityPolicy||[],relay:relay?.state,
+     outputs:state.outputs.map(({name,id})=>({name,id})),jobs,events:events.slice(0,40),logSaved,tools,
+     settings:state.settings,audience:audience.guide(),epg:revision?{blocks:state.epgBlocks}:audience.epg(),
+     rotator:state.rotator,activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
+     pendingApprovals:pairing.pendingApprovals(),requireRemoteApproval:pairing.requireApproval,
+     chatVoterStatus,chatHubStatus,amazonStorefronts:Object.keys(AMAZON_STOREFRONTS),
+     libraryRoots:libraryLabels(),youtubeWarning:yt.warning?yt.message:''
+    })
   }
   if(!hosted&&!post&&url.startsWith('/video/')){
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
@@ -1129,22 +1198,27 @@ const server=http.createServer(async(req,res)=>{
     check(root,'No configured read-only library folder.')
     const real=resolveSafeLibraryFile(root,d.relPath)
     const id=randomUUID(),destPath=dir+'/'+id+'.mp4'
-    const name=real.split('/').at(-1)||'Library video'
+    const name=path.basename(real)
+    let linked=false,created=false
     busy=true
     try{
       const info=await probeAny(real)
       const targetProfile=state.videos[0]?.profile||null
       if(needsConform(info,targetProfile)){
         check(!jobs.length&&!pilot.enabled(),'Stop playout and pause Autopilot before conforming a mismatched library clip.')
-        fs.copyFileSync(real,destPath)
+        await fs.promises.copyFile(real,destPath,fs.constants.COPYFILE_EXCL)
+        created=true
+        check(!jobs.length&&!pilot.enabled(),'Stop playout and pause Autopilot before conforming a mismatched library clip.')
         void conformJob(id,name,destPath,targetProfile)
         return json({ok:true,conforming:true},202)
       }
-      try{fs.linkSync(real,destPath)}catch{fs.copyFileSync(real,destPath)}
+      try{await fs.promises.link(real,destPath);linked=true}
+      catch{await fs.promises.copyFile(real,destPath,fs.constants.COPYFILE_EXCL)}
+      created=true
       await register(id,name,destPath,null,await digestFile(destPath))
-      return json({ok:true,id,linked:true})
+      return json({ok:true,id,linked})
     }finally{
-      if(!importing){busy=false;if(!state.videos.some(x=>x.id===id))fs.rmSync(destPath,{force:true})}
+      if(!importing){busy=false;if(created&&!state.videos.some(x=>x.id===id))fs.rmSync(destPath,{force:true})}
     }
   }
   if(url==='/api/stop'){
@@ -1292,7 +1366,13 @@ const server=http.createServer(async(req,res)=>{
     note('Restored '+rec.video.name+'.')
     return json({ok:true,video:rec.video})
   }
-  else if(url==='/api/move'&&i>=0){const j=i+(d.down?1:-1);if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]}
+  else if(url==='/api/move'&&i>=0){
+   if(d.front===true)state.videos.unshift(state.videos.splice(i,1)[0])
+   else{
+    const j=i+(d.down?1:-1)
+    if(state.videos[j])[state.videos[i],state.videos[j]]=[state.videos[j],state.videos[i]]
+   }
+  }
   else if(url==='/api/start'){
     if('review' in d||(d.test!==true&&req.headers.origin))check(d.review===review(),'Your channel changed. Review the current sources and destinations again.')
     if('initialOutputs' in d)check(d.confirm===true&&d.initialOutputs!==null,'Confirm the initial output selection.')
@@ -1314,7 +1394,10 @@ server.listen(port,bind,()=>{
     if(due)sampleReceiver(due)
    }
   }catch{note('Receiver check unavailable. Publishing continues.','warning')}}
-  const watchIncidents=setInterval(()=>{if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)},1000)
+  const watchIncidents=setInterval(()=>{
+   if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)
+   if(bus.count('public'))sendGuide(audience.guide(),false,true)
+  },1000)
   watchIncidents.unref()
   interval=setInterval(tick,5000)
   tick()

@@ -6,6 +6,7 @@ const SHELL=[
  '/remote',
  '/remote.css',
  '/remote.js',
+ '/state.js',
  '/icons.js',
  '/mark.svg',
  '/manifest.webmanifest',

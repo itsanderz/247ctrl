@@ -52,6 +52,8 @@ export function buildEpg({
  blocks=DEFAULT_BLOCKS,
  ratings={},
  cuesByVideo={},
+ committed=false,
+ onAir=true,
  clipPosition=1,
  remainingMs=null,
  now=Date.now(),
@@ -73,14 +75,17 @@ export function buildEpg({
   const hour=new Date(cursor).getHours()
   const block=blockForHour(activeBlocks,hour)
   let video
-  if(step===0){
-   video=videos[startIdx]
+  if(step===0||committed){
+   // Daypart rules are draft projections. They cannot reorder a running queue.
+   video=videos[(startIdx+step)%videos.length]
   }else{
    if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo))
    const ordered=orders.get(block.rule)
    video=ordered[(startIdx+step)%ordered.length]
   }
-  const durMs=step===0&&remainingMs!=null&&remainingMs>1000?remainingMs:Math.max(15000,Math.round((video.duration||60)*1000))
+  const durMs=committed
+   ?Math.max(1,step===0&&remainingMs!=null?remainingMs:Math.round(video.duration*1000))
+   :step===0&&remainingMs>1000?remainingMs:Math.max(15000,Math.round((video.duration||60)*1000))
   const r=ratings[video.id]
   const cues=cuesByVideo[video.id]||[]
   let productCount=0,chapterCount=0
@@ -90,7 +95,7 @@ export function buildEpg({
   }
   slots.push({
    index:step,
-   live:step===0,
+   live:onAir&&step===0,
    videoId:video.id,
    title:video.name,
    blockId:block.id,
@@ -125,11 +130,13 @@ export function renderXmltv(epg){
   `  <channel id="${id}"><display-name>${xmlEsc(epg.channelName)}</display-name></channel>`
  ]
  for(const s of epg.slots){
+  const start=xmltvDate(s.startMs),stop=xmltvDate(s.endMs)
+  if(start===stop)continue // XMLTV has whole-second precision.
   const descParts=[`Block: ${s.blockName}`]
   if(s.rating)descParts.push(`Community rating: ${s.rating.avg}/5 (${s.rating.count} ratings)`)
   if(s.productCount)descParts.push(`${s.productCount} featured shopping drop(s)`)
   lines.push(
-   `  <programme start="${xmltvDate(s.startMs)}" stop="${xmltvDate(s.endMs)}" channel="${id}">`,
+   `  <programme start="${start}" stop="${stop}" channel="${id}">`,
    `    <title lang="en">${xmlEsc(s.title)}</title>`,
    `    <category lang="en">${xmlEsc(s.blockName)}</category>`,
    `    <desc lang="en">${xmlEsc(descParts.join(' · '))}</desc>`,

@@ -18,6 +18,13 @@ test('versioned data only, deterministic shuffle and non-mutating queue',()=>{
  assert.deepEqual(select({...recipe,order:'recent',limit:2},a,now),[4,3])
  const shuffled=()=>select({...recipe,order:'shuffle'},a,now)
  assert.deepEqual(shuffled(),shuffled())
+ for(const limit of [0,1,2,4,500]){
+  for(const [order,expected] of [['playlist',a],['recent',[4,3,2,1]],['shuffle',shuffled()]]){
+   const list=select({...recipe,order,limit},a,now)
+   assert.deepEqual(list,expected.slice(0,limit||undefined))
+   assert.notEqual(list,a)
+  }
+ }
  assert.deepEqual(shuffled().sort(),a)
  assert.deepEqual(a,[1,2,3,4])
 })

@@ -154,13 +154,28 @@ function updateAffPreview(){
 $('dUrl')?.addEventListener('input',updateAffPreview)
 $('dIsAff')?.addEventListener('change',updateAffPreview)
 
+function currentClip(s){
+ return s.jobs?.length?s.audience?.nowPlaying??null:s.videos?.[0]
+}
+
+async function switchQueue(id,index,when){
+ if(!currentClip(state)||state.queueEditable===false)throw Error('Wait for an editable playlist to play.')
+ if(state.libraryRevision)await api('move',{id,front:true})
+ else for(let i=index;i>0;i--)await api('move',{id}) // Older hosts move one place at a time.
+ const updated=await refresh()
+ if(updated?.videos?.[0]?.id!==id)throw Error('Queue changed. Refresh and try again.')
+ if(!updated.queueChanged)throw Error('That queue is already playing.')
+ await api('queue',{when,review:updated.review})
+}
+
+let lastQueue
 // Render live state across all 5 tabs
 function render(s){
  state=s
  const running=s.jobs?.length>0
  const healthy=s.jobs?.filter(j=>j.status==='running').length||0
  const warn=s.jobs?.some(j=>j.status!=='running'||j.issues?.length||j.degraded)||s.relay?.quality?.holding
- const nowClip=s.videos?.[Math.max(0,(s.relay?.clip?.position||1)-1)]
+ const nowClip=currentClip(s)
 
  // Top Bar Tally with Colorblind-Safe Geometric Shapes (Circle=Live, Diamond=Rehearsal, Triangle=Warn, Square=Idle)
  $('topName').textContent=s.settings?.channelName||'247ctrl'
@@ -173,7 +188,8 @@ function render(s){
 
  // Tab 1: On Air Monitor
  $('airMode').textContent=running?(s.mode==='test'?'Local only':healthy+'/'+s.outputs.length+' live'):'Standby'
- $('airNow').textContent=nowClip?nowClip.name:'No shows queued yet'
+ $('airNow').textContent=nowClip?nowClip.name:!running?'No shows queued yet':
+  s.audience?.liveSource||s.relay?.source==='live'?'Live input':'Current clip unknown'
  const empty=!running&&!s.videos?.length
  $('firstReplay').hidden=!empty||!!s.importing
  $('tileTest').closest('.tileGrid').hidden=empty
@@ -207,51 +223,53 @@ function render(s){
  $('tileTest').disabled=running||s.armed||!s.tools||!!s.importing||!s.videos?.length
  $('tileLive').disabled=running||s.armed||!s.tools||!!s.importing||!s.videos?.length||!s.outputs?.length
  $('tileLiveSub').textContent=s.outputs?.length?s.outputs.length+' output(s) ready':'Add output in Studio'
- $('tileNext').disabled=!running||s.videos?.length<2
+ const editable=running&&!!nowClip&&s.queueEditable!==false
+ $('tileNext').disabled=!editable||!s.audience?.upNext?.length
  $('tileBumper').disabled=!s.videos?.length||!!s.importing
  $('slideStop').hidden=!running&&!s.armed
  $('a11yStopBtn').hidden=!running&&!s.armed
  if(!running&&!s.armed){$('a11yStopBtn').dataset.armed='';$('a11yStopBtn').textContent='Tap to Stop Stream (Accessible Fallback)'}
 
  // Tab 2: Queue
- const qList=$('qList');qList.replaceChildren()
- if(!s.videos?.length){
-  const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
-  qList.append(p)
- }else{
-  s.videos.forEach((v,i)=>{
-   const isNow=nowClip&&v.id===nowClip.id&&running
-   const row=document.createElement('div');row.className='nItem'+(isNow?' active':'')
-   const cCnt=(s.cues?.[v.id]||[]).length
-   row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
-   const st=row.querySelector('strong')
-   if(isNow)st.append(ico('play',11),document.createTextNode(' '))
-   st.append(document.createTextNode(v.name))
-   const sm=row.querySelector('small')
-   sm.append(document.createTextNode(Math.round(v.duration)+'s'+(cCnt?' · '+cCnt+' drop(s)':'')))
-   if(s.ratings?.[v.id])sm.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+s.ratings[v.id].avg.toFixed(1)))
-   const btns=row.querySelector('.nItemBtns')
-   if(i>0){
-    const up=document.createElement('button');up.className='miniBtn';up.textContent='↑'
-    up.onclick=async()=>{buzz(8);await api('move',{id:v.id});toast('Moved up');refresh()}
-    btns.append(up)
-    if(running){
-     const play=document.createElement('button');play.className='miniBtn accent';play.textContent='Next'
-     play.onclick=async()=>{
-      buzz(15)
-      try{
-       let pos=i
-       while(pos>0){await api('move',{id:v.id});pos--}
-       await refresh()
-       await api('queue',{when:'end',review:state.review})
-       toast('Queued “'+v.name+'” after this clip!')
-      }catch(e){toast(e.message)}
+ const queueKey=s.libraryRevision&&JSON.stringify([s.libraryRevision,running,editable,running&&nowClip?.id])
+ if(!queueKey||queueKey!==lastQueue){
+  const qList=$('qList');qList.replaceChildren()
+  if(!s.videos?.length){
+   const p=document.createElement('p');p.className='nSub';p.textContent='Queue is empty. Tap + Twitch VOD above or drop MP4s in Studio.'
+   qList.append(p)
+  }else{
+   s.videos.forEach((v,i)=>{
+    const isNow=nowClip&&v.id===nowClip.id&&running
+    const row=document.createElement('div');row.className='nItem'+(isNow?' active':'')
+    const cCnt=(s.cues?.[v.id]||[]).length
+    row.innerHTML='<div class="nItemMeta"><strong></strong><small></small></div><div class="nItemBtns"></div>'
+    const st=row.querySelector('strong')
+    if(isNow)st.append(ico('play',11),document.createTextNode(' '))
+    st.append(document.createTextNode(v.name))
+    const sm=row.querySelector('small')
+    sm.append(document.createTextNode(Math.round(v.duration)+'s'+(cCnt?' · '+cCnt+' drop(s)':'')))
+    if(s.ratings?.[v.id])sm.append(document.createTextNode(' · '),ico('starFill',10),document.createTextNode(' '+s.ratings[v.id].avg.toFixed(1)))
+    const btns=row.querySelector('.nItemBtns')
+    if(i>0){
+     const up=document.createElement('button');up.className='miniBtn';up.textContent='↑'
+     up.onclick=async()=>{buzz(8);await api('move',{id:v.id});toast('Moved up');refresh()}
+     btns.append(up)
+     if(editable&&!isNow){
+      const play=document.createElement('button');play.className='miniBtn accent';play.textContent='Next'
+      play.onclick=async()=>{
+       buzz(15)
+       try{
+        await switchQueue(v.id,i,'end')
+        toast('Requested “'+v.name+'” after this clip.')
+       }catch(e){toast(e.message)}
+      }
+      btns.append(play)
      }
-     btns.append(play)
     }
-   }
-   qList.append(row)
-  })
+    qList.append(row)
+   })
+  }
+  lastQueue=queueKey
  }
 
  // Tab 3: Sponsor Rotator + Live Shopping Drops & Spatial Hotspots
@@ -398,11 +416,21 @@ function render(s){
  }
 }
 
-async function refresh(){
+let latestRefresh
+function refresh(){
+ latestRefresh=refreshState(++stateRequest)
+ return latestRefresh
+}
+async function refreshState(request){
  try{
-  const r=await fetch('/api/state')
-  if(r.ok){updateOfflineBanner(false);render(await r.json());if(readQueue().length)void flushOfflineQueue()}
+  const snapshot=await readState(request)
+  if(request!==stateRequest)return latestRefresh
+  updateOfflineBanner(false)
+  render(snapshot)
+  if(readQueue().length)void flushOfflineQueue()
+  return snapshot
  }catch{
+  if(request!==stateRequest)return latestRefresh
   updateOfflineBanner(true)
   $('topShape').replaceChildren(ico('shapeTriangle',9))
   $('topState').textContent='Offline';$('topTally').className='tally warn'
@@ -435,10 +463,9 @@ $('confirmGoLive').onclick=async()=>{
 $('tileNext').onclick=async()=>{
  buzz(14)
  try{
-  await api('move',{id:state.videos[1].id})
-  await refresh()
-  await api('queue',{when:'now',review:state.review})
-  toast('Switched to next clip (0 drops)')
+  const id=state.audience.upNext[0].id
+  await switchQueue(id,state.videos.findIndex(v=>v.id===id),'now')
+  toast('Switch requested. Check the on-air monitor.')
  }catch(e){toast(e.message)}
 }
 $('tileBumper').onclick=async()=>{
@@ -500,8 +527,8 @@ $('openDropSheet').onclick=()=>{buzz(10);$('dAffPreview').hidden=true;$('dropShe
 $('dropForm').onsubmit=async e=>{
  e.preventDefault();buzz(16)
  try{
-  const targetVid=state.videos?.[0]?.id
-  if(!targetVid)throw Error('Add at least one video first.')
+  const targetVid=currentClip(state)?.id
+  if(!targetVid)throw Error(state?.jobs?.length?'Wait for a playlist clip to play.':'Add at least one video first.')
   const concept=$('dConcept').value.trim()
   const tracked=await api('hotspots/track',{videoId:targetVid,concept,point:{x:padX,y:padY},atSec:0,durationSec:90})
   const saved=await api('cues',{

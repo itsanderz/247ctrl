@@ -45,14 +45,10 @@ async function action(path,body={},upload=false){
  $('#info').textContent='';await refresh();schedulePoll();return true
  }catch(e){$('#info').textContent=e.message;return false}
 }
-let stateRequest=0
 async function refresh(){
  const request=++stateRequest
  try{
- const response=await fetch('/api/state')
- if(request!==stateRequest)return
- if(!response.ok)throw Error('State unavailable')
- const snapshot=await response.json()
+ const snapshot=await readState(request)
  if(request!==stateRequest)return
  data=snapshot
  const {videos,outputs,jobs,tools,events}=data,running=jobs.length>0,busy=running||!!data.importing||uploading
@@ -133,7 +129,7 @@ async function refresh(){
  $('#logWarning').hidden=data.logSaved
  paintCanvas(r,healthy)
  paintLog(events)
- const signature=JSON.stringify([videos,outputs,busy,!!data.armed,!!data.importing,uploading]);if(signature===last)return;last=signature
+ const signature=JSON.stringify([data.libraryRevision||videos,outputs,busy,!!data.armed,!!data.importing,uploading]);if(signature===last)return;last=signature
  $('#videos').replaceChildren();$('#outputs').replaceChildren()
  videos.forEach(({id,name,duration,size},i)=>{
  const preview=el('button',name+' · '+Math.round(duration)+'s · '+(size/1e6).toFixed(1)+' MB',()=>{$('#clipPlayer video').src='/video/'+id;setupTrim(id,duration,busy||data.armed);$('#clipPlayer').showModal()})

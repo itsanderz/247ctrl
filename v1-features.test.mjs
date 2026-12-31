@@ -130,6 +130,46 @@ test('Dead-Air Pruner detects silence pauses and computes active kept ranges',{t
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })
 
+test('Concurrent library scans share three probes and preserve order, limits and unreadable entries',{timeout:5000},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'247-archive-'))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const names=['a.mp4','b.mov','c.mkv','d.WEBM','e.mp4']
+ for(const name of names)fs.writeFileSync(path.join(root,name),'clip')
+ fs.writeFileSync(path.join(root,'0.mp4'),'')
+ fs.writeFileSync(path.join(root,'0.txt'),'ignore')
+ fs.mkdirSync(path.join(root,'0.mov'))
+ const full=Promise.withResolvers(),second=Promise.withResolvers()
+ let active=0,peak=0
+ const visited=[]
+ async function probe(file){
+  const name=path.basename(file)
+  visited.push(name)
+  peak=Math.max(peak,++active)
+  try{
+   if(active===3)full.resolve()
+   await full.promise
+   // The first clip must finish after the second, even on a fast filesystem.
+   if(name===names[0])await second.promise
+   await new Promise(resolve=>setTimeout(resolve,15))
+   if(name===names[1]){second.resolve();throw Error('Unreadable')}
+   return {duration:7.7,profile:name===names[2]?'other':'target',compatible:true}
+  }finally{active--}
+ }
+ const scans=await Promise.all([4,3].map(n=>scanLibraryRoot(root,'target',n,probe)))
+ assert.equal(peak,3)
+ assert.equal(active,0)
+ assert.equal(visited.length,7)
+ for(const [i,scan] of scans.entries()){
+  assert.equal(scan.count,4-i)
+  assert.deepEqual(scan.files.map(f=>f.name),names.slice(0,4-i))
+  assert.deepEqual(scan.files[0],{name:'a.mp4',relPath:'a.mp4',size:4,duration:8,profile:'target',compatible:true})
+  assert.deepEqual(scan.files[1],{name:'b.mov',relPath:'b.mov',size:4,duration:0,profile:null,compatible:false,unreadable:true})
+  assert.equal(scan.files[2].compatible,false)
+ }
+ assert.equal((await scanLibraryRoot(root,null,0,probe)).count,0)
+ assert.equal(visited.length,7)
+})
+
 test('Read-only library blocks path traversal and edge cache enforces LRU eviction',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-lib-'))
  const root=path.join(dir,'vault')

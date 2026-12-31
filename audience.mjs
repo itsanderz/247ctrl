@@ -19,10 +19,28 @@ function topFive(videos,ratings){
  return best
 }
 
+// These library-wide summaries are independent of the clip clock, voting,
+// reactions and any manually pinned cue.
+function summarize(s){
+ const topRated=topFive(s.videos||[],s.ratings)
+ let amazon=Boolean(s.settings?.amazonTag)||Object.keys(s.settings?.amazonGeoTags||{}).length>0
+ let affiliate=false
+ if(!amazon){
+  const groups=Object.values(s.cues||{})
+  if(s.rotatorSlots)groups.push(s.rotatorSlots)
+  outer:for(const group of groups)for(const c of Array.isArray(group)?group:[group]){
+   if(c?.affiliate?.network==='amazon'){amazon=true;break outer}
+   if(c?.affiliate?.isAffiliate)affiliate=true
+  }
+ }
+ return {revision:s.libraryRevision,topRated,amazon,affiliate}
+}
+
 // Public /watch TV Guide + Interactive Viewer Poll (!vote 1/2) + Live Content Ratings (!rate 1-5)
 // + Timed Live Shopping / Callout Cues (with QR) + 24-Hour EPG Projection.
 // Exposes zero stream keys, file paths, or admin controls.
 export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
+ let summary
  let poll=null
  let pinnedCue=null
  let pinnedUntil=0
@@ -78,9 +96,9 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
 
  function rate(stars,voterKey,videoId){
   const s=getState()
-  const list=s.videos||[]
+  const list=s.playout??s.videos??[]
   const pos=Math.max(0,(s.clipPosition||1)-1)
-  const target=videoId?list.find(v=>v.id===videoId):(list[pos]||list[0])
+  const target=videoId?s.videos?.find(v=>v.id===videoId):(list[pos]||list[0])
   if(!target)throw Error('No episode available to rate right now.')
   const val=Number(stars)
   if(!Number.isInteger(val)||val<1||val>5)throw Error('Rate between 1 and 5 stars.')
@@ -157,7 +175,9 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   const s=getState()
   return buildEpg({
    channelName:s.channelName||'247ctrl Channel',
-   videos:s.videos||[],
+   videos:s.playout??s.videos??[],
+   committed:s.playout!=null,
+   onAir:s.mode==='broadcast',
    blocks:s.epgBlocks||DEFAULT_BLOCKS,
    ratings:s.ratings||{},
    cuesByVideo:s.cues||{},
@@ -169,7 +189,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
  function guide(){
   const s=getState()
   const pos=Math.max(0,(s.clipPosition||1)-1)
-  const list=s.videos||[]
+  const list=s.playout??s.videos??[]
   const nowClip=list[pos]||list[0]||null
   const upNext=[]
   if(list.length>1){
@@ -194,22 +214,13 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    const elapsedSec=s.remainingMs!=null&&durSec>0?Math.max(0,durSec-(s.remainingMs/1000)):0
    activeCue=activeCueAt(clipCues,elapsedSec,settings,qrOpts)
   }
-  let hasAmazonAffiliate=Boolean(settings.amazonTag)||Object.keys(settings.amazonGeoTags||{}).length>0||activeCue?.affiliate?.network==='amazon'
-  let hasAffiliate=Boolean(activeCue?.affiliate?.isAffiliate)
-  if(!hasAmazonAffiliate){
-   const groups=Object.values(s.cues||{})
-   if(s.rotatorSlots)groups.push(s.rotatorSlots)
-   outer:for(const group of groups)for(const c of Array.isArray(group)?group:[group]){
-    if(c?.affiliate?.network==='amazon'){hasAmazonAffiliate=true;break outer}
-    if(c?.affiliate?.isAffiliate)hasAffiliate=true
-   }
-  }
-  hasAffiliate=hasAffiliate||hasAmazonAffiliate
+  if(!s.libraryRevision||s.libraryRevision!==summary?.revision)summary=summarize(s)
+  const hasAmazonAffiliate=summary.amazon||activeCue?.affiliate?.network==='amazon'
+  const hasAffiliate=summary.affiliate||hasAmazonAffiliate||Boolean(activeCue?.affiliate?.isAffiliate)
   const affiliateDisclosure=hasAmazonAffiliate
    ?'As an Amazon Associate I earn from qualifying purchases.'
    :(hasAffiliate?'Some featured links are paid affiliate links; this channel may earn a commission on qualifying purchases.':'')
   const nowRating=nowClip&&s.ratings?.[nowClip.id]?{avg:s.ratings[nowClip.id].avg,count:s.ratings[nowClip.id].count}:null
-  const topRated=topFive(list,s.ratings)
 
   return {
    channelName:s.channelName||'247ctrl Channel',
@@ -223,6 +234,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    liveSource:s.source==='live',
    nowPlaying:nowClip?{
     id:nowClip.id,name:nowClip.name,duration:Math.round(nowClip.duration||0),
+    estimated:Boolean(s.estimated),
     remainingMs:s.remainingMs??null,
     elapsedSec:s.remainingMs!=null&&Number(nowClip.duration||0)>0?+Math.max(0,Number(nowClip.duration)-(s.remainingMs/1000)).toFixed(1):0,
     hasCaptions:Boolean(nowClip.hasCaptions),
@@ -234,7 +246,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    poll:pollView(),
    activeCue,
    reactions:{...reactions},
-   topRated,
+   topRated:summary.topRated,
    chatVoting:Boolean(s.chatVoting),
    chatPlatforms:Array.isArray(s.chatPlatforms)?s.chatPlatforms:[],
    updatedAt:Date.now()

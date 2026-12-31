@@ -707,7 +707,11 @@
     row.querySelector('small').textContent=(f.size/1e6).toFixed(1)+' MB · '+Math.round(f.duration/60)+'m · '+(f.compatible?'Instant stream-copy':'Auto-Conform ready')
     const btn=document.createElement('button');btn.textContent='Attach';btn.className='small'
     btn.onclick=async()=>{
-     try{await api('library/attach',{relPath:f.relPath,rootIndex:0});$('cmMediaMsg').textContent='Attached '+f.name+' without duplicating files!';await sync()}
+     try{
+      const result=await api('library/attach',{relPath:f.relPath,rootIndex:0})
+      $('cmMediaMsg').textContent=(result.conforming?'Preparing ':result.linked?'Linked ':'Copied ')+f.name
+      await sync()
+     }
      catch(err){$('cmMediaMsg').textContent=err.message}
     }
     row.append(btn);box.append(row)

@@ -108,14 +108,18 @@ export function intake(dir){
 export function prefetch(dir,playlist,alive,clock=()=>performance.now()){
  if(playlist.length<2||playlist.some(v=>!Number.isFinite(v.duration)||v.duration<=0))return
  const period=playlist.reduce((sum,v)=>sum+v.duration,0),start=clock()
- let last='',pending=false
+ // The committed order is stable for the lifetime of this reader. Walk each
+ // clip once per loop instead of scanning the whole prefix every two seconds.
+ let last='',pending=false,i=0,end=playlist[0].duration,previous=0
  async function tick(){
   if(!alive()){clearInterval(timer);return}
   if(pending)return
-  let remaining=((clock()-start)/1000)%period
-  const i=playlist.findIndex(v=>(remaining-=v.duration)<0)
+  const elapsed=((clock()-start)/1000)%period
+  if(elapsed<previous){i=0;end=playlist[0].duration}
+  previous=elapsed
+  while(elapsed>=end&&i+1<playlist.length)end+=playlist[++i].duration
   const next=playlist[(i+1)%playlist.length]
-  if(remaining < -10||!next.digest||next.digest===last||next.digest===playlist[i]?.digest||!/^[0-9a-f-]{36}$/.test(next.id))return
+  if(end-elapsed>10||!next.digest||next.digest===last||next.digest===playlist[i].digest||!/^[0-9a-f-]{36}$/.test(next.id))return
   pending=true
   try{
    const f=await fs.promises.open(dir+'/'+next.id+'.mp4',fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW)

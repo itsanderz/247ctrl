@@ -8,6 +8,7 @@ import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {audit,journal} from './reliability.mjs'
 import {parser} from './relay.js'
+import {createPlayoutClock} from './playlists.mjs'
 import {linkFixture} from './test-support/link.mjs'
 
 function temp(t){
@@ -15,6 +16,55 @@ function temp(t){
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
  return dir
 }
+
+test('Direct playout follows committed occurrences, frame cuts and loops',()=>{
+ const a={id:'A',duration:2,frames:50,profile:'640/360/25/1/1/12800/48000/2'}
+ const b={id:'B',duration:1,frames:null,profile:a.profile}
+ const videos=[a,b,a]
+ const clock=createPlayoutClock(videos)
+ videos.splice(0,1)
+ const at=frame=>clock([{status:'running',updated:100,frame,outputUs:2300000}],100)
+ assert.deepEqual(at(1),{position:1,remainingMs:1960})
+ assert.deepEqual(at(50),{position:1,remainingMs:0})
+ assert.deepEqual(at(51),{position:2,remainingMs:960})
+ assert.deepEqual(at(75),{position:2,remainingMs:0})
+ assert.deepEqual(at(76),{position:3,remainingMs:1960})
+ assert.deepEqual(at(125),{position:3,remainingMs:0})
+ assert.deepEqual(at(126),at(1))
+ assert.deepEqual(at(125*1000000+51),at(51))
+})
+
+test('Direct playout uses output timestamps when FFmpeg omits frames',()=>{
+ const clock=createPlayoutClock([{duration:1.125},{duration:2.5}])
+ const at=outputUs=>clock([{status:'running',updated:100,frame:0,outputUs}],100)
+ assert.equal(at(0),null)
+ assert.deepEqual(at(1124999),{position:1,remainingMs:1})
+ assert.deepEqual(at(1125000),{position:2,remainingMs:2500})
+ assert.deepEqual(at(3625000),{position:1,remainingMs:1125})
+ assert.deepEqual(at(3625000*3+125000),{position:1,remainingMs:1000})
+})
+
+test('Independent readers report only fresh, consistent progress across retries',()=>{
+ const clip={id:'A',duration:10,frames:250}
+ const clock=createPlayoutClock([clip,clip])
+ const job={status:'running',updated:10000,frame:125}
+ const read=(...jobs)=>clock(jobs,10000)
+ assert.equal(read(),null)
+ assert.equal(createPlayoutClock([])([job],10000),null)
+ assert.equal(read({...job,updated:5000}),null)
+ assert.equal(read({...job,updated:10001}),null)
+ assert.equal(read({...job,status:'starting'}),null)
+ assert.equal(read({...job,status:'retrying'}),null)
+ const retry={...job,status:'retrying',frame:375}
+ assert.deepEqual(read(retry,job),{position:1,remainingMs:5000})
+ assert.equal(read({...retry,status:'running'},job),null)
+ const restarted={...job,frame:1,retries:1}
+ assert.equal(read(restarted,job),null)
+ assert.deepEqual(read(restarted),{position:1,remainingMs:9960})
+ const other={...job,updated:9600,frame:0,outputUs:4600000}
+ assert.deepEqual(read(other,job),read(job))
+ assert.deepEqual(read(job,other),read(job))
+})
 
 test('Compiled queue validator has bounded memory and rejects malformed entries',()=>{
  const module=new WebAssembly.Module(fs.readFileSync('bin/queue-format.wasm'))

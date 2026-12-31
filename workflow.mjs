@@ -40,17 +40,18 @@ export function windowAt(w,now){
  return {start,end,active,next}
 }
 export function select(w,videos,seed){
+ // A limited run only needs the selected prefix or suffix of the archive.
+ if(w.order==='recent')return videos.slice(w.limit?-w.limit:0).reverse()
+ if(w.order!=='shuffle')return videos.slice(0,w.limit||undefined)
  const entries=videos.slice()
- if(w.order==='recent')entries.reverse()
- if(w.order==='shuffle'){
-  let x=seed>>>0
-  for(let i=entries.length-1;i>0;i--){
-   x=(Math.imul(x,1664525)+1013904223)>>>0
-   const j=Math.floor(x/4294967296*(i+1))
-   ;[entries[i],entries[j]]=[entries[j],entries[i]]
-  }
+ let x=seed>>>0
+ for(let i=entries.length-1;i>0;i--){
+  x=(Math.imul(x,1664525)+1013904223)>>>0
+  const j=Math.floor(x/4294967296*(i+1))
+  ;[entries[i],entries[j]]=[entries[j],entries[i]]
  }
- return entries.slice(0,w.limit||undefined)
+ if(w.limit&&w.limit<entries.length)entries.length=w.limit
+ return entries
 }
 export function discoverer(id,secret,request=fetch){
  let token,expires=0

@@ -15,45 +15,61 @@ export function allowedRoots(env=process.env.MEDIA_LIBRARY_DIRS){
   .filter(p=>p&&fs.statSync(p).isDirectory())
 }
 
+function checkLibraryPath(root,real){
+ if(real!==root&&!real.startsWith(root+path.sep))throw Error('Path escapes configured library root.')
+ if(!VIDEO_EXT.test(real))throw Error('Unsupported media file extension.')
+}
+
 export function resolveSafeLibraryFile(rootDir,relPath){
  const root=fs.realpathSync(rootDir)
  const candidate=path.resolve(root,String(relPath||''))
  const real=fs.realpathSync(candidate)
- if(real!==root&&!real.startsWith(root+path.sep))throw Error('Path escapes configured library root.')
+ checkLibraryPath(root,real)
  if(!fs.statSync(real).isFile())throw Error('Selected item is not a file.')
- if(!VIDEO_EXT.test(real))throw Error('Unsupported media file extension.')
  return real
 }
 
-// Read-only scan of an existing local archive / NAS / Storage Box directory.
-// Never mutates or deletes original recordings.
-export async function scanLibraryRoot(rootDir,targetProfile=null,maxFiles=120){
- const root=fs.realpathSync(rootDir)
- const entries=fs.readdirSync(root,{withFileTypes:true})
- const results=[]
+// All concurrent archive scans share three slots. Hand a released slot directly
+// to the oldest waiter so repeated refreshes cannot multiply FFprobe workers.
+let available=3
+const waiting=[]
+function releaseProbe(){
+ if(waiting.length)waiting.shift()()
+ else available++
+}
+
+async function describeClip(probe,real,name,size,targetProfile){
+ const file={name,relPath:name,size}
+ try{
+  const info=await probe(real)
+  return {...file,duration:Math.round(info.duration),profile:info.profile,compatible:!needsConform(info,targetProfile)}
+ }catch{
+  return {...file,duration:0,profile:null,compatible:false,unreadable:true}
+ }finally{releaseProbe()}
+}
+
+// Validate each path after acquiring a slot. Promise.all preserves directory
+// order even when probes finish out of order. No writes to the source archive.
+export async function scanLibraryRoot(rootDir,targetProfile=null,maxFiles=120,probe=probeAny){
+ const root=await fs.promises.realpath(rootDir)
+ const entries=await fs.promises.readdir(root,{withFileTypes:true})
+ const probes=[]
  for(const entry of entries){
-  if(results.length>=maxFiles)break
-  if(!entry.isFile()&&!entry.isSymbolicLink())continue
-  if(!VIDEO_EXT.test(entry.name))continue
-  let real
-  try{real=resolveSafeLibraryFile(root,entry.name)}catch{continue}
-  const st=fs.statSync(real)
-  if(st.size<=0||st.size>100e9)continue
+  if(probes.length>=maxFiles)break
+  if((!entry.isFile()&&!entry.isSymbolicLink())||!VIDEO_EXT.test(entry.name))continue
+  if(available)available--
+  else await new Promise(resolve=>waiting.push(resolve))
+  let real,st
   try{
-   const info=await probeAny(real)
-   results.push({
-    name:entry.name,
-    relPath:entry.name,
-    size:st.size,
-    duration:Math.round(info.duration),
-    profile:info.profile,
-    compatible:!needsConform(info,targetProfile)
-   })
-  }catch{
-   results.push({name:entry.name,relPath:entry.name,size:st.size,duration:0,profile:null,compatible:false,unreadable:true})
-  }
+   real=await fs.promises.realpath(path.join(root,entry.name))
+   checkLibraryPath(root,real)
+   st=await fs.promises.stat(real)
+  }catch{releaseProbe();continue}
+  if(!st.isFile()||st.size<=0||st.size>100e9){releaseProbe();continue}
+  probes.push(describeClip(probe,real,entry.name,st.size,targetProfile))
  }
- return {root:path.basename(root),count:results.length,files:results}
+ const files=await Promise.all(probes)
+ return {root:path.basename(root),count:files.length,files}
 }
 
 // Zero-Storage Rolling LRU Edge Cache for remote HTTPS / S3 / R2 object URLs.

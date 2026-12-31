@@ -7,8 +7,123 @@ import {setTimeout as pause} from 'node:timers/promises'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import vm from 'node:vm'
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
+
+test('Dashboard polling only reuses matching library fields, even after a restart or delayed reply',async()=>{
+ const calls=[],responses=[]
+ const read=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;()=>readState(++stateRequest)',{
+  fetch:async(url,{headers})=>{
+   assert.equal(url,'/api/state')
+   calls.push(headers['X-247-Library'])
+   const data=responses.shift()
+   return {ok:true,json:()=>data}
+  }
+ })
+ const full={libraryRevision:'A',videos:[{id:'old'}],ratings:{},cues:{},jobs:[{}],review:'first'}
+ responses.push(full,{libraryRevision:'A',review:'fresh',jobs:[]})
+ await read()
+ assert.deepEqual(await read(),{...full,review:'fresh',jobs:[]})
+ const slow=Promise.withResolvers()
+ const next={...full,libraryRevision:'B',videos:[{id:'new'}]}
+ responses.push(slow.promise,next)
+ const pending=read()
+ await Promise.resolve()
+ await read()
+ slow.resolve(full)
+ assert.equal(await pending,undefined)
+ responses.push({libraryRevision:'C'},full,{videos:[]})
+ assert.deepEqual(await read(),full)
+ assert.deepEqual(await read(),{videos:[]})
+ assert.deepEqual(calls,['initial','A','A','A','B','initial','A'])
+})
+
+test('Autopilot guide, timed cues, ratings and XMLTV follow the selected occurrences while drafts change',{timeout:30000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-guide-')),archive=path.join(dir,'archive')
+ fs.mkdirSync(archive)
+ const base='http://127.0.0.1:33259'
+ const svr=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'33259',BIND:'127.0.0.1',SITE_ONLY:'0',
+  DATA_DIR:dir,MEDIA_LIBRARY_DIRS:archive,SHARED_READER:'0'},stdio:['ignore','pipe','inherit']})
+ t.after(async()=>{
+  if(svr.kill())await once(svr,'exit')
+  fs.rmSync(dir,{recursive:true,force:true})
+ })
+ await once(svr.stdout,'data')
+ const api=async(route,body,revision)=>{
+  const response=await fetch(base+'/api/'+route,body?{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)}
+   :{headers:revision?{'X-247-Library':revision}:{}})
+  const result=await response.json()
+  assert.ok(response.ok,JSON.stringify(result))
+  return result
+ }
+ const poll=rev=>api('state',null,rev)
+ const empty=await poll('initial')
+ assert.deepEqual(empty.libraryRoots,['archive'])
+ assert.equal(empty.epg.slots,undefined)
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo',
+  '-t','4','-c:v','libx264','-preset','ultrafast','-g','30','-c:a','aac',path.join(archive,'A.mp4')])
+ for(const name of ['A','B','C']){
+  if(name!=='A')fs.copyFileSync(path.join(archive,'A.mp4'),path.join(archive,name+'.mp4'))
+  const result=await api('library/attach',{relPath:name+'.mp4'})
+  assert.equal(result.linked,true)
+ }
+ const full=await poll(empty.libraryRevision)
+ assert.notEqual(full.libraryRevision,empty.libraryRevision)
+ assert.deepEqual(full.videos.map(v=>v.name),['A.mp4','B.mp4','C.mp4'])
+ assert.ok(full.videos.every(v=>!('digest' in v)))
+ const [a,b,c]=full.videos
+ const delta=await poll(full.libraryRevision)
+ assert.equal(delta.review,full.review)
+ for(const key of ['videos','ratings','cues'])assert.ok(!(key in delta))
+ const idle=await api('state')
+ assert.deepEqual(idle.videos,full.videos)
+ assert.equal(idle.epg.slots[0].live,false)
+ await api('cues',{videoId:c.id,type:'chapter',atSec:0,title:'Chapter C'})
+ const changed=await poll(full.libraryRevision)
+ assert.equal(changed.cues[c.id][0].title,'Chapter C')
+ const recipe={version:1,channel:'',target:'rehearsal',order:'recent',limit:2,start:'00:00',minutes:1440}
+ await api('workflow',{action:'arm',recipe})
+ const guide=()=>api('public/guide')
+ let g
+ for(let n=0;n<80;n++){
+  g=await guide()
+  if(g.nowPlaying)break
+  await pause(50)
+ }
+ assert.equal(g.nowPlaying?.id,c.id)
+ assert.equal(g.nowPlaying.estimated,true)
+ assert.equal(g.activeCue.title,'Chapter C')
+ assert.deepEqual(g.upNext.map(v=>v.id),[b.id])
+ assert.equal((await api('public/rate',{stars:4})).videoId,c.id)
+ const rated=await poll(changed.libraryRevision)
+ assert.equal(rated.ratings[c.id].avg,4)
+ assert.equal(rated.queueEditable,false)
+ const slots=(await api('public/epg')).slots
+ assert.deepEqual(slots.slice(0,4).map(s=>s.videoId),[c.id,b.id,c.id,b.id])
+ assert.equal(slots[1].durationSec,4)
+ const xml=await (await fetch(base+'/epg.xml')).text()
+ assert.match(xml,/<title lang="en">C\.mp4<\/title>[\s\S]*<title lang="en">B\.mp4<\/title>/)
+ assert.doesNotMatch(xml,/>A\.mp4</)
+ await api('move',{id:c.id,front:true})
+ const moved=await poll(rated.libraryRevision)
+ assert.notEqual(moved.review,rated.review)
+ assert.deepEqual(moved.videos.map(v=>v.id),[c.id,a.id,b.id])
+ assert.equal(moved.audience.upNext[0].id,b.id)
+ const events=await fetch(base+'/api/public/events',{signal:AbortSignal.timeout(9500)})
+ let buffer=''
+ for await(const chunk of events.body){
+  buffer+=Buffer.from(chunk).toString()
+  if(buffer.includes('"nowPlaying":{"id":"'+b.id+'"'))break
+ }
+ assert.match(buffer,/event: guide/)
+ assert.equal((await guide()).activeCue,null)
+ assert.equal((await api('public/epg')).slots[0].videoId,b.id)
+ await api('stop',{})
+ for(let i=0;i<60&&(await api('state')).jobs.length;i++)await pause(100)
+ assert.equal((await guide()).upNext[0].id,a.id)
+ assert.deepEqual(fs.readdirSync(archive).sort(),['A.mp4','B.mp4','C.mp4'])
+})
 
 test('Documentation builds identically from CRLF and LF and detects stale output',t=>{
  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'247-docs-'))
@@ -103,7 +218,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
  assert.equal((await get('/api/feedback')).status,404)
- for(const path of ['/api/workflow','/workflow.css','/workflow.js'])assert.equal((await get(path)).status,hosted?404:200)
+ for(const path of ['/api/workflow','/workflow.css','/workflow.js','/state.js'])assert.equal((await get(path)).status,hosted?404:200)
  assert.equal((await get('/api/logs')).status,hosted?404:200)
  const src=Buffer.from(await (await get('/source')).arrayBuffer())
  const list=execFileSync('tar',['tzf','-'],{input:src,encoding:'utf8'}).replaceAll('\r\n','\n')
@@ -342,6 +457,7 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  assert.doesNotMatch(JSON.stringify(diag),/private-|rtmp:/)
  // Replace the queue while the two original receiver sockets stay open.
  const old=(await api('state')).review
+ const black=(await api('state')).videos[0]
  await api('upload',clip('white'))
  const white=(await api('state')).videos[1]
  await api('move',{id:white.id})
@@ -358,15 +474,21 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  fs.writeFileSync(badPath,original)
  const beforeSwitch=await api('state')
  assert.equal(beforeSwitch.queueChanged,true)
+ assert.equal(beforeSwitch.audience.nowPlaying.id,black.id)
+ assert.equal(beforeSwitch.audience.upNext.length,0)
+ assert.ok((await api('public/epg')).slots.every(s=>s.videoId===black.id))
  await assert.rejects(api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()-1}),/future/)
  await api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()+30000})
  const waiting=(await api('state')).relay.pending
  assert.equal(waiting.when,'time')
+ assert.equal((await api('public/guide')).nowPlaying.id,black.id)
  await assert.rejects(api('queue/cancel',{id:'stale'}),/no longer/)
  await api('queue/cancel',{id:waiting.id})
  assert.equal((await api('state')).relay.update,'cancelled')
+ assert.equal((await api('public/guide')).nowPlaying.id,black.id)
  await api('queue',{review:beforeSwitch.review,when:'time',at:Date.now()+500})
  console.log('White queue at original receiver ms',await until(s=>bright&&s.relay.update==='applied'&&!s.queueChanged))
+ assert.equal((await api('public/guide')).nowPlaying.id,white.id)
  assert.deepEqual((await api('state')).jobs.map(j=>j.started),beforeSwitch.jobs.map(j=>j.started))
  await api('move',{id:white.id,down:true})
  await api('queue',{review:(await api('state')).review,when:'end'})
@@ -400,6 +522,8 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await pause(450)
  await api('start',{test:true,review:(await api('state')).review})
  await until(s=>s.relay?.drill==='live'&&s.relay.backup==='ready')
+ assert.equal((await api('public/guide')).nowPlaying,null)
+ assert.deepEqual((await api('public/epg')).slots,[])
  assert.equal((await api('state')).mode,'test')
  await assert.rejects(api('stop',{drill:'stale'}),/changed/)
  testFeed.kill('SIGKILL')

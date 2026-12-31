@@ -1,6 +1,52 @@
 import {randomUUID} from 'node:crypto'
 import {closeSync,openSync,readdirSync,readSync,unlink} from 'node:fs'
 import {join} from 'node:path'
+import {parseProfile} from './conform.mjs'
+
+// Direct publishers restart their own concat reader on retry. Index the
+// committed order once, including separate occurrences of repeated clips.
+export function createPlayoutClock(videos){
+ const count=videos.length
+ const frames=new Float64Array(count+1),times=new Float64Array(count+1)
+ const fps=parseProfile(videos[0]?.profile)?.fps
+ for(let i=0;i<count;i++){
+  const clip=videos[i],us=Math.round(clip.duration*1e6)
+  if(!(us>0)||!Number.isSafeInteger(times[i]+us))return ()=>null
+  times[i+1]=times[i]+us
+  const n=clip.frames||Math.max(1,Math.round(clip.duration*fps))
+  frames[i+1]=n>0&&Number.isSafeInteger(n)?frames[i]+n:NaN
+ }
+ return (jobs,now=Date.now())=>{
+  let position=0,earliest=Infinity,latest=-Infinity,updated=0,remainingMs
+  for(const job of jobs){
+   if(job.status!=='running'||!(job.updated>0&&job.updated<=now&&now-job.updated<5000))continue
+   // Once frame counters appear, supervisor stops advancing outputUs.
+   const byFrame=job.frame>0,progress=byFrame?job.frame:job.outputUs
+   const ends=byFrame?frames:times,total=ends[count]
+   if(!(progress>0&&Number.isSafeInteger(progress)&&total>0&&Number.isSafeInteger(total)))continue
+   // Frame N belongs to the clip ending at N. A timestamp at a cut
+   // already belongs to the next clip.
+   const offset=(byFrame?progress-1:progress)%total
+   let lo=1,hi=count
+   while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(ends[mid]<=offset)lo=mid+1
+    else hi=mid
+   }
+   if(position&&position!==lo)return null
+   position=lo
+   const us=byFrame?(frames[lo]-offset-1)*(times[lo]-times[lo-1])/(frames[lo]-frames[lo-1]):times[lo]-offset
+   const ms=Math.ceil(us/1000)
+   // Allow two normal FFmpeg progress intervals of reporting skew. Wider
+   // disagreement could announce the wrong timed cue after a reconnect.
+   earliest=Math.min(earliest,ms)
+   latest=Math.max(latest,ms)
+   if(latest-earliest>1000)return null
+   if(job.updated>updated){updated=job.updated;remainingMs=ms}
+  }
+  return position?{position,remainingMs}:null
+ }
+}
 
 // Keep concat lists beside the clips so FFmpeg resolves relative filenames.
 export function temporaryPlaylist(dir,kind){

@@ -14,7 +14,8 @@ if(Number.isFinite(scaleParam)&&scaleParam>=0.75&&scaleParam<=1.75){
  document.documentElement.style.setProperty('--ov-scale',String(scaleParam))
 }
 
-const fmtTime=ms=>new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(new Date(ms))
+const timeFormat=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'})
+const fmtTime=ms=>timeFormat.format(ms)
 const fmtDur=s=>s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':Math.max(1,Math.round(s/60))+'m'
 const fmtSec=s=>{
  const t=Math.max(0,Math.floor(Number(s||0)))
@@ -31,6 +32,7 @@ document.querySelectorAll('[data-rate]').forEach(btn=>{
 let activeHotspot=null,hotspotStartedAt=0,currentCue=null,selectedRegion=localStorage.getItem('247_store_region')||''
 let ccEnabled=isOverlay?(params.get('cc')==='1'):(localStorage.getItem('247_cc')!=='0')
 let loadedCaptionVid='',captionCues=[],captionElapsedBase=0,captionSyncedAt=0
+let captionIndex=0,captionTime=0,paintedCaption,captionRequest=0
 
 function updateCcToggle(){
  const btn=$('ccToggle')
@@ -50,9 +52,15 @@ function paintCaption(){
  if(!bar)return
  if(!ccEnabled||!captionCues.length){bar.hidden=true;return}
  const estElapsed=captionElapsedBase+Math.max(0,(performance.now()-captionSyncedAt)/1000)
- const active=captionCues.find(c=>estElapsed>=c.startSec&&estElapsed<=c.endSec)||captionCues[0]
- if(!active){bar.hidden=true;return}
+ // Cues are sorted. Advance once per line and rewind on a loop or seek.
+ if(estElapsed<captionTime)captionIndex=0
+ captionTime=estElapsed
+ while(captionCues[captionIndex]?.endSec<estElapsed)captionIndex++
+ const active=captionCues[captionIndex]
+ if(!active||active.startSec>estElapsed){bar.hidden=true;return}
  bar.hidden=false
+ if(active===paintedCaption)return
+ paintedCaption=active
  bar.replaceChildren()
  const tag=document.createElement('small')
  tag.append(ico('cc',11),document.createTextNode('CC'))
@@ -101,21 +109,24 @@ async function ensureCaptions(nowPlaying){
  const hasCaps=Boolean(nowPlaying?.hasCaptions)
  $('ccToggle').hidden=!hasCaps
  if(!vid||!hasCaps){
-  loadedCaptionVid='';captionCues=[];$('ccLiveBar').hidden=true
+  captionRequest++
+  loadedCaptionVid='';captionCues=[];paintedCaption=null;$('ccLiveBar').hidden=true
   renderTranscript(latestChapters);return
  }
  updateCcToggle()
  if(loadedCaptionVid===vid){paintCaption();return}
+ const request=++captionRequest
  loadedCaptionVid=vid
+ captionIndex=0;captionCues=[];paintedCaption=null;$('ccLiveBar').hidden=true
  try{
   const r=await fetch('/api/public/captions/'+encodeURIComponent(vid))
-  if(r.ok){
-   const d=await r.json()
-   captionCues=d.cues||[]
-   paintCaption()
-   renderTranscript(latestChapters)
-  }
- }catch{}
+  if(!r.ok)throw Error()
+  const d=await r.json()
+  if(request!==captionRequest)return
+  captionCues=d.cues||[]
+  paintCaption()
+  renderTranscript(latestChapters)
+ }catch{if(request===captionRequest)loadedCaptionVid=''}
 }
 
 function sampleHotspot(hs,relSec){
@@ -284,7 +295,8 @@ function render(g){
   captionSyncedAt=performance.now()
   $('tvNow').textContent=g.nowPlaying.name
   const rem=g.nowPlaying.remainingMs!=null?' · ~'+Math.max(1,Math.ceil(g.nowPlaying.remainingMs/60000))+' min left':''
-  $('tvMeta').textContent=(g.mode==='idle'?'Queued first':'On air now')+' · '+fmtDur(g.nowPlaying.duration)+rem
+  const label=g.mode==='idle'?'Queued first':g.mode==='test'?'Rehearsal':g.nowPlaying.estimated?'Estimated playback':'On air now'
+  $('tvMeta').textContent=label+' · '+fmtDur(g.nowPlaying.duration)+rem
   const rp=$('ratingPill')
   if(g.nowPlaying.rating){
    rp.hidden=false
@@ -293,8 +305,8 @@ function render(g){
   void ensureCaptions(g.nowPlaying)
   renderTranscript(latestChapters)
  }else{
-  $('tvNow').textContent='No episodes scheduled yet'
-  $('tvMeta').textContent='Check back here for the next show.'
+  $('tvNow').textContent=g.liveSource?'Live input':g.mode==='idle'?'No episodes scheduled yet':'Current clip unknown'
+  $('tvMeta').textContent=g.liveSource?'':g.mode==='idle'?'Check back here for the next show.':'Waiting for playback progress.'
   $('ratingPill').hidden=true
   void ensureCaptions(null)
  }
@@ -373,7 +385,7 @@ async function postPublic(url,body,okMsg,statusId){
   const data=await r.json()
   if(!r.ok)throw Error(data.error||'Request failed')
   if(statusId)$(statusId).textContent=okMsg
-  await load()
+  if(!connected)await load()
  }catch(e){if(statusId)$(statusId).textContent=e.message}
 }
 
@@ -384,17 +396,35 @@ document.querySelectorAll('[data-react]').forEach(b=>{
  b.onclick=()=>postPublic('/api/public/react',{kind:b.dataset.react},'','')
 })
 
-async function load(){
+let guideRequest=0,epgRequest=0,connected=false,epgReady=false
+async function updateGuide(g){
+ render(g)
+ if(isOverlay||g.epgUnchanged&&epgReady)return
+ const request=++epgRequest
+ epgReady=true
  try{
-  const [gRes,eRes]=await Promise.all([fetch('/api/public/guide'),fetch('/api/public/epg')])
-  if(gRes.ok)render(await gRes.json())
-  if(eRes.ok)renderEpg(await eRes.json())
+  const r=await fetch('/api/public/epg')
+  if(!r.ok)throw Error()
+  const epg=await r.json()
+  if(request===epgRequest)renderEpg(epg)
+ }catch{if(request===epgRequest)epgReady=false}
+}
+async function load(){
+ const request=++guideRequest
+ try{
+  const r=await fetch('/api/public/guide')
+  if(!r.ok)return
+  const g=await r.json()
+  if(request===guideRequest)await updateGuide(g)
  }catch{}
 }
-load()
 try{
  const es=new EventSource('/api/public/events')
- es.addEventListener('snapshot',e=>render(JSON.parse(e.data)))
- es.addEventListener('guide',e=>{render(JSON.parse(e.data));fetch('/api/public/epg').then(r=>r.ok?r.json():null).then(renderEpg).catch(()=>{})})
- es.addEventListener('error',()=>setStatusBadge('shapeTriangle','RECONNECTING','warn'))
-}catch{setInterval(load,5000)}
+ const receive=e=>{connected=true;guideRequest++;updateGuide(JSON.parse(e.data)).catch(()=>{})}
+ es.addEventListener('snapshot',receive)
+ es.addEventListener('guide',receive)
+ es.addEventListener('error',()=>{connected=false;setStatusBadge('shapeTriangle','RECONNECTING','warn');load()})
+}catch{
+ const poll=async()=>{await load();setTimeout(poll,5000)}
+ poll()
+}
