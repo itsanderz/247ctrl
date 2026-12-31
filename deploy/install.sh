@@ -121,7 +121,7 @@ while read -r digest asset; do
  if [[ -f $asset ]] && printf '%s  %s\n' "$digest" "$asset" | sha256sum --check --status; then
   continue
  fi
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/ff82f19921a00edd86c5ee97be78be8ff38823a7/$asset" -o "$asset.tmp"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/3fc6cc37f9ea9ea6cc9cde01ffe8a8727cd28742/$asset" -o "$asset.tmp"
  printf '%s  %s\n' "$digest" "$asset.tmp" | sha256sum --check --quiet
  mv -f "$asset.tmp" "$asset"
 done <<<"$manifest"
