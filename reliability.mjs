@@ -45,11 +45,16 @@ export function identity(dir,v){
 // playlist order and recheck every occurrence, including repeats and hard links.
 export async function prepareQueue(dir,list,signal){
  const lines=new Array(list.length)
- let next=0,failed=false
- async function worker(){
-  while(!failed&&next<list.length){
+ // Adjacent occurrences can be hard links to the same recording. Give each
+ // worker a separate range so those lookups don't contend on one file.
+ const workers=Math.min(16,list.length)
+ let failed=false
+ async function worker(_,index){
+  const start=Math.floor(index*list.length/workers)
+  const end=Math.floor((index+1)*list.length/workers)
+  for(let i=start;!failed&&i<end;i++){
    signal.throwIfAborted()
-   const i=next++,v=list[i]
+   const v=list[i]
    if(v.quarantined){
     failed=true
     throw Error('A recording failed verification. Remove or restore it and check the library.')
@@ -63,7 +68,7 @@ export async function prepareQueue(dir,list,signal){
    lines[i]="file '"+v.id+".mp4'\n"
   }
  }
- await Promise.all(Array.from({length:Math.min(16,list.length)},worker))
+ await Promise.all(Array.from({length:workers},worker))
  signal.throwIfAborted()
  return lines.join('')
 }

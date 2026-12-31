@@ -18,12 +18,14 @@ function temp(t){
 }
 
 test('Large playback checks overlap within a fixed bound and preserve all 10,000 occurrences',async t=>{
- const list=Array.from({length:10000},(_,i)=>({id:'c'+(i%501),size:10}))
+ const list=Array.from({length:10000},(_,i)=>({id:'c'+(i===9999?0:i),size:10}))
+ const blocks=new Set()
  let active=0,peak=0,calls=0,release
  const first=new Promise(resolve=>{release=resolve})
  const signal=new AbortController().signal
  t.mock.method(fs.promises,'lstat',async path=>{
-  assert.equal(path,'dir/'+list[calls++].id+'.mp4')
+  const id=Number(path.match(/^dir\/c(\d+)\.mp4$/)[1])
+  if(++calls<=16)blocks.add(Math.floor(id/500))
   peak=Math.max(peak,++active)
   if(calls===1)await first
   else await Promise.resolve()
@@ -32,6 +34,7 @@ test('Large playback checks overlap within a fixed bound and preserve all 10,000
  })
  const pending=prepareQueue('dir',list,signal)
  assert.ok(peak>1&&peak<=16)
+ assert.equal(blocks.size,peak)
  release()
  assert.equal(await pending,list.map(v=>"file '"+v.id+".mp4'\n").join(''))
  assert.equal(calls,list.length)
