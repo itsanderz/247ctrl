@@ -174,7 +174,14 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-')),port=hosted?33249:33248
  const env={...process.env,PORT:String(port),SITE_ONLY:hosted?'1':'0',DATA_DIR:dir,SITE_URL:hosted?'https://preview.example.org':''}
  const svr=spawn(process.execPath,['server.js'],{env,stdio:['ignore','pipe','inherit']})
- t.after(async()=>{svr.kill();if(svr.exitCode===null)await once(svr,'exit');fs.rmSync(dir,{recursive:true,force:true})})
+ let sink
+ t.after(async()=>{
+  // FFmpeg holds the progress file open on Windows until the receiver exits.
+  for(const child of [svr,sink]){
+   if(child?.exitCode===null&&child.signalCode===null&&child.kill('SIGKILL'))await once(child,'exit')
+  }
+  fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})
+ })
  await once(svr.stdout,'data')
  const get=(endpoint)=>fetch('http://127.0.0.1:'+port+endpoint)
  const state=async()=> (await get('/api/state')).json()
@@ -309,8 +316,8 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100)
  assert.equal((await (await get('/api/workflow')).json()).enabled,false)
  const url='rtmp://127.0.0.1:33250/live/temporary-test-key'
- const sink=spawn('ffmpeg',['-v','error',...listen,'-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
- t.after(()=>sink.kill('SIGKILL'));await pause(650)
+ sink=spawn('ffmpeg',['-v','error',...listen,'-analyzeduration','500000','-i',url,'-map','0:v:0','-progress',dir+'/progress','-f','null','-'])
+ await pause(650)
  await post('output',{name:'Receiver',url});assert.ok(!JSON.stringify(await state()).includes('temporary-test-key'))
  await assert.rejects(post('rehearse'),/Local test/)
  const stale=(await state()).review
@@ -813,9 +820,11 @@ test('Always on cleans up after a forced exit and restores the old queue until t
  const restored=await api()
  assert.equal(restored.relay.pending.at,at)
  assert.equal(restored.relay.pending.persistent,true)
+ assert.equal(restored.audience.upNext.length,0)
  const length=()=>fs.readFileSync(dir+'/queue.txt','utf8').trim().split('\n').length
  assert.equal(length(),1)
- await waitFor(s=>s.relay?.update==='applied')
+ const applied=await waitFor(s=>s.relay?.update==='applied'&&s.audience.nowPlaying)
+ assert.equal(applied.audience.upNext.length,1)
  assert.ok(Date.now()>=at)
  assert.equal(length(),2)
  await waitFor(()=>leftovers.every(name=>!fs.existsSync(path.join(dir,name))))

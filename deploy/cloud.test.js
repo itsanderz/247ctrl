@@ -26,7 +26,7 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  assert.match(files['public/dashboard.js'],/vscode:mcp\/install/)
  const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
- for(const path of ['server.js','playlists.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+ for(const path of ['server.js','playlists.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
  for(const [,digest,path] of manifest){
