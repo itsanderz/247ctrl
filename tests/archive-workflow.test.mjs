@@ -297,6 +297,8 @@ test('title sync only for a confirmed sender after opt-in, separate recovery evi
  assert.equal(desk.chat().messages[0].platform,'youtube')
  desk.command({action:'listen',enabled:false})
  assert.equal(desk.chat().messages.length,0)
+ for(let i=0;desk.pending&&i<500;i++)await delay(10)
+ assert.ok(!desk.pending&&desk.view().saved)
  assert.ok(!fs.readFileSync(join(dir,'delivery-history.json'),'utf8').includes('Hello'))
 })
 

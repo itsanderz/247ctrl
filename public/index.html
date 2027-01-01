@@ -1,243 +1,357 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>24/7 Twitch &amp; YouTube streaming for creators | 247ctrl</title><meta name="description" content="Own your 24/7 Twitch and YouTube channel. Auto-pause replays when you go live, catch frozen feeds with Shield, and preview your playlist privately before going live."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script><script defer src="/agents.js"></script></head>
-<body class="landing"><header><div class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><nav aria-label="Explore"><a href="#features">Product</a><a href="/guides">Guides</a><a href="#hosting">Hosting</a><a href="#cloud">Cloud</a><a href="/docs">Docs</a></nav><div class="row"><details class="supportMenu"><summary>Support</summary><div><a class="repoLink" href="https://github.com/itsanderz/247ctrl">GitHub ↗</a><a href="https://buymeacoffee.com/itsanderz" id="coffee" target="_blank" rel="noopener">Buy me a coffee ↗</a><a href="https://www.twitch.tv/draebob" id="twitchSupport" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="/community">Feedback &amp; help</a></div></details><a class="button light small" href="#launch-wizard">Start free</a></div></div></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>24/7 Twitch &amp; YouTube streaming for creators | 247ctrl</title><meta name="description" content="Run a 24/7 Twitch or YouTube channel with 247ctrl. The full app is free and open source, including playlists, automatic replays and live backup."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><script defer src="/icons.js"></script><script defer src="/playlist.js"></script><script defer src="/app.js"></script><script defer src="/agents.js"></script></head>
+<body class="landing"><header><div class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a>
+<button class="icon menuToggle" aria-label="Menu" aria-expanded="false" aria-controls="navigation" data-sico="bars" data-sico-size="22"></button>
+<nav id="navigation" aria-label="Explore">
+<a href="#how">How it works</a><a href="#features">Features</a><a href="/guides">Guides</a>
+<details class="devMenu">
+<summary>Developers</summary>
+<div>
+<a href="/docs" data-sico="book">Documentation</a>
+<a href="/openapi.json" data-icon="code">API reference</a>
+<a href="/docs#server-setup" data-icon="terminal">Self-hosting guide</a>
+<a href="/deploy" data-icon="cloud">Server setup</a>
+<a href="https://github.com/itsanderz/247ctrl" data-sico="external">GitHub repository</a>
+</div>
+</details>
+</nav>
+<div class="row"><details class="supportMenu"><summary>Support</summary><div><a class="repoLink" href="https://github.com/itsanderz/247ctrl">GitHub ↗</a><a href="https://buymeacoffee.com/itsanderz" id="coffee" target="_blank" rel="noopener">Buy me a coffee ↗</a><a href="https://www.twitch.tv/draebob" id="twitchSupport" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="/community">Feedback &amp; help</a></div></details><a class="button light small" href="#launch-wizard">Get 247ctrl</a></div></div></header>
 <main>
-<section class="hero wrap">
-<div class="pitch">
-<div class="topPlatforms" role="group" aria-label="Choose a streaming platform">
-<a href="#launch-wizard" data-pick-goal="twitch" class="platformLink verified brandTwitch">
-<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg>
-Twitch</a>
-<a href="#launch-wizard" data-pick-goal="youtube" class="platformLink verified brandYoutube">
-<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg>
-YouTube</a>
-<a href="#demo" class="platformLink">
-<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#53FC18" d="M3 2h6.5v5.2h2.8V4.6H15V2h6v6.5h-2.8v2.7h-2.8v1.6h2.8v2.7H21V22h-6v-2.6h-2.7v-2.6H9.5V22H3V2z"/></svg>
-Kick demo</a>
-<a href="#launch-wizard" data-pick-goal="shield" class="platformLink">
-<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#2A2835" stroke="#fff" stroke-width="1.6"/><path stroke="#fff" stroke-width="1.6" stroke-linecap="round" d="M11 4.5a4.8 4.8 0 1 0 7.5 5.6M19.5 14.8a4.8 4.8 0 1 0-9.2 3.8M6.5 16.5a4.8 4.8 0 1 0 0-9.2"/></svg>
-OBS</a>
-</div>
-<h1>Turn your videos<br>into a <em>24/7 channel.</em></h1>
-<p class="heroLead">Loop your Twitch replays or MP4s on Twitch and YouTube. Give fans a place to watch together between shows.</p>
+<section class="hero">
+<div class="skyStage">
+<canvas class="skyline" aria-hidden="true"></canvas>
+<div class="pitch wrap">
+<h1>Your videos. <em>Live 24/7.</em></h1>
+<p class="heroLead">Turn your recordings into an always-on <span data-icon="twitch">Twitch</span> or <span data-icon="youtube">YouTube</span> channel.
+<br>Build a playlist, preview it privately, and go live when you’re ready.</p>
 <div class="actions">
-<a class="button primary" href="#launch-wizard" id="heroLaunchBtn">Download for free <i data-icon="arrow"></i></a>
-<a class="button" id="heroServer" href="/deploy#hetzner-installer"><i data-icon="cloud"></i> Guided server setup</a>
+<a class="button primary" href="https://github.com/itsanderz/247ctrl/releases/latest" id="heroLaunchBtn"><i data-sico="download" data-sico-size="20"></i><span>Download for free</span></a>
+<a class="button" href="#heroStation" id="tryPlaylist"><i data-sico="play" data-sico-size="18"></i>Try in browser</a>
 </div>
-<p class="reassure">Free on your computer. Server hosting costs extra. You can test privately without a stream key.</p>
+<p class="reassure">Free and open source · All features included</p>
+<div id="downloadOptions" hidden><span id="downloadFacts"></span><button data-open="install" aria-haspopup="dialog">Other systems</button></div>
 </div>
-<div class="station" id="heroStation" role="group" aria-label="Live interactive 24/7 channel deck">
+<button id="skyMotion" class="icon" hidden aria-label="Pause skyline animation"></button>
+</div>
+<div class="station wrap" id="heroStation" role="group" aria-describedby="demoPrivacy" aria-label="Interactive control room" tabindex="-1">
 <div class="stationTop">
-<span class="stationTitle"><img src="/mark.svg" width="22" height="22" alt=""><strong id="stationName">After Hours</strong><small class="sampleTag">24/7 Preview</small></span>
-<div class="stationLogos" aria-label="Active broadcast outputs">
-<span class="miniPlat on" id="platPillTwitch" title="Broadcasting to Twitch"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg>Twitch</span>
-<span class="miniPlat on" id="platPillYoutube" title="Broadcasting to YouTube"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg>YouTube</span>
+<strong data-sico="signal" data-sico-size="20">Control room</strong>
+<span class="demoLabel">Free and open source</span>
+<button id="addVideo" data-sico="plus" data-sico-size="18" aria-describedby="demoPrivacy">Add video</button>
+<input id="demoFiles" type="file" multiple accept="video/*,.mp4,.mov,.webm,.m4v,.mkv" aria-label="Select local videos" hidden>
 </div>
-</div>
+<p id="demoPrivacy">Try the samples or drop your videos here. Nothing is uploaded or broadcast.</p>
+<p id="demoHint" role="status" hidden></p>
+<div class="stationBody">
+<div class="monitorPane">
 <div class="scene">
-<img src="/dusk.png" fetchpriority="high" width="1672" height="941" alt="Pixel art of a traveler overlooking mountains at sunset">
-<span class="replay" id="stationBadge">↻ REPLAY · [RERUN]</span>
-<span class="stationClock" id="stationClock">01:22:06</span>
-<div class="encoreOverlay" id="encoreOverlay" hidden><strong>Main channel went live</strong><small>Encore paused replays automatically—your audience converges in one room, never split.</small></div>
-<div class="episode"><small id="episodeStatus">NOW PLAYING · STREAM COPY (0% RE-ENCODE)</small><strong id="episodeNow">The last climb — Full VOD</strong><div class="rail"><i></i></div></div>
+<video id="localPreview" controls playsinline muted hidden aria-label="Private video preview"></video>
+<div class="sampleScene">
+<img src="/dusk.png" fetchpriority="high" width="1672" height="941" alt="">
+<canvas class="sceneLight" width="960" height="540" aria-hidden="true" hidden></canvas>
+<div class="particles" aria-hidden="true"></div>
+<strong id="stationBadge">Sample</strong>
+<div class="transport">
+<strong id="episodeNow" aria-live="polite">The Last Climb</strong>
+<input id="seek" type="range" min="0" max="2520" value="952" aria-label="Position in sample video">
+<div>
+<button id="togglePlay" aria-label="Pause preview"></button>
+<button id="skip" aria-label="Next video" data-sico="play" data-sico-size="20"></button>
+<span id="stationClock"></span>
+<button id="enlarge" aria-label="Full screen" data-sico="fullscreen" data-sico-size="20"></button>
 </div>
-<div class="encoreSwitch" role="group" aria-label="Simulate Encore automatic live handoff">
-<span>Encore live yield</span>
-<div class="segControl">
-<button type="button" aria-pressed="true" data-encore="offline">Main offline · Replays on air</button>
-<button type="button" aria-pressed="false" data-encore="live">You go live · Replays pause</button>
 </div>
 </div>
-<div class="localTimes"><span>Shared schedule (local time)</span><div role="group" aria-label="Schedule time zone"><button type="button" aria-pressed="true" data-zone="America/New_York">New York</button><button type="button" aria-pressed="false" data-zone="Europe/London">London</button><button type="button" aria-pressed="false" data-zone="Asia/Tokyo">Tokyo</button></div></div>
+</div>
+<div class="nowPlaying">
+<div><strong id="currentTitle">The Last Climb</strong><span id="nextTitle">Up next · Midnight Line</span></div>
+<button id="nextLocal" data-sico="right" hidden>Next</button>
+</div>
+</div>
+<div class="queue">
+<div class="queueTitle"><strong data-sico="playlist" data-sico-size="20">Playlist <small id="clipCount">4</small></strong>
+<button id="repeat" aria-pressed="true" data-sico="loop" data-sico-size="16">Loop</button></div>
+<div id="tracks" role="group" aria-label="Choose a sample video">
+<button data-duration="2520" aria-pressed="true"><img src="/dusk.png" alt=""><span>The Last Climb<small>42:00</small></span></button>
+<button data-duration="1864" data-effect="rain" aria-pressed="false"><img src="/midnight-line.webp" fetchpriority="low" alt=""><span>Midnight Line<small>31:04</small></span></button>
+<button data-duration="1187" data-effect="beacon" aria-pressed="false"><img src="/ember-coast.webp" fetchpriority="low" alt=""><span>Ember Coast<small>19:47</small></span></button>
+<button data-duration="1620" data-effect="aurora" aria-pressed="false"><img src="/the-quiet-north.webp" fetchpriority="low" alt=""><span>The Quiet North<small>27:00</small></span></button>
+</div>
+<div id="localTracks" role="group" aria-label="Your videos" hidden></div>
+<button id="restoreSamples" hidden>Clear videos and restore samples</button>
+</div>
+</div>
+<div class="reviewBar">
+<div class="routes" role="group" aria-label="Simulated streaming destinations">
+<span>Preview destinations</span>
+<button data-icon="twitch" aria-pressed="true">Twitch</button>
+<button data-icon="youtube" aria-pressed="true">YouTube</button>
+</div>
+<div class="demoActions">
+<button id="reviewDemo" data-sico="signal">Review stream</button>
+<button id="keepDemo" hidden>Keep playlist</button>
+</div>
+</div>
+</div>
+</section>
+<dialog id="demoReview" aria-labelledby="demoReviewTitle">
+<button class="close icon" aria-label="Close" data-icon="close"></button>
+<div class="installKicker" data-sico="lock" data-sico-size="16">Private preview</div>
+<h2 id="demoReviewTitle">Review stream</h2>
+<dl>
+<dt>Playlist</dt><dd id="reviewCount"></dd>
+<dt>Now selected</dt><dd id="reviewTitle"></dd>
+<dt>Destinations</dt><dd id="reviewPlatforms"></dd>
+</dl>
+<p>This preview stays on your device. Connect your channels in 247ctrl when you’re ready to broadcast.</p>
+<form method="dialog"><button>Back to preview</button><button class="primary" id="reviewKeep" hidden>Keep playlist</button></form>
+</dialog>
+<section class="wrap block startSteps" id="how">
+<div>
+<div class="eyebrow">How it works</div>
+<h2>Your first stream<br>in three steps.</h2>
+<button class="primary" data-open="install" data-sico="download" data-sico-size="18">Download for free</button>
+</div>
+<ol>
+<li><h3>Add your videos</h3><p>Choose recordings from your computer or import your past Twitch streams. Put them in the order you want.</p></li>
+<li><h3>Watch a private preview</h3><p>Check the picture and sound before anyone else can see it. You can even start with a sample clip.</p></li>
+<li><h3>Go live when you’re ready</h3><p>Connect your channel with a stream key, the private code Twitch or YouTube gives you. Check the channel name before you start streaming.</p></li>
+</ol>
+</section>
+<section class="wrap block" id="features">
+<div class="featureRow">
+<div><div class="eyebrow">Replays</div>
+<h2>Make room for your live show.</h2>
+<p>Set your replay channel to pause when you go live on your main Twitch channel. When your show ends, replays pick up again.</p>
+<a href="/docs#encore">Set up automatic pauses →</a></div>
+<div class="replayDemo">
+<div class="replayState"><i data-sico="signal" data-sico-size="24"></i><strong id="episodeStatus" aria-live="polite">Replays are on</strong></div>
+<div class="segControl" role="group" aria-label="Try pausing replays automatically">
+<button aria-pressed="true" data-encore="offline">Off air</button>
+<button aria-pressed="false" data-encore="live">Live on Twitch</button>
+</div>
+<div class="localTimes"><span>Sample schedule</span><div role="group" aria-label="Schedule time zone"><button type="button" aria-pressed="true" data-zone="America/New_York">New York</button><button type="button" aria-pressed="false" data-zone="Europe/London">London</button><button type="button" aria-pressed="false" data-zone="Asia/Tokyo">Tokyo</button></div></div>
 <div class="lineup" aria-live="polite">
-<div><time>8:00 PM</time><span id="upNext1">First run with the crew</span><em>VOD</em></div>
-<div><time>9:00 PM</time><span id="upNext2">Highlights of the week</span><em>MP4</em></div>
+<div><time>8:00 PM</time><span id="upNext1">First run with the crew</span><em>Replay</em></div>
+<div><time>9:00 PM</time><span id="upNext2">Highlights of the week</span><em>Replay</em></div>
+</div>
+</div>
+</div>
+<div class="featureRow">
+<div><div class="eyebrow">Backup video</div>
+<h2>Keep viewers watching.</h2>
+<p>If your camera feed drops, 247ctrl can play a backup video until you’re back. Try the switch below without going live.</p>
+<a href="#demo">Try the backup simulator →</a></div>
+<div class="backupDemo">
+<img loading="lazy" src="/dusk.png" alt="">
+<strong>Be right back</strong><span data-sico="shield" data-sico-size="18">Backup video playing</span>
 </div>
 </div>
 </section>
 <section class="wrap block" id="launch-wizard">
-<div class="eyebrow">Quick start</div>
+<div class="eyebrow">Setup guide</div>
 <h2>Set up your channel</h2>
-<p class="intro">Choose a goal and a setup method to see your next steps.</p>
+<p class="intro">Choose what you want to do and where to run 247ctrl. Your steps will update as you choose.</p>
 <div class="wizardShell">
 <div class="wizardControls">
 <div class="wizStep">
 <span class="wizStepNum">1</span>
 <div>
-<h3>What do you want to stream?</h3>
+<h3>What would you like to do?</h3>
 <div class="wizOptions" role="group" aria-label="Choose channel goal">
-<button type="button" class="wizOpt" data-wgoal="twitch" aria-pressed="true"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg><span><strong>24/7 Twitch Replay</strong><small>Pause replays when you go live</small></span></button>
-<button type="button" class="wizOpt" data-wgoal="youtube" aria-pressed="false"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg><span><strong>24/7 YouTube Live</strong><small>MP4 library + Always on</small></span></button>
-<button type="button" class="wizOpt" data-wgoal="both" aria-pressed="false"><span class="dualIco" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg><svg class="ico" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg></span><span><strong>Twitch + YouTube 24/7</strong><small>One library, dual destinations</small></span></button>
-<button type="button" class="wizOpt" data-wgoal="shield" aria-pressed="false"><i data-icon="shield"></i><span><strong>Live / IRL Failover</strong><small>OBS / SRT + backup video</small></span></button>
+<button type="button" class="wizOpt" data-wgoal="twitch" aria-pressed="true"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg><span><strong>Twitch replays</strong><small>Pause replays when you go live</small></span></button>
+<button type="button" class="wizOpt" data-wgoal="youtube" aria-pressed="false"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg><span><strong>YouTube Live</strong><small>Play your recordings</small></span></button>
+<button type="button" class="wizOpt" data-wgoal="both" aria-pressed="false"><span class="dualIco" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg><svg class="ico" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg></span><span><strong>Twitch + YouTube</strong><small>One playlist for both</small></span></button>
+<button type="button" class="wizOpt" data-wgoal="shield" aria-pressed="false"><i data-icon="shield"></i><span><strong>Backup for live video</strong><small>Cover a lost connection</small></span></button>
 </div>
 </div>
 </div>
 <div class="wizStep">
 <span class="wizStepNum">2</span>
 <div>
-<h3>How will you set it up?</h3>
-<div class="wizOptions" role="group" aria-label="Choose a setup method">
-<button type="button" class="wizOpt" data-wrun="local" aria-pressed="true"><i data-icon="terminal"></i><span><strong>My computer</strong><small>Free · Windows, Mac, Linux</small></span></button>
-<button type="button" class="wizOpt" data-wrun="hetzner" aria-pressed="false"><i data-icon="cloud"></i><span><strong>Guided server setup</strong><small>Paid · Hetzner Cloud</small></span></button>
-<button type="button" class="wizOpt" data-wrun="vps" aria-pressed="false"><i data-icon="workflow"></i><span><strong>My Linux server</strong><small>Docker Compose + SSH</small></span></button>
-<button type="button" class="wizOpt" data-wrun="ai" aria-pressed="false"><i data-icon="code"></i><span><strong>AI assistant</strong><small>Claude, Codex or Gemini</small></span></button>
+<h3><label for="setupMethod">Choose a setup method</label></h3>
+<select id="setupMethod">
+<option value="local">On my computer · Free</option>
+<option value="hetzner">Rent a server · Hetzner Cloud</option>
+<option value="vps">Use my own Linux server</option>
+<option value="ai">With an AI assistant</option>
+</select>
 </div>
 </div>
 </div>
-</div>
-<div class="wizardPlan" aria-live="polite">
+<div class="wizardPlan">
 <div class="wizPlanHead">
-<div><span class="wizTag" id="wizPlanTag">TWITCH 24/7 · LOCAL QUICK START</span><h3 id="wizPlanTitle">Launch a 24/7 Twitch replay channel on your computer</h3></div>
-<span class="wizEta" id="wizPlanEta">Free private demo</span>
+<div><span class="wizTag" id="wizPlanTag" aria-live="polite">On your computer</span><h3 id="wizPlanTitle" aria-live="polite">Stream Twitch replays</h3></div>
+<span class="wizEta" id="wizPlanEta">Free and open source</span>
 </div>
 <div class="wizActions">
 <button class="primary" id="wizPrimaryBtn">Choose a download →</button>
+<button id="copySteps" aria-live="polite" data-sico="copy" data-sico-size="16" hidden>Copy steps</button>
 <a id="wizHosts" href="/deploy#providers" hidden>Compare hosts</a>
 </div>
+<p id="copyHelp" role="status" hidden>Select the steps below and copy them manually.</p>
 <ol class="stepList" id="wizPlanSteps">
-<li>Choose your operating system and follow the setup steps.</li>
-<li>Select <strong>Choose &amp; play privately</strong> for your first MP4. For a Twitch replay, skip to the control room, add the replay and select <strong>Test privately</strong>.</li>
-<li>Copy the built-in <code>[Rerun]</code> notice, arm <strong>Encore</strong> for your main Twitch handle, and review your separate replay channel before going live.</li>
+<li>In Mission Control, select Play sample video. Unmute to check sound, then select Done.</li>
+<li>Add a video from your computer or a past Twitch broadcast. Select Test privately to preview it.</li>
+<li>Select Stop test. Connect Twitch under Destinations, then select Review stream and check the channel name.</li>
 </ol>
-<div class="wizNote" id="wizPlanNote"><strong>Trust check:</strong> Set Twitch’s Rerun checkbox and <code>[Rerun]</code> title prefix before broadcasting. Encore polls your main Twitch every ~30s and pauses replays automatically when you go live.</div>
+<div class="wizNote" id="wizPlanNote">On Twitch, mark the stream as a rerun and add [Rerun] to the title and notification. Turn on Encore to pause replays during your live show.</div>
 <div class="wizLinks">
-<a id="wizGuideLink" href="/guides/twitch-vod-playlist">Open Twitch 24/7 playbook</a>
+<a id="wizGuideLink" href="/guides/twitch-vod-playlist">Read the Twitch guide</a>
 <a hidden id="wizContext"></a>
 </div>
 </div>
 </div>
 </section>
-<section id="features" class="wrap block">
-<div class="eyebrow">Mission Control</div>
-<h2>From playlist to broadcast.</h2>
-<div class="features sixGrid">
-<article><i data-icon="workflow"></i><h3>Refresh the playlist</h3><p>Add highlights and reorder upcoming videos while the current clip plays.</p></article>
-<article><i data-icon="signal"></i><h3>Make room for live shows</h3><p>Set Encore to pause your replay channel when your main channel goes live.</p></article>
-<article><i data-icon="shield"></i><h3>Label your replays</h3><p>Help viewers tell a recording from a live show. <a href="/docs#rerun-disclosure">See disclosure options →</a></p></article>
+<section id="hosting" class="wrap block">
+<div class="eyebrow">Hosting</div>
+<h2>Where will your channel run?</h2>
+<p class="intro">Every feature is free. Start on your computer or use a server to keep streaming when your computer is off.</p>
+<div class="plans">
+<article class="planCard">
+<div class="planHead"><h3 data-icon="monitor">Your computer</h3><span class="tag">Easiest setup</span></div>
+<div class="price">Free <small>forever</small></div>
+<p>Stream from Windows, macOS or Linux with every feature included. Keep your computer awake while streaming.</p>
+<button class="primary" data-open="install">Download for free</button>
+</article>
+<article class="planCard">
+<div class="planHead"><h3 data-icon="cloud">Your server</h3><span class="tag">Always on</span></div>
+<div class="price">Free <small>+ hosting costs</small></div>
+<p>Use a server you already own or rent one from a provider like Hetzner. You pay the provider for hosting.</p>
+<button data-open="server">Choose a server →</button>
+</article>
+<article class="planCard cloudPlan" id="cloud">
+<div class="planHead"><h3><img src="/mark.svg" width="23" height="23" alt="">247ctrl Cloud</h3><span class="tag">Coming soon</span></div>
+<div class="price">$19.99 <small>/ month planned</small></div>
+<p>Optional managed hosting. We’ll run your channel for you and handle setup, monitoring and updates.</p>
+<!--cloud--><button data-open="join">Join the Cloud waitlist →</button><!--endcloud-->
+<!--launchUpdates-->
+</article>
 </div>
+</section>
+<section class="wrap block" id="tools">
+<div class="eyebrow">Studio tools</div><h2>Want more control?</h2>
+<details class="extra"><summary>Take a tour of the app</summary>
 <figure class="signalTour" id="mission-control">
-<figcaption><div><strong>Mission Control</strong><span>Preview your playlist and check each destination in Studio mode.</span></div></figcaption>
+<figcaption><div><strong>Mission Control</strong><span>Choose a view to explore the dashboard.</span></div></figcaption>
 <div class="tourView"><img loading="lazy" width="1360" height="970" src="/dashboard-preview.png" alt="Mission Control showing a sample playlist and live input routed through Shield to the channel output during a private rehearsal"></div>
 <div class="tourControls" role="group" aria-label="Explore Mission Control">
-<button aria-pressed="true" data-focus="overview" data-caption="Follow your broadcast from VOD library and live input through Shield to your outputs—all rehearsed privately before going live.">Overview</button>
-<button aria-pressed="false" data-focus="playlist" data-caption="Queue recordings up to 100 GB, trim losslessly, repeat favorites without duplicating disk space, and edit while on air.">Playlist</button>
-<button aria-pressed="false" data-focus="shield" data-caption="See which source is on air, confirm your backup playlist is warm, and rehearse disconnects before your real show.">Shield</button>
-<button aria-pressed="false" data-focus="output" data-caption="Preview your first clip locally, review every destination before sending, and sample real receiver audio and video.">Output</button>
-</div><p aria-live="polite">Follow your broadcast from VOD library and live input through Shield to your outputs—all rehearsed privately before going live.</p>
+<button aria-pressed="true" data-focus="overview" data-caption="See what’s playing, what’s next and which channels you’ve selected.">Overview</button>
+<button aria-pressed="false" data-focus="playlist" data-caption="Trim videos, repeat favorites and change the order while your stream is running.">Playlist</button>
+<button aria-pressed="false" data-focus="shield" data-caption="Shield can switch to a backup video if your live feed drops. Practice the switch before your show.">Backup</button>
+<button aria-pressed="false" data-focus="output" data-caption="Check the picture, sound and channel names before you go live.">Channels</button>
+</div><p aria-live="polite">See what’s playing, what’s next and which channels you’ve selected.</p>
 </figure>
-</section>
-<section class="wrap block" id="demo">
-<div class="eyebrow">Shield simulator</div>
-<h2>What if your connection drops?</h2>
-<p class="intro">Disconnect OBS below and watch the backup take over. Restore the feed to switch back. This demo stays in your browser.</p>
+</details>
+<details class="extra"><summary>Try the backup simulator</summary>
+<section class="advanced" id="demo">
+<h3>What if your camera disconnects?</h3>
+
+<p class="intro">Select Disconnect camera to see how Shield switches to your backup. This is a simulation. Nothing is connected or broadcast.</p>
 <div class="workbench">
 <div class="toolbar">
 <div class="row"><i data-icon="workflow"></i><strong>Shield</strong><span class="tag">Simulation</span></div>
 <div class="row controls">
-<button class="small" id="replay247Btn" data-icon="film" aria-pressed="false">24/7 Replay</button>
-<button class="small primary" id="outage" data-icon="unplug" aria-pressed="false">Disconnect OBS</button>
-<button class="small" id="freezeBtn" data-icon="monitor" aria-pressed="false">Frozen frame (8s)</button>
-<button class="small" id="swapBtn" data-icon="workflow" aria-pressed="false">Hot-swap queue</button>
-<button class="icon" id="expand" data-icon="expand" aria-label="Expand demo"></button>
+<button class="small" id="replay247Btn" data-icon="film" aria-pressed="false">Loop playlist</button>
+<button class="small primary" id="outage" data-icon="unplug" aria-pressed="false">Disconnect camera</button>
+<button class="small" id="freezeBtn" data-icon="monitor" aria-pressed="false">Freeze video</button>
+<button class="small" id="swapBtn" data-icon="workflow" aria-pressed="false">Change playlist</button>
+<button class="icon" id="expand" data-icon="expand" aria-label="Expand preview"></button>
 </div>
 </div>
 <div class="board"><svg id="wires" aria-hidden="true"></svg>
 <div class="column sources">
-<button class="node sourceNode" id="obs" aria-pressed="true"><span class="square obs"><i data-icon="obs"></i></span><span>OBS Studio<small>Live input</small></span><b class="port"></b></button>
-<button class="node sourceNode" id="vod" aria-pressed="false"><span class="square"><i data-icon="film"></i></span><span>VOD playlist<small>Standby · Ready</small></span><b class="port"></b></button>
+<button class="node sourceNode" id="obs" aria-pressed="true"><span class="square obs"><i data-icon="obs"></i></span><span>Camera<small>Playing</small></span><b class="port"></b></button>
+<button class="node sourceNode" id="vod" aria-pressed="false"><span class="square"><i data-icon="film"></i></span><span>Playlist<small>Ready as backup</small></span><b class="port"></b></button>
 </div>
-<div class="preview"><b class="port in"></b><b class="port out"></b><div class="previewTop"><span data-icon="monitor">Program output</span><small id="demoMeta">1080p60 · Stream copy</small></div>
-<div class="screen"><img src="/dusk.png" alt="Simulated program output"><strong id="badge">● LIVE</strong><span id="clock">00:00:00</span><div id="fallback"><b id="fallbackTitle">Be right back</b><small id="fallbackSub">Playing backup playlist</small></div></div>
-<div class="telemetry"><span data-icon="signal" id="rate">6,124 kbps</span><span>60 fps</span><span class="quality" id="demoQuality"><b></b>Healthy · 0 retries</span></div></div>
+<div class="preview"><b class="port in"></b><b class="port out"></b><div class="previewTop"><span data-icon="monitor">Viewer preview</span><small id="demoMeta">1080p</small></div>
+<div class="screen"><img src="/dusk.png" alt="Simulated program output"><strong id="badge">CAMERA</strong><span id="clock">00:00:00</span><div id="fallback"><b id="fallbackTitle">Be right back</b><small id="fallbackSub">Playing backup playlist</small></div></div>
+<div class="telemetry"><span data-icon="signal" id="rate">6 Mbps</span><span>60 fps</span><span class="quality" id="demoQuality"><b></b>Camera ready</span></div></div>
 <div class="column outputs">
 <button class="node destination" aria-pressed="true" data-icon="twitch"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#9146FF" d="M4.2 2L2 5.7v14.1h5.1V23l3.2-3.2h4.1L22 12.2V2H4.2z"/><path fill="#fff" d="M6.4 4.1h13.5v7.1l-3.4 3.4h-4.9l-2.9 2.9v-2.9H6.4V4.1z"/><path fill="#9146FF" d="M11.7 7.2h1.8v4.8h-1.8zm4.5 0H18v4.8h-1.8z"/></svg>Twitch</button>
 <button class="node destination" aria-pressed="true" data-icon="youtube"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect y="4" width="24" height="16" rx="4.5" fill="#FF0935"/><path fill="#fff" d="M9.8 8.3v7.4l6.5-3.7-6.5-3.7z"/></svg>YouTube</button>
 <button class="node destination" aria-pressed="false" data-icon="kick"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path fill="#53FC18" d="M3 2h6.5v5.2h2.8V4.6H15V2h6v6.5h-2.8v2.7h-2.8v1.6h2.8v2.7H21V22h-6v-2.6h-2.7v-2.6H9.5V22H3V2z"/></svg>Kick</button>
 </div>
 </div>
-<div class="footbar"><span id="message" aria-live="polite">Twitch &amp; YouTube live. Click Kick to add a 3rd output, or test a Shield failover or live queue swap above.</span><button id="reset" data-icon="reset">Reset</button></div>
+<div class="footbar"><span id="message" aria-live="polite">Try a connection problem or choose which channels to include in the simulation.</span><button id="reset" data-icon="reset">Reset</button></div>
 </div>
-<div class="demoLinks"><a href="/docs#shield-rehearsal">Rehearse Shield privately →</a><a href="/docs#change-a-playing-queue">Update a playing queue →</a><a href="/guides/multistream-bandwidth">Multistream bandwidth math →</a></div>
+<div class="demoLinks"><a href="/docs#shield-rehearsal">Test your backup →</a><a href="/docs#change-a-playing-queue">Edit a playlist while streaming →</a><a href="/guides/multistream-bandwidth">Check your upload speed →</a></div>
 </section>
-<section id="hosting" class="wrap block">
-<div class="eyebrow">Hosting</div>
-<h2>Choose how to run your channel.</h2>
-<p class="intro">Self-host for free today. Managed hosting is coming soon with 247ctrl Cloud.</p>
-<div class="plans">
-<article class="planCard">
-<div class="planHead"><h3 data-icon="terminal">Your computer</h3><span class="tag">Best to start</span></div>
-<div class="price">Free <small>forever</small></div>
-<p>Preview your playlist on macOS, Windows or Linux. Keep your computer awake while streaming.</p>
-<button data-open="install">Run locally for free</button>
-</article>
-<article class="planCard">
-<div class="planHead"><h3 data-icon="cloud">Your server</h3><span class="tag">Laptop off · 24/7</span></div>
-<div class="price">Free <small>+ server costs</small></div>
-<p>Keep your channel running with your laptop closed. Use your own server or set one up with Hetzner.</p>
-<button data-open="server">Choose a server →</button>
-</article>
-<article class="planCard cloudPlan" id="cloud">
-<div class="planHead"><h3><img src="/mark.svg" width="23" height="23" alt="">247ctrl Cloud</h3><span class="tag">Coming soon</span></div>
-<div class="price">$19.99 <small>/ month planned</small></div>
-<p>Pick your videos and destinations. We’ll handle setup, monitoring and updates so you can turn off your computer.</p>
-<!--cloud--><button class="primary" data-open="join">Join the Cloud waitlist →</button><!--endcloud-->
-<!--launchUpdates-->
-</article>
-</div>
+</details>
+<details class="extra"><summary>Estimate storage and internet usage</summary>
 <section class="planner" id="capacity" aria-labelledby="capacityTitle">
 <div>
-<div class="eyebrow">Self-hosting calculator</div>
-<h3 id="capacityTitle">Plan your storage and traffic</h3>
-<p>Set your library size and stream settings to compare server plans.</p>
+<div class="eyebrow">Server calculator</div>
+<h3 id="capacityTitle">How much space will you need?</h3>
+<p>Adjust the sliders to compare server plans. If you’re unsure about video bitrate, leave it at 6 Mbps.</p>
 <div class="sliders">
 <label>Video library <strong id="hoursVal">100 hrs</strong><input type="range" id="hoursRange" min="1" max="500" value="100"></label>
 <label>Video bitrate <strong id="rateVal">6.0 Mbps</strong><input type="range" id="rateRange" min="1" max="20" step=".1" value="6"></label>
-<label>Destinations <strong id="destVal">2 outputs</strong><input type="range" id="destRange" min="1" max="5" value="2"></label>
+<label>Destinations <strong id="destVal">2 channels</strong><input type="range" id="destRange" min="1" max="5" value="2"></label>
 </div></div>
 <div class="readouts" aria-live="polite" aria-atomic="true">
-<div><span data-icon="film">Library storage</span><strong id="storageOut">277.2 GB</strong><small>One copy shared across your destinations</small></div>
-<div><span data-icon="signal">Outbound traffic · 30 days</span><strong id="trafficOut">3.99 TB</strong><small id="estimate"></small></div>
+<div><span data-icon="film">Library storage</span><strong id="storageOut">277.2 GB</strong><small>Your channels share one copy of each video.</small></div>
+<div><span data-icon="signal">Data sent in 30 days</span><strong id="trafficOut">3.99 TB</strong><small id="estimate"></small></div>
 </div>
-<p class="assumptions">Assumes continuous streaming with 160 kbps audio. Allow extra disk space for uploads and processing.</p>
-</section></section>
+<p class="assumptions">Estimates assume 24/7 streaming with 160 kbps audio. Leave extra space for uploads and processing.</p>
+</section></details></section>
 <section id="faq" class="wrap block">
 <div class="eyebrow">FAQ</div>
 <h2>Common questions</h2>
-<details><summary>What’s coming to the desktop app?</summary><p>Coming soon — signed installers, a graphical setup wizard, system tray controls and automatic updates. The current packages are unsigned. Keep the launcher window open during native playback.</p></details>
+<details><summary>Is 247ctrl really free and open source?</summary><p>Yes. Every feature is free, from building playlists to going live. There’s no trial period or paid upgrade. You can run 247ctrl on your computer or server, or pay for <a href="#hosting">optional hosting</a>.</p><p>You can inspect and modify the code under <a href="/license">AGPL-3.0</a>. If you run a modified version over a network for others, make the corresponding source available. Use only videos you have permission to broadcast and follow each platform’s rules.</p></details>
+<details><summary>Can I try my own videos without installing anything?</summary><p>Yes. In the <a href="#heroStation">Control room</a>, choose <strong>Add video</strong> or drop files onto the playlist. Your videos stay on your device. Closing or refreshing the tab clears the preview.</p></details>
 <details><summary>Where can I stream?</summary><p>Start with <a href="/guides/twitch-vod-playlist">Twitch</a> or <a href="/guides/youtube-24-7">YouTube Live</a>. In Studio, you can also add a custom destination using its stream URL.</p></details>
-<details><summary>Will a replay channel compete with my live show or confuse viewers?</summary><p>Use <a href="/docs#encore">Encore</a> on a separate replay destination. It checks your main Twitch channel about every 30 seconds and pauses replays automatically when you go live (or if a check fails). To protect viewer trust, use our built-in <a href="/docs#rerun-disclosure">rerun disclosure tools</a>—copy the <code>[Rerun]</code> notice, check Twitch’s Rerun box, and optionally add our OBS Replay badge.</p></details>
-<details><summary>Can I close my laptop?</summary><p>Yes, if you run 247ctrl on a separate server. For a local broadcast, keep your computer awake and connected.</p></details>
-<details><summary>Can I paste a YouTube playlist URL to import videos?</summary><p>Not directly. You can import public <strong>Twitch VOD links</strong> directly (up to 100 GB manually) or upload your own compatible <strong>H.264 + AAC MP4</strong> exports for YouTube and Twitch. YouTube is supported as a live broadcast destination; keep your original files since YouTube may not archive streams over 12 hours.</p></details>
-<details><summary>When do I need a stream key?</summary><p>Use <strong>Try private demo</strong> in Mission Control to check picture and sound with a sample clip. For your own playlist, select <strong>Test privately</strong>. Neither sends video to Twitch or YouTube. Add your stream key and review your destination when you’re ready to go live.</p></details>
-<details><summary>Is 247ctrl really free and open source?</summary><p>Yes. 247ctrl is licensed under <a href="/license">AGPL-3.0</a>. You can inspect, self-host, and modify the code for free. If you run a modified version over a network for others, make the corresponding source available. Use only videos you have permission to broadcast and follow each platform’s rules.</p></details>
+<details><summary>Can replays pause when I go live?</summary><p>Set up <a href="/docs#encore">Encore</a> on a separate replay channel. It checks your main Twitch channel about every 30 seconds and pauses replays when you go live or if a check fails. <a href="/docs#rerun-disclosure">Label your replays</a> so viewers know they’re watching a recording.</p></details>
+<details><summary>Can I close my laptop?</summary><p>Yes, if you run 247ctrl on a <a href="#hosting">separate server</a>. For a local broadcast, keep your computer awake and connected.</p></details>
+<details><summary>Can I import a YouTube playlist?</summary><p>No. Add the original video files from your computer. You can also import your own past Twitch broadcasts using their public links.</p></details>
+<details><summary>When do I need a stream key?</summary><p>Only when you’re ready to broadcast. Keep this code private. Select <strong>Play sample video</strong> in Mission Control to check picture and sound. For your own playlist, select <strong>Test privately</strong>. Neither sends video to Twitch or YouTube.</p></details>
+<details><summary>How do I update without losing my videos?</summary><p>Keep your existing library and back it up before moving anything. If your app offers updates, use that option. If you downloaded a ZIP, keep the old folder until you’ve checked your videos in the new version. <a href="/docs#updates-and-moving-your-channel">Find the steps for your setup</a>.</p></details>
 </section>
-<div class="wrap endLinks"><a class="button primary" href="#launch-wizard">Set up my channel →</a><a href="/guides">Explore guides and tools →</a></div>
+<div class="wrap endLinks"><a class="button primary" href="#launch-wizard">Set up my channel →</a><a href="/guides">Explore guides and tools →</a><a href="/community#report">Share feedback →</a></div>
 </main>
-<footer class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><a href="/docs">Docs</a><a href="/deploy">Server setup</a><a href="/community">Community &amp; feedback</a><a href="#faq">FAQ</a><a href="/license">License</a><a href="/source">Source ↗</a><a href="https://x.com/itsanderz">Made with ❤️ by @itsanderz</a></footer>
+<footer class="wrap"><a class="brand" href="/"><svg xmlns="http://www.w3.org/2000/svg" width="222" height="48" viewBox="0 0 222 48" role="img" aria-label="247ctrl"><g fill="#B398FF"><g transform="translate(9 0) skewX(-12)"><path d="M0 13h10v22H0zM13 3h11v14l-8-4v22l8-4v14H13zM27 7h11v34H27V29.5L38 24l-11-5.5z"/></g></g><g transform="translate(55 2)" fill="#FAF9FF"><path d="M0 15C0 7 5 3 14 3c9 0 14 4 14 11 0 6-4 9-10 13l-8 6h18v8H0v-7c0-4 3-7 10-12l5-3c3-2 4-3 4-5 0-3-2-4-5-4s-5 2-5 5zM48 41v-7H30v-7L44 4h10L40 26h8V16h9v10h4v8h-4v7zM61 4h28v7L75 41H65l14-29H61z"/><path d="M115 23h-7c-.5-3-2-4-5-4-4 0-6 3-6 8s2 8 6 8c3 0 5-1 5-4h7c-1 7-5 11-12 11-9 0-14-6-14-15s5-15 14-15c7 0 12 4 12 11zM120 6h7v7h7v6h-7v12q0 4 4 4h3v6h-5q-9 0-9-9V19h-4v-6h4zM138 13h7v5q2-6 10-6v8q-10-1-10 9v12h-7zM158 3h7v38h-7z"/></g></svg></a><a href="/docs">Docs</a><a href="/deploy">Server setup</a><a href="/community">Community &amp; feedback</a><a href="#faq">FAQ</a><a href="/license">License</a><a href="/source">Source ↗</a><a href="https://x.com/itsanderz">Made with <i data-sico="heart"></i> by @itsanderz</a></footer>
 <dialog id="install" aria-labelledby="installTitle">
-<button class="close icon" aria-label="Close" data-icon="close"></button>
-<div class="eyebrow">Local setup</div>
-<h2 id="installTitle">Run 247ctrl on your computer</h2>
+<button class="close icon" aria-label="Close" data-sico="close" data-sico-size="18"></button>
+<div class="installKicker" data-sico="monitor" data-sico-size="17"><span id="downloadVersion">Free and open source</span></div>
+<h2 id="installTitle">Get 247ctrl</h2>
+<div id="packagePicker">
 <label for="computerOS">Operating system</label>
 <select id="computerOS">
-<option value="">Choose your computer’s system</option>
-<option value="windows">Windows 10 or 11 · x64</option>
-<option value="debian">Ubuntu or Debian · desktop</option>
-<option value="linux">Other Linux distributions</option>
+<option value="">Choose your system</option>
+<option value="windows">Windows</option>
 <option value="mac">macOS</option>
+<option value="debian">Ubuntu or Debian</option>
+<option value="linux">Other Linux</option>
 </select>
-<div class="installSteps" aria-live="polite">
-<ol id="osSteps"></ol>
-<p id="osNote"></p>
 </div>
-<a class="button primary" id="osDownload" hidden>Download 247ctrl</a>
-<p class="packageNotice">Current downloads are unsigned. Keep the launcher window open during native playback.</p>
-<p id="setupStatus">In Mission Control, select <strong>Choose &amp; play privately</strong> for your first MP4 or <strong>Try private demo</strong> for a sample. You don’t need a stream key.</p>
-<div class="row"><a href="/docs#local-setup">Setup help</a><button data-open="agents">Use AI assistant</button><a class="button local" href="/dashboard" hidden>Open dashboard ↗</a></div>
+<a class="button primary" id="osDownload" hidden><span data-sico="download" data-sico-size="18"></span><span id="downloadAction">Download 247ctrl</span></a>
+<p id="osNote"></p>
+<p id="projectVersion" hidden>Opening projects requires the preview app. The v0.11.0 download doesn’t include this feature.</p>
+<div class="installSteps" aria-live="polite" hidden>
+<h3 id="afterDownload" hidden>How to get started</h3>
+<ol id="osSteps"></ol>
+<p id="setupStatus">Play a sample video in Mission Control to check picture and sound.</p>
+</div>
+<section id="demoContinue" hidden>
+<div class="transferTrack">
+<canvas id="demoCover" width="128" height="72" aria-hidden="true"></canvas>
+<div><h3 id="demoName"></h3><span id="demoSummary"></span></div>
+<button id="returnToDemo" data-sico="right" data-sico-size="16">Keep playlist</button>
+</div>
+<p id="demoNext">Open 247ctrl on this computer, then continue here. You’ll review your videos before saving them.</p>
+<div class="transferButtons">
+<button id="openDemoApp" data-sico="external" data-sico-size="17">Continue in app</button>
+<button id="saveDemo" data-sico="download" data-sico-size="17">Save project</button>
+</div>
+<p id="projectHelp">Saved projects include your videos. Choose <strong>Open saved project</strong> in an empty Control room to pick up later.</p>
+<p id="handoffStatus" role="status"></p>
+</section>
+<button id="getDesktop">Need the app? View downloads <span data-sico="right" data-sico-size="16"></span></button>
+<p id="downloadFallback" hidden>We couldn’t load the download list. <a href="https://github.com/itsanderz/247ctrl/releases/latest">Get the latest release on GitHub</a>.</p>
+<div class="installLinks"><a href="/docs#local-setup" target="_blank" rel="noopener">Setup help</a><a id="releaseNotes" href="https://github.com/itsanderz/247ctrl/releases/latest" target="_blank" rel="noopener">Release notes</a><button data-open="agents">Use an AI assistant</button></div>
 </dialog>
 <dialog id="server" aria-labelledby="serverTitle"><button class="close icon" aria-label="Close" data-icon="close"></button>
 <div class="eyebrow">Self-hosting · Always on</div><h2 id="serverTitle">Choose your server</h2>
-<p>Choose a server you manage or rent one from a provider. You pay the provider directly.</p>
+<p>247ctrl is free on any server. Use your own or pay a hosting provider directly to rent one.</p>
 <a class="route" href="/docs#server-setup"><strong>Use my Linux server →</strong><span>Follow the Docker Compose guide.</span></a>
 <a class="route" href="/deploy#hetzner-installer"><strong>Guided Hetzner setup →</strong><span>Review costs before you create a paid server.</span></a>
 <div class="row"><a href="/deploy">Compare hosting options →</a></div>
@@ -248,7 +362,7 @@ OBS</a>
 <div class="eyebrow">247ctrl Cloud · Coming soon</div>
 <h2 id="joinHeading">Join the Cloud waitlist</h2>
 <form id="cloudForm">
-<p>Get an invite when managed hosting opens. We’re planning $19.99 a month. Joining is free.</p>
+<p>The full app is free. We plan to charge $19.99 a month to host and manage your channel for you. Joining the waitlist is free.</p>
 <label>Email address<input type="email" name="email" required placeholder="you@example.com" autocomplete="email" maxlength="254"></label>
 <button type="submit" class="primary">Join the waitlist →</button>
 <small>We’ll use your email only for Cloud access. <a href="/community">Contact us</a> to leave the list.</small>

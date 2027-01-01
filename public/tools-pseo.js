@@ -4,6 +4,26 @@
 // 3. /tools/obs-safe-zone-preview
 ;(()=>{
  const $=id=>document.getElementById(id)
+ function copyControl(button,source){
+  const label=button.textContent
+  const feedback=document.createElement('p')
+  feedback.setAttribute('role','status')
+  button.after(feedback)
+  let timer
+  button.onclick=async()=>{
+   clearTimeout(timer)
+   feedback.textContent=''
+   try{
+    await navigator.clipboard.writeText(source.textContent)
+    button.textContent='Copied'
+    timer=setTimeout(()=>{button.textContent=label},2000)
+   }catch{
+    button.textContent=label
+    feedback.textContent='Couldn’t access the clipboard. Select the text above and copy it manually.'
+   }
+  }
+  button.setAttribute('aria-live','polite')
+ }
 
  // 1. Bandwidth & Storage Calculator
  if($('bwTool')){
@@ -76,12 +96,12 @@
    const warnings=[]
    for(const rx of RISKY){
     if(rx.test(note+' '+title)){
-     warnings.push('Amazon Associates TOS Trap Detected: Avoid framing affiliate links as "support the stream" or "at no extra cost". Use neutral phrasing like "Check current price on Amazon".')
+     warnings.push('Try neutral wording such as "Check the current price on Amazon" instead of asking viewers to support the stream.')
      break
     }
    }
    if(/\b(100%|guaranteed|lowest price|best price)\b/i.test(note)){
-    warnings.push('Avoid static price claims or guarantees; Amazon prices change frequently.')
+    warnings.push('Amazon prices change frequently. Avoid fixed prices and guarantees.')
    }
    const v=$('afVerdict')
    if(warnings.length){
@@ -89,7 +109,7 @@
     v.textContent=warnings.join(' ')
    }else{
     v.className='tVerdict ok'
-    v.textContent='Pass — No common Amazon Associates TOS traps detected. Pair with the proximate #ad badge and statutory statement below.'
+    v.textContent='No matching phrases found. Review the disclosure and link before posting.'
    }
    const asinMatch=/\/(?:dp|gp\/product|gp\/aw\/d|product)\/([A-Z0-9]{10})(?:[/?#]|$)/i.exec(rawUrl)
    const asin=asinMatch?asinMatch[1].toUpperCase():''
@@ -105,7 +125,7 @@
     if(STORES[code]&&val)pairs.push([code,val])
    }
    if(!asin){
-    const d=document.createElement('div');d.textContent='Paste a standard Amazon /dp/<ASIN> URL above to preview automatic 9-region OneLink routing.'
+    const d=document.createElement('div');d.textContent='Paste an Amazon product link containing /dp/ to preview regional links.'
     regBox.append(d)
    }else{
     for(const [code,t] of pairs){
@@ -116,9 +136,7 @@
    }
   }
   ;['afTitle','afUrl','afTag','afGeo','afNote'].forEach(id=>$(id).addEventListener('input',check))
-  $('afCopyBtn').onclick=async()=>{
-   try{await navigator.clipboard.writeText($('afSnippet').textContent);$('afCopyBtn').textContent='Copied';setTimeout(()=>{$('afCopyBtn').textContent='Copy compliant snippet'},1800)}catch{}
-  }
+  copyControl($('afCopyBtn'),$('afSnippet'))
   check()
  }
 
@@ -146,9 +164,7 @@
   })
   $('szScale').onchange=paint
   $('szCc').onchange=paint
-  $('szCopy').onclick=async()=>{
-   try{await navigator.clipboard.writeText($('szUrl').textContent);$('szCopy').textContent='Copied';setTimeout(()=>{$('szCopy').textContent='Copy OBS URL'},1800)}catch{}
-  }
+  copyControl($('szCopy'),$('szUrl'))
   paint()
  }
 })()

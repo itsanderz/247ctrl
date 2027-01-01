@@ -61,6 +61,12 @@ function studioStatus(s,program=channelProgram(s,true)){
  return {label,tone:warning?'warn':running&&sending===s.jobs.length?'active':'idle'}
 }
 
+// A slow response already consumed part of the refresh interval. Leave
+// a minimum quiet period so an overloaded dashboard never polls nonstop.
+function statePollDelay(active,elapsed){
+ return active?Math.max(350,1500-elapsed):15000
+}
+
 // Share one follow-up read among callers arriving during a refresh. A caller
 // that just changed the queue must never receive the pre-change review token.
 function coalesceRefresh(run){

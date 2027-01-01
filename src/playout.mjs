@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 import {identity} from './reliability.mjs'
+import {createCheckpoint} from './vault.mjs'
 
 export const advancing=(j,now=Date.now())=>j.status==='running'&&j.updated>0&&j.updated<=now&&now-j.updated<5000
 
@@ -14,17 +15,17 @@ export function playoutGate({changed,clip},jobs,lastWrite,now=Date.now()){
 
 // A bookmark is never a playback instruction. Only an already authorized
 // workflow can read it, after destination checks and media validation.
-export function bookmark(dir,pilot,list,fps,note){
+export function bookmark(dir,pilot,list,fps,note,verifiedKeys,disk=createCheckpoint(dir+'/playhead.json','playhead')){
  const file=dir+'/playhead.json'
  const signature=createHash('sha256').update(JSON.stringify([
   pilot.session,pilot.recipe,pilot.outputs,fps,
-  list.map(v=>[v.id,v.digest,v.frames,v.duration,identity(dir,v).key])
+  list.map((v,i)=>[v.id,v.digest,v.frames,v.duration,verifiedKeys?.[i]??identity(dir,v).key])
  ])).digest('hex')
  let last='',lastAt=0,warned=false
  function restore(now=Date.now()){
-  if(!fs.existsSync(file))return
+  if(!disk.latest&&!fs.existsSync(file))return
   try{
-   const saved=JSON.parse(fs.readFileSync(file,'utf8'))
+   const saved=JSON.parse(disk.latest||fs.readFileSync(file,'utf8'))
    const {index,frame,at}=saved
    const v=Number.isSafeInteger(index)&&list[index]
    if(signature===saved.signature&&Number.isSafeInteger(at)&&at<=now&&now-at<=8*86400000&&
@@ -34,22 +35,20 @@ export function bookmark(dir,pilot,list,fps,note){
   }catch{}
   note('Saved position expired or no longer matches this queue. Starting at the beginning.','warning')
  }
- function write(clip,at=Date.now()){
+ async function write(clip,at=Date.now()){
   const index=clip?.position-1,frame=clip?.keyframe
   if(!list[index]||!Number.isSafeInteger(frame))return
   // A short loop may always report the same keyframe. Refresh it daily
   // and after a backward clock adjustment so an active position stays valid.
   if(last===index+'/'+frame&&at>=lastAt&&at-lastAt<86400000)return
-  try{
-   fs.writeFileSync(file+'.tmp',JSON.stringify({signature,index,frame,at}),{mode:0o600,flush:true})
-   fs.renameSync(file+'.tmp',file)
-   last=index+'/'+frame
-   lastAt=at
-   warned=false
-  }catch{
+  last=index+'/'+frame
+  lastAt=at
+  const saved=await disk.write(JSON.stringify({signature,index,frame,at}))
+  if(saved===false){
+   if(lastAt===at)last=''
    if(!warned)note('Position could not be saved. Check free space.','warning')
    warned=true
-  }
+  }else if(saved)warned=false
  }
  return {restore,write}
 }

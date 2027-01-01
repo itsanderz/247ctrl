@@ -93,11 +93,12 @@ export function exportBrandReportCsv(slots=[],settings={}){
  return rows.join('\r\n')+'\r\n'
 }
 
-export function createSponsorRotator({getRotator,getSettings,getShortBase,onSave,onChange}){
+export function createSponsorRotator({getRotator,getSettings,getShortBase,updateSlot,onError,onChange}){
  let activeSlotId=null
  let activeUntil=0
  let cursor=0
  let tickTimer=null
+ let generation=0
 
  function currentActive(){
   if(!activeSlotId)return null
@@ -121,39 +122,35 @@ export function createSponsorRotator({getRotator,getSettings,getShortBase,onSave
   return attachQr(wrapped,settings,{shortBase:base})
  }
 
- function trigger(slotId=null,overrideSec=null){
+ async function trigger(slotId=null,overrideSec=null){
   const rot=getRotator()
   const slots=rot?.slots||[]
   if(!slots.length)throw Error('Add at least one sponsor or affiliate gear slot first.')
   const chosen=slotId?slots.find(s=>s.id===slotId):slots[cursor%slots.length]
   if(!chosen)throw Error('Sponsor slot not found.')
   if(!slotId)cursor=(cursor+1)%slots.length
-  chosen.impressions=(Number(chosen.impressions)||0)+1
+  const start=++generation
+  await updateSlot(chosen,s=>({...s,impressions:(Number(s.impressions)||0)+1}))
+  // A clear, stop or later trigger must win over a delayed flush.
+  if(start!==generation)return currentActive()
   const dur=Math.min(180,Math.max(10,Number(overrideSec||rot.durationSec||30)))
   activeSlotId=chosen.id
   activeUntil=Date.now()+dur*1000
-  onSave?.()
   onChange?.()
   return currentActive()
  }
 
  function clear(){
+  generation++
   activeSlotId=null
   activeUntil=0
   onChange?.()
  }
 
- function recordClick(slotId,region='US'){
-  const rot=getRotator()
-  const slot=(rot?.slots||[]).find(s=>s.id===slotId)
-  if(!slot)return null
-  slot.clicks=(Number(slot.clicks)||0)+1
-  slot.clicksByRegion??={}
+ async function recordClick(slot,region='US'){
   const reg=String(region||'US').toUpperCase().slice(0,6)
-  slot.clicksByRegion[reg]=(Number(slot.clicksByRegion[reg])||0)+1
-  onSave?.()
-  onChange?.()
-  return slot
+  return updateSlot(slot,s=>({...s,clicks:(Number(s.clicks)||0)+1,
+   clicksByRegion:{...s.clicksByRegion,[reg]:(Number(s.clicksByRegion?.[reg])||0)+1}}))
  }
 
  function schedule(){
@@ -165,7 +162,7 @@ export function createSponsorRotator({getRotator,getSettings,getShortBase,onSave
   tickTimer=setInterval(()=>{
    const r=getRotator()
    if(!r?.enabled||!(r.slots||[]).length)return
-   try{trigger()}catch{}
+   void trigger().catch(()=>onError?.())
   },ms)
   tickTimer.unref?.()
  }
@@ -187,6 +184,7 @@ export function createSponsorRotator({getRotator,getSettings,getShortBase,onSave
   recordClick,
   schedule,
   stop(){
+   generation++
    clearInterval(tickTimer)
    clearInterval(expireTimer)
   }

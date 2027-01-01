@@ -1,5 +1,6 @@
 data/
 /output/playwright/
+/output/imagegen/
 /research/
 .fonts/
 *.log
@@ -19,3 +20,5 @@ desktop/app/node_modules/
 desktop/app/dist/
 desktop/app/runtime/
 desktop/app/signed-channel.json
+
+/release/out/

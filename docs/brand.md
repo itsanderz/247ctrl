@@ -6,7 +6,7 @@ Use 247ctrl as the project family. Write **247ctrl** in lowercase. Use **24/7** 
 
 ## Playback and hosting
 
-- **Try private demo** plays a generated sample clip in an empty channel.
+- **Play sample video** plays a generated sample clip in an empty channel. Use **Private preview** for playback that stays off air and **Free and open source** for the app.
 - **Test privately** in Channel mode and **Local test** in Studio mode check the creator’s playlist without publishing it.
 - **Review stream** lets the creator check where the broadcast will go. Twitch and YouTube require a stream key for publishing.
 - **247ctrl Cloud** is managed hosting on the waitlist. Renting your own server is self-hosting.

@@ -8,6 +8,12 @@ The JSON report lists CPU as a percentage of one logical core, resident memory i
 
 The `startup` section measures the time from requesting playback to the completed arm response (`armMs`, five-second request deadline) and to the first decoded video frame on all five receivers (`allFirstFramesMs`). Both timings exclude creation of the temporary library. Repeat the command to test fresh starts.
 
+### Playback under archive load
+
+Run `node scripts/benchmark-playout.mjs --archive --seconds 120` to exercise the same five receivers while repeatedly uploading revised captions and running four simultaneous searches. The temporary library includes 6,000 caption files. The benchmark checks each new match, the removal of the previous match, a common phrase and an absent phrase. It also measures the largest gap between 10 ms server heartbeat samples.
+
+The archive fixture warms the index and worker for 12 seconds. The report separates cold memory, the warm-up peak and memory during the timed run. The 128 MiB growth check applies to the timed run. Total server memory must remain below 512 MiB including warm-up. For comparisons, keep the operating system, filesystem and filesystem thread count the same.
+
 ## Recovery suite
 
 Run with Node.js 22+, FFmpeg with libx264, ffprobe and MediaMTX 1.23.0. Use a machine with free local test ports. From the repository root run:

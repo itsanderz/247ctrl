@@ -154,5 +154,5 @@ export function createModelSetup({dir,probe,fetchImpl=fetch,artifact=tiny,timeou
   error=''
   return status()
  }
- return {status,start,cancel,shutdown}
+ return {status,start,cancel,shutdown,get active(){return !!active}}
 }

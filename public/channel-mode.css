@@ -775,3 +775,45 @@ body.studio #launch dialog p:empty{display:none}
  .cmFirst .cmCloud{animation:drift 4s ease-out}
  .cmFirst #cmWelcome{animation:arrive .45s .08s var(--settle) backwards}
 }
+
+/* Restored demo projects are private previews. */
+#cmDemoSaved{padding:18px 22px;border-top:1px solid var(--edge)}
+#cmDemoSaved button{margin-top:12px}
+#cmDemoSaved button,#cmOpenDemo{min-height:44px;height:auto;padding:10px 16px;white-space:normal}
+body.studio #cmImportDemo,body.studio #cmDemoWatch{width:min(94vw,504px);padding:28px;background:radial-gradient(90% 45% at 10% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent),var(--surface);scrollbar-width:thin}
+#cmImportDemo .demoKicker{display:flex;align-items:center;gap:8px;font:550 13px Geist,sans-serif;color:var(--accent)}
+body.studio #cmImportDemo h2,body.studio #cmDemoWatch h2{font:610 clamp(24px,4vw,30px)/1.18 Geist,sans-serif;letter-spacing:-.045em;margin:12px 0 6px;outline:none}
+#cmDemoMeta,#cmDemoNow{font-size:14px;color:var(--muted)}
+#cmDemoClips{margin:20px 0 12px;padding:4px;list-style:none;max-height:32dvh;overflow:auto;background:var(--paper);border:1px solid var(--edge);border-radius:16px;counter-reset:tracks;scrollbar-width:thin}
+#cmDemoClips li{display:grid;grid-template-columns:18px 60px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;font-size:14px;font-weight:530;border-radius:12px;counter-increment:tracks}
+#cmDemoClips li:before{content:counter(tracks,decimal-leading-zero);font:12px Mono,monospace;color:var(--muted)}
+#cmDemoClips li[aria-current]{background:var(--selected)}
+#cmDemoClips li[aria-current]:before{color:var(--accent)}
+#cmDemoClips li span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#cmDemoClips li small,#cmDemoDetails{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
+.demoThumb{display:grid;place-items:center;width:60px;height:36px;color:var(--accent);background:var(--soft);border-radius:7px;overflow:hidden}
+#cmDemoClips .demoThumb video{display:block;width:60px;height:36px;object-fit:cover;margin:0}
+#cmDemoDetails{flex-wrap:wrap;color:var(--muted);gap:7px}
+#cmDemoDetails svg+svg{margin-left:10px}
+#cmImportDemo .demoPrivacy{display:flex;align-items:start;gap:10px;color:var(--muted);font-size:14px;line-height:1.5;padding-top:18px;margin-top:20px;border-top:1px solid var(--edge)}
+.demoPrivacy>svg{margin-top:2px;color:var(--good)}
+#cmDemoSource{display:block;font-size:12px;margin-top:6px;overflow-wrap:anywhere}
+#cmDemoStatus{padding:12px 14px;border-radius:12px;background:var(--soft);font-size:14px;color:var(--warn);line-height:1.5;margin:14px 0 0}
+#cmImportDemo[aria-busy=true] #cmDemoStatus{color:var(--accent)}
+#cmImportDemo :is(#cmDemoClips,#cmDemoDetails,#cmDemoStatus):empty{display:none}
+.demoFooter{display:flex;gap:12px;margin-top:22px}
+body.studio #cmImportDemo .demoFooter button{height:auto;min-height:46px;border-radius:12px;padding:12px 18px;font-size:15px;white-space:normal}
+#cmDemoCancel{background:var(--soft);border:1px solid var(--edge);color:var(--ink)}
+#cmDemoAccept{flex:1}
+#cmImportDemo .demoFooter button:enabled:hover{filter:brightness(1.1)}
+body.studio #cmDemoWatch{width:min(94vw,740px)}
+#cmDemoVideo{display:block;margin-top:18px;width:100%;max-height:60vh;background:#000;border-radius:14px}
+body.studio #cmDemoWatch h2{padding-right:32px;margin-top:0}
+#cmDemoNow{margin:14px 0 0;line-height:1.5}
+@media(max-width:540px){
+ body.studio #cmImportDemo,body.studio #cmDemoWatch{padding:22px 18px max(22px,env(safe-area-inset-bottom))}
+ #cmDemoClips li{grid-template-columns:18px 60px minmax(0,1fr);gap:3px 9px;min-height:58px}
+ #cmDemoClips li[aria-current] :is(.demoThumb),#cmDemoClips li[aria-current]:before{grid-row:1/3}
+ #cmDemoClips li small{grid-column:3}
+ body.studio #cmImportDemo .demoFooter button{padding:11px}
+}

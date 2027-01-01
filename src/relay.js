@@ -50,6 +50,7 @@ function stamp(tag,time){
 const header=Buffer.from('464c5601050000000900000000','hex')
 const millis=t=>t.readUIntBE(4,3)+t[7]*16777216
 const config=t=>t.subarray(13,-4)
+const validCodec=t=>t[0]===9?t.length>20&&(t[11]&15)===7:t.length>17&&t[11]>>4===10
 // Compare AVC length format and SPS/PPS. RTMP remuxers can omit the
 // optional high-profile extension following the parameter sets.
 function avc(tag){
@@ -92,34 +93,76 @@ function entryPoint(tag,sequence){
  return idr||recovery
 }
 const freshnessMs=1800
-export function unwrap(raw,clock){
- const wrap=2**32
+// Protect even the first slow transition. Start on the first keyframe,
+// then build the reserve in parallel with playback.
+const normalReserve=4200,maxReserve=6000,maxQueued=4*1024*1024
+export function unwrap(raw,clock,wrap=2**32){
  return raw+Math.max(0,Math.round((clock-raw)/wrap))*wrap
 }
-// One gate for all encoded versions. A failed/cancelled warm-up invalidates
-// the whole switch. No reader retires its current source before commit.
+// Some FFmpeg FLV muxers clear the timestamp's high bit. Learn this only
+// at a fresh crossing from just below 2^31 to zero, per reader. Publishers
+// still use the full 32-bit field, as do readers that pass through 2^31.
+const shortWrap=2**31
+function readerWrap(s,raw,horizon=freshnessMs){
+ return s.clock<shortWrap&&shortWrap-s.clock+raw<=horizon?shortWrap:s.wrap
+}
+// Before startup establishes a clock, AAC can lead or trail the first IDR.
+function prefixDelta(a,b){
+ const delta=a-b
+ if(a<shortWrap&&b<shortWrap&&Math.abs(delta)>=shortWrap-freshnessMs)
+  return delta>0?delta-shortWrap:delta+shortWrap
+ return delta|0
+}
+// The gate belongs to one replacement, including all of its qualities. Only
+// the fresh filesystem pass may yield. Final checks, persistence and adoption
+// must run together, after every reader has been checked a second time.
 export function replaceReaders(entries,commit,done,options){
  const members=[]
- let finished=false
+ let finished=false,checking,deadline
+ const ready=()=>members.length===entries.length&&members.every(m=>m.ready())
  function abort(cancelled=false){
   if(finished)return
   finished=true
-  for(const member of members)member.cancel()
+  clearTimeout(deadline)
+  checking?.abort()
+  for(const member of members)member.cancel(cancelled)
+  for(const member of members)member.resume?.()
   done(false,cancelled)
  }
+ function finish(finalize){
+  if(finished)return
+  if(!ready()||options.when==='time'&&Date.now()<options.at)return abort()
+  try{commit(finalize)}catch{return abort()}
+  finished=true
+  clearTimeout(deadline)
+  for(const member of members)member.adopt()
+  done(true)
+  for(const member of members)member.release()
+ }
  const group={
+  single:options.single,
   join(member){members.push(member)},
   switch(){
-   if(finished)return
-   if(members.length!==entries.length||!members.every(m=>m.ready())){
+   if(finished||checking)return
+   if(!ready()){
     if(options.when==='now'&&!members.every(m=>m.held()))return
     return abort()
    }
-   try{commit()}catch{return abort()}
-   finished=true
-   for(const member of members)member.adopt()
-   done(true)
-   for(const member of members)member.release()
+   if(!options.validate)return finish()
+   checking=new AbortController()
+   // Apply Now can keep playing the old source. At an explicit boundary
+   // retain its unread packets for rollback without airing the next clip.
+   const boundary=options.when!=='now'
+   if(boundary)for(const member of members)member.pause()
+   const limit=boundary?1000:5000
+   const until=performance.now()+limit
+   deadline=setTimeout(()=>abort(),limit)
+   Promise.resolve().then(()=>{
+    if(!finished)return options.validate(checking.signal)
+   }).then(finalize=>{
+    if(performance.now()>until||typeof finalize!=='function')return abort()
+    finish(finalize)
+   },()=>abort())
   }
  }
  try{
@@ -130,36 +173,57 @@ export function replaceReaders(entries,commit,done,options){
  }catch(e){abort();throw e}
 }
 
-export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false,resume=null){
+export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false,resume=null,trackPlaylist){
  const state={source:'waiting',live:url?'connecting':'inactive',backup:'warming',switches:0,changed:0}
  if(rehearse&&url)state.drill='waiting'
  const detector=url&&policy.length?guard(policy,state,note):null
  const clients=new Map(),children=new Set(),timers=new Set()
  let active,base=0,last=-1,offset=0,stopped=false
- let videoEnd=0,audioEnd=0,pace=true
+ let videoEnd=0,audioEnd=0,lastAudio=-1,pace=true
+ const reserve={targetMs:normalReserve,aheadMs:0,bytes:0,slowReads:0,underruns:0}
+ let decayAt=Infinity
  const frameMs=fps>0?1000/fps:40
  let vod={clips:clips.slice(),partial:resume?.frame?resume:null,
   start:resume?(resume.index+(resume.frame?1:0))%clips.length:0},pending
  const live={}
  // Warm an isolated reader. Only publish after both tracks and a compatible
  // keyframe arrive. The old reader remains the recovery path until commit.
- function replace(path,commit,done,{when='now',at,clips=[],persistent=false,restore=false,group}={}){
+ function replace(path,commit,done,options={}){
+  const {when='now',at,clips=[],persistent=false,restore=false,group}=options
+  if(!group){
+   return replaceReaders([{reader:{replace},path}],commit,done,{...options,when,single:true})
+  }
   if(stopped||pending||!restore&&state.backup!=='ready')throw Error('Wait for the current playlist to be ready.')
   if(when==='end'&&!state.clip)throw Error('The current clip length is unknown. Use Apply now.')
-  const candidate={clips}
-  const task=pending={candidate,commit,done,when,path,at,group}
-  if(group)group.join({
-   cancel:()=>reject(candidate,true),
-   held:()=>!!candidate.held,
-   ready:()=>pending===task&&candidate.held?.length&&candidate.proc?.exitCode===null&&
-    state.backup==='ready'&&matches(candidate),
-   adopt:()=>adopt(candidate),
+  const task=pending={candidate:{clips},done,when,path,at,group}
+  const old=vod
+  group.join({
+   cancel:cancelled=>reject(task.candidate,cancelled),
+   held:()=>!!task.candidate.held,
+   ready:()=>{
+    const c=task.candidate
+    return !stopped&&pending===task&&c.held?.length&&c.proc?.exitCode===null&&c.proc.signalCode==null&&
+     !c.proc.killed&&old.proc?.exitCode===null&&!old.proc.killed&&old.proc.signalCode==null&&state.backup==='ready'&&vod===old&&matches(c)
+   },
+   pause:()=>{
+    clearTimeout(old.wake);old.wake=null
+    old.held=[]
+    old.proc.stdout.pause()
+   },
+   resume:()=>{
+    if(!old.held)return
+    const held=old.held
+    old.held=null
+    if(stopped||old.retired||old.proc.exitCode!==null||old.proc.signalCode!=null)return
+    release(old,held.concat(old.buffer||[]))
+   },
+   adopt:()=>adopt(task.candidate),
    release:()=>{
+    const candidate=task.candidate
     candidate.v=candidate.a=performance.now()
-    candidate.epoch=performance.now()-candidate.clock
-    candidate.buffer=candidate.held
+    const held=candidate.held
     candidate.held=null
-    drain(candidate)
+    release(candidate,held)
    }
   })
   state.pending={id:randomUUID(),when,persistent,at:when==='time'?at:null}
@@ -193,20 +257,9 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   const timed=pending?.when==='time'&&Date.now()>=pending.at
   if(timed||boundary&&pending?.when==='end'){
    const next=pending.candidate
-   if(pending.group){
+   if(!pending.group.single||next.held?.length){
     pending.group.switch()
-    if(s.retired)return
-   }else if(next.held?.length&&s.video&&s.audio){
-    const held=next.held
-    next.held=null
-    next.v=next.a=performance.now()
-    activate(next)
-    if(vod===next){
-     next.epoch=performance.now()-next.clock
-     next.buffer=held
-     drain(next)
-     return
-    }
+    if(s.retired||s.held)return
    }else if(!timed){
     // A late request can lose the race to the next keyframe. Keep playing
     // the current queue and warm once more near the next clip boundary.
@@ -235,24 +288,92 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   state.clip={position:s.index+1,remainingMs:Math.ceil(s.left*frameMs),estimated:!clip.frames,keyframe:s.keyframe,began:s.began}
   if(pending?.when==='end'&&state.clip.remainingMs<=4000)warm(pending)
  }
- // A warmed reader may already have bytes in its pipe when it takes over.
- // Pace buffered packets against their DTS, with at most one read in flight.
+ // Read the next clip before its packets are due. Only release on the
+ // original DTS grid, so reading ahead cannot advance a clip or a cut.
+ function release(s,packets){
+  s.epoch=performance.now()-s.clock
+  s.readAt=null
+  s.buffer=packets
+  s.queued=packets.reduce((n,t)=>n+t.length,0)
+  drain(s)
+ }
+ function feed(s,tag){
+  if(!s.buffer)return accept(s,tag)
+  s.buffer.push(tag)
+  s.queued+=tag.length
+ }
+ function due(s,tag,horizon){
+  // Sequence headers can repeat with timestamp zero. Only media packets
+  // have a playback deadline or can re-anchor a late clock.
+  if(tag[12]!==1||!validCodec(tag))return null
+  const raw=millis(tag)
+  const time=unwrap(raw,s.clock,readerWrap(s,raw,horizon))
+  return time<s.clock?null:s.epoch+time
+ }
+ // Measure waits only while actively reading. Deliberate pipe pauses and
+ // waiting on a replacement's validation must not inflate the reserve.
+ function received(s){
+  if(!s.lookahead||s!==vod||s.held)return
+  const now=performance.now()
+  const elapsed=now-(s.readAt??now)
+  s.readAt=now
+  if(elapsed<125)return
+  reserve.slowReads++
+  reserve.targetMs=Math.min(maxReserve,Math.max(reserve.targetMs,normalReserve+Math.ceil(elapsed*2)))
+  decayAt=now+30000
+ }
+ // The parser always finishes the current pipe chunk. Leave a reserve
+ // while refilling, even on a high bitrate or an abnormal timestamp run.
+ function refill(s){
+  if(!s.buffer||s.held||s.retired||stopped)return
+  const {stdout}=s.proc
+  if(s.proc.killed||s.proc.exitCode!=null||s.proc.signalCode!=null)return
+  const now=performance.now()
+  // Previewing through a 31-bit rollover needs a longer horizon than
+  // committing a packet. Never change the reader clock on a preview.
+  const tail=s.buffer.length?due(s,s.buffer.at(-1),maxReserve+1000):null
+  const ahead=Math.max(0,(tail??now)-now)
+  if(now>=decayAt){
+   reserve.targetMs=Math.max(normalReserve,reserve.targetMs-300)
+   decayAt=reserve.targetMs>normalReserve?now+10000:Infinity
+  }
+  reserve.aheadMs=Math.round(ahead)
+  reserve.bytes=s.queued
+  state.buffer=reserve
+  // Allow 60 fps + AAC at maximum reserve only when timestamps advance.
+  // Leave 256 KiB between byte thresholds for high bitrate recordings.
+  const span=tail==null?0:tail-(due(s,s.buffer[0])??tail)
+  const tags=span<1000?256:768
+  if(ahead>=reserve.targetMs||s.buffer.length>=tags||s.queued>=maxQueued){
+   s.readAt=null
+   stdout.pause()
+  }else if(ahead<=reserve.targetMs-100&&s.buffer.length<=tags*0.75&&s.queued<=maxQueued-256*1024){
+   s.readAt??=now
+   stdout.resume()
+  }
+ }
  function drain(s){
-  if(stopped||s.retired)return
+  if(stopped||s.retired||s.held)return
   while(s.buffer.length){
    const tag=s.buffer[0]
-   const stamp=unwrap(millis(tag),s.clock)
-   const wait=s.epoch+stamp-performance.now()
-   if(wait>5){
-    s.proc.stdout.pause()
+   const deadline=due(s,tag)
+   const wait=deadline==null?0:deadline-performance.now()
+   if(wait>1){
     s.wake=setTimeout(()=>drain(s),Math.min(1000,wait))
-    return
+    return refill(s)
    }
+   // After sleep or prolonged starvation, don't dump a backlog into
+   // every destination. Normal timer jitter never moves the clock.
+   if(wait< -100){
+    reserve.underruns++
+    s.epoch-=wait
+   }
+   s.queued-=tag.length
    accept(s,s.buffer.shift())
-   if(s.retired)return
+   if(s.retired||s.held)return
   }
   s.wake=null
-  s.proc.stdout.resume()
+  refill(s)
  }
  function retire(s){
   clearTimeout(s.wake)
@@ -269,11 +390,6 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
  function matches(s){
   const a=vod.video&&avc(vod.video),b=s.video&&avc(s.video)
   return a&&b&&a.equals(b)&&vod.audio&&s.audio&&config(vod.audio).equals(config(s.audio))
- }
- function activate(s){
-  if(!matches(s))return reject(s)
-  try{pending.commit()}catch{return reject(s)}
-  adopt(s)
  }
  function adopt(s){
   const task=pending
@@ -295,7 +411,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    config(vod.audio).subarray(0,2).equals(config(live.audio).subarray(0,2))
  }
  function prime(s){
-  Object.assign(s,{clock:0,a:0,v:0,audioDts:null,videoDts:null,prefix:[],ahead:null,bytes:0})
+  Object.assign(s,{clock:0,wrap:2**32,a:0,v:0,audioDts:null,videoDts:null,prefix:[],ahead:null,bytes:0})
  }
  function recheck(){
   prime(live)
@@ -308,7 +424,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   if(s.held){s.held.push(t);return}
   const video=t[0]===9,now=performance.now()
   // FLV packet type and composition fields alone contain no codec data.
-  if(t.length<=(video?20:17)||(video?(t[11]&15)!==7:t[11]>>4!==10))return
+  if(!validCodec(t))return
   if(t[12]===0){
    const field=video?'video':'audio'
    if(video?!avc(t):t.length<19)return
@@ -323,16 +439,16 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   const raw=millis(t)
   const track=video?'videoDts':'audioDts'
   // Reacquire both tracks before a discontinuity reaches the publisher.
-  // Unwrap first so a normal ~49.7 day rollover stays uninterrupted. A
-  // dropped pre-key AAC prefix may leave the first audio DTS unset.
+  // Unwrap first so a normal rollover stays uninterrupted. A dropped
+  // pre-key AAC prefix may leave the first audio DTS unset.
   if(s===live&&(s.audioDts!=null||s.videoDts!=null)){
-   const delta=unwrap(raw,s.clock)-(s[track]??s.clock)
+   const delta=unwrap(raw,s.clock,readerWrap(s,raw))-(s[track]??s.clock)
    if(delta< -1000||delta>freshnessMs)recheck()
   }
   if(s.prefix){
    // Either track can arrive first. Never hold an unbounded GOP or reuse
    // a stale keyframe after a stall. Copy views so tiny tags release their chunk.
-   const stale=s.prefix.length&&(now-s.first>freshnessMs||Math.abs((raw-millis(s.prefix[0]))|0)>freshnessMs)
+   const stale=s.prefix.length&&(now-s.first>freshnessMs||Math.abs(prefixDelta(raw,millis(s.prefix[0])))>freshnessMs)
    if(stale||s.prefix.length>=512||s.bytes+t.length>4*1024*1024)prime(s)
    if(!s.prefix.length)s.first=now
    if(video&&!key&&!s.v)return
@@ -344,46 +460,50 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    }
    const prefix=s.prefix;s.prefix=null
    if(key){
-    // Signed differences also cover a prefix straddling a 32-bit wrap.
     // Releasing future AAC immediately would push later video off its grid.
-    s.ahead=prefix.filter(packet=>((millis(packet)-raw)|0)>=0)
+    s.ahead=prefix.filter(packet=>prefixDelta(millis(packet),raw)>=0)
     accept(s,t,true)
     while(s.ahead?.length&&millis(s.ahead[0])===raw)accept(s,s.ahead.shift(),true)
    }else{
-    const at=prefix.findIndex(packet=>((millis(packet)-raw)|0)>0)
+    const at=prefix.findIndex(packet=>prefixDelta(millis(packet),raw)>0)
     if(at<0)prefix.push(t)
     else if(at>0)prefix.splice(at,0,t)
-    for(const packet of prefix)accept(s,packet)
+    for(const packet of prefix)feed(s,packet)
    }
    return
   }
-  while(!queued&&s.ahead?.length&&((raw-millis(s.ahead[0]))|0)>=0)accept(s,s.ahead.shift(),true)
+  while(!queued&&s.ahead?.length&&prefixDelta(raw,millis(s.ahead[0]))>=0)accept(s,s.ahead.shift(),true)
   s[video?'v':'a']=now
-  const pts=unwrap(raw,s.clock)
+  s.wrap=readerWrap(s,raw)
+  const pts=unwrap(raw,s.clock,s.wrap)
   s[track]=pts
   s.clock=Math.max(s.clock,pts)
   if(s===pending?.candidate){
    if(!key||!ready(s,now))return
-   if(pending.when!=='now'||pending.group){
-    s.held=[t]
-    s.proc.stdout.pause()
-    if(pending.when==='now')pending.group.switch()
-    return
-   }
-   activate(s)
-   if(s!==vod)return
+   s.held=[t]
+   s.proc.stdout.pause()
+   if(pending.when==='now')pending.group.switch()
+   return
   }
   if(s===vod&&video){
+   if(key&&s.lookahead&&!s.buffer){
+    s.epoch=now-pts
+    s.buffer=[]
+    s.queued=0
+   }
+   // The first keyframe after a resumed segment is also its switch
+   // boundary. The new concat reader was still warming until this packet.
+   if(key&&ready(s,now))state.backup='ready'
    advance(s,key)
    if(s.retired)return
+   if(s.held){s.held.push(t);return}
   }
   if(s===live&&detector&&s.video&&s.audio)
-   detector.write(t,key?()=>[header,s.video,s.audio]:null)
+   detector.write((pts>>>0)===raw?t:stamp(t,pts),key?()=>[header,s.video,s.audio]:null)
   // FLV packet time is DTS. The decoder can still hold B-frames whose
   // presentation time leads the last DTS by several frame intervals.
   const composition=video&&t.length>=20?t.readIntBE(13,3):0
   if(key&&ready(s,now)){
-   if(s===vod)state.backup='ready'
    if(s===live&&vod.video&&vod.audio){
     if(!compatible()){
      if(state.live!=='incompatible')note('Shield rejected an incompatible live feed','warning')
@@ -412,7 +532,13 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   if(s!==active||pts<base||s===live&&state.live!=='healthy')return
   last=Math.max(last,offset+pts-base)
   if(video)videoEnd=Math.max(videoEnd,last+composition+frameMs)
-  else audioEnd=last+(s.audioMs||22)
+  else{
+   // Concatenated AAC packets can share a millisecond at a clip seam.
+   // Keep both packets. Correct only the unwrapped audio timestamp so
+   // the next regular sample and the video grid stay on the source clock.
+   lastAudio=Math.max(last,lastAudio+1)
+   audioEnd=lastAudio+(s.audioMs||22)
+  }
   let packet,origin
   for(const [child,c] of clients){
    if(child.stdin.destroyed||c.blocked)continue
@@ -426,12 +552,12 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    // the local queue before killing it so the exit retains the real cause.
    const queued=child.stdin.writableLength
    c.blocked=queued>4*1024*1024
-   c.onQueue?.(queued,now,c.blocked)
+   c.onQueue?.(queued,now,c.blocked,video)
    if(c.blocked){child.kill('SIGKILL');continue}
    // Destinations that joined on the same keyframe share an immutable packet.
    if(origin!==c.start){
     origin=c.start
-    const time=last-origin
+    const time=(video?last:lastAudio)-origin
     // Reuse the immutable input when its 32-bit FLV timestamp already fits.
     packet=(time>>>0)===raw?t:stamp(t,time)
    }
@@ -455,8 +581,9 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   // Seek only the first pass. Repeating a seeked concat list would truncate
   // every subsequent loop. Keep the publisher open across the two readers.
   const seek=s.partial?.frame?['-ss',String((s.partial.frame+0.25)/fps)]:[]
+  s.lookahead=s!==live&&!s.partial&&s.clips.length>0
   const input=s.partial?['-re',...seek,'-i',dir+'/'+s.clips[s.index].id+'.mp4']:
-   s!==live?(path?[...playlist(dir).slice(0,-1),path]:playlist(dir)):['-rw_timeout','5000000','-i',url]
+   s!==live?playlist(dir,{path,realtime:!s.lookahead}):['-rw_timeout','5000000','-i',url]
   // Windows FFmpeg locks an open concat list against rename. Give each reader
   // a private list beside the clips so next-*.txt can still replace queue.txt
   // atomically while both readers are playing. Never copy the video files.
@@ -465,13 +592,14 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    snapshot=temporaryPlaylist(dir,path?'next-reader':'reader')
    try{copyFileSync(input.at(-1),snapshot,constants.COPYFILE_EXCL)}
    catch{return failed(s,failures)}
+   trackPlaylist?.(snapshot,true)
    input[input.length-1]=snapshot
   }
   // Prevent repeated launches from accumulating accelerated catch-up.
   // Older builds predate the option and use their native -re pacing.
-  const paced=s!==live&&pace
+  const paced=s!==live&&!s.lookahead&&pace
   if(paced)input.unshift('-readrate_catchup','1')
-  const p=spawn('ffmpeg',[...quiet,'-threads','1',...input,...copy,'-flush_packets','1','-flvflags','no_duration_filesize','-f','flv','pipe:1'],{stdio:['ignore','pipe',paced?'pipe':'ignore']})
+  const p=spawn('ffmpeg',[...quiet,'-threads','1',...input,...copy,'-flush_packets','1','-flvflags','no_duration_filesize','-f','flv','pipe:1'],{windowsHide:true,stdio:['ignore','pipe',paced?'pipe':'ignore']})
   let diagnostic=''
   p.stderr?.on('data',b=>{if(diagnostic.length<2048)diagnostic+=b.toString().slice(0,2048)})
   s.proc=p;children.add(p)
@@ -487,15 +615,26 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
    }
   },500)
   p.on('error',()=>note('Source worker could not start','error'))
-  const parse=parser(t=>s.buffer?s.buffer.push(t):accept(s,t))
+  const parse=parser(t=>feed(s,t))
   p.stdout.on('data',chunk=>{
+   if(stopped||s.retired||p.killed)return
+   received(s)
    // Coalesce the tags in each source read into a writev per publisher.
    for(const p of clients.keys())p.stdin.cork()
-   try{parse(chunk);if(s.buffer&&!s.wake)drain(s)}finally{for(const p of clients.keys())p.stdin.uncork()}
+   try{
+    parse(chunk)
+    if(s.buffer&&!s.wake)drain(s)
+    else refill(s)
+   }finally{for(const p of clients.keys())p.stdin.uncork()}
   })
   p.once('close',code=>{
-   if(snapshot)removePlaylist(snapshot,note)
+   if(snapshot){
+    removePlaylist(snapshot,note)
+    trackPlaylist?.(snapshot,false)
+   }
    clearInterval(watch);children.delete(p);clearTimeout(s.wake);s.wake=null;s.buffer=null
+   s.readAt=null
+   if(s===vod)delete state.buffer
    if(stopped||s.retired)return
    if(paced&&!s.video&&diagnostic.includes('readrate_catchup')){
     pace=false

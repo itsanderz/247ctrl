@@ -1,0 +1,53 @@
+name: Windows installer rehearsal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build an unsigned candidate without publishing
+        working-directory: desktop/app
+        shell: pwsh
+        run: |
+          npm ci --no-fund --no-audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test policy.test.cjs ../../tests/desktop-install.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run package:windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath dist/latest.yml) { throw 'Preview generated an update feed' }
+      - name: Test install, first playback, reinstall and uninstall in a disposable VM
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use a fresh hosted VM' }
+          $target = Join-Path $env:RUNNER_TEMP '247ctrl-installed'
+          $library = Join-Path $env:LOCALAPPDATA '247ctrl/data'
+          if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $library)) { throw 'Runner already has 247ctrl data' }
+          $installers = @(Get-ChildItem -LiteralPath desktop/app/dist -File -Filter '247ctrl-Setup-*-x64.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one Windows installer' }
+          function Install-Candidate {
+            $result = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$target" -WindowStyle Hidden -Wait -PassThru
+            if ($result.ExitCode -or !(Test-Path -LiteralPath "$target/247ctrl.exe")) { throw 'Installer failed' }
+            python desktop/check-native.py --installed
+            if ($LASTEXITCODE) { throw 'Private playback failed' }
+          }
+          Install-Candidate
+          New-Item -ItemType Directory -Path $library | Out-Null
+          $sentinel = Join-Path $library 'retain-on-upgrade.txt'
+          Set-Content -LiteralPath $sentinel -Value 'preserve-me'
+          Install-Candidate
+          if ((Get-Content -LiteralPath $sentinel) -ne 'preserve-me') { throw 'Library changed during reinstall' }
+          $result = Start-Process -FilePath "$target/Uninstall 247ctrl.exe" -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($result.ExitCode -or (Test-Path -LiteralPath "$target/247ctrl.exe")) { throw 'Uninstaller failed' }
+          if ((Get-Content -LiteralPath $sentinel) -ne 'preserve-me') { throw 'Library changed during uninstall' }

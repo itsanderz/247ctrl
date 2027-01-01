@@ -1,29 +1,40 @@
 # 247ctrl
 
-[![Verify](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml) [![Desktop setup](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml)
+**Turn your recordings into a 24/7 Twitch or YouTube channel.** Try a private preview, schedule shows and keep a backup playlist ready if your live feed drops.
 
-**Run a 24/7 channel from your own recordings.** Rehearse privately, schedule shows for Twitch and YouTube, and switch to a backup playlist if your live feed drops. Host it on your computer or a server you control.
-
-[Download](#quick-start) · [Run from source](#run-from-source) · [Operator guide](docs/guide.md) · [Discussions](https://github.com/itsanderz/247ctrl/discussions) · [Contribute](CONTRIBUTING.md)
-
-![Mission Control showing the playlist, live input and broadcast destinations](public/dashboard-preview.png)
+[Download](#quick-start) · [Preview a sample](#try-a-private-preview) · [Update or move a channel](docs/guide.md#updates-and-moving-your-channel) · [Get help](https://github.com/itsanderz/247ctrl/discussions)
 
 ## Quick start
 
-Choose **one** v0.11.0 download for your computer. Each ZIP contains just the launcher for that platform and the files it uses.
+Choose **one download** for the computer that will run your channel. The green **Code** menu and GitHub’s **Source code** downloads are for developers.
+
+<!-- release:begin -->
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-windows.zip) | Extract All, then double-click `Start 247.cmd` |
-| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
-| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
-| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
+| Windows 10 or 11, x64 | [Download for Windows](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-windows.zip) | Choose **Extract All**, open the `247` folder and double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Install the .deb](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [Download for Linux](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [Download for Mac](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
 
-1. Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted.
-2. In Mission Control, select **Try private demo** to use the sample without an account or stream key. Or use **Choose & play privately** to save a copy of your own MP4 and start a loop.
-3. Unmute the preview to check sound. Select **Stop test** when done.
+The current packages are unsigned. On Windows, the launcher can install missing video tools with your approval. For ZIP downloads, keep the launcher open while using the app.
 
-[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.11.0)
+[Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.11.0)
+<!-- release:end -->
+
+### Try a private preview
+
+1. In Mission Control, choose **Play sample video**. You can try the sample without a video, account or stream key.
+2. Unmute the preview to hear the test tone. Choose **Done** to close the demo.
+
+Prefer your own recording? Choose **Choose & play privately** on the first screen. 247ctrl saves a copy and leaves your original untouched. Nothing goes live until you connect a destination and approve the broadcast.
+
+[First launch and troubleshooting](docs/guide.md#local-setup) · [Moving an existing channel](docs/guide.md#updates-and-moving-your-channel) · [Keep it running on a server](docs/guide.md#server-setup)
+
+![Mission Control showing the playlist, live input and broadcast destinations](public/dashboard-preview.png)
+
+<details>
+<summary>For developers and self-hosters</summary>
 
 ### Run from source
 
@@ -37,6 +48,8 @@ npm start
 ```
 
 Open [Mission Control](http://127.0.0.1:3247/dashboard) and follow the private preview steps above.
+
+</details>
 
 ## Program a channel from your archive
 
@@ -70,12 +83,14 @@ Self-hosting is free under [AGPL-3.0](LICENSE). Your provider charges for infras
 
 Check [known issues](docs/KNOWN_ISSUES.md) and [patch notes](CHANGELOG.md). [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose). Report security problems [privately](SECURITY.md).
 
+[![Verify](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml) [![Desktop setup](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml)
+
 Start with the [contribution guide](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md). Run `npm test` from the repository root.
 
 | Area | Where to look |
 | --- | --- |
 | Server and playback | [Server entry point](server.js) · [Runtime modules](src/) · [CLI and C++ kernels](bin/) |
-| Interfaces | [Dashboard](public/) · [Desktop](desktop/) · [API](openapi.json) · [SDKs](sdk/) |
+| Interfaces | [Dashboard](public/) · [Desktop installer preview](desktop/app/README.md) · [API](openapi.json) · [SDKs](sdk/) |
 | Operations | [Documentation](docs/README.md) · [Installer](deploy/) · [Tests](tests/) · [Verification](docs/verification.md) |
 
 <details>

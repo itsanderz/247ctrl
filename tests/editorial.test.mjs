@@ -26,6 +26,57 @@ function fixture(t){
  return {dir,state,library,save,editor}
 }
 
+test('archive searches admit four callers and recheck the approved library before returning',async t=>{
+ const {state,editor}=fixture(t)
+ const service=editor()
+ const lookup=query=>service.action({action:'search',query})
+ const pending=['show a','show b','show c','show d'].map(lookup)
+ assert.equal(service.pending,true)
+ await assert.rejects(lookup('another'),/busy/)
+ const ids=await Promise.all(pending.map(async req=>(await req).results[0].id))
+ assert.deepEqual(ids,['a','b','c','d'])
+ assert.equal(service.pending,false)
+ const a=lookup('show a')
+ state.videos.reverse()
+ const b=lookup('show b')
+ await assert.rejects(a,/Library changed/)
+ assert.equal(service.pending,true)
+ assert.equal((await b).results[0].id,'b')
+ assert.equal(service.pending,false)
+})
+
+test('overlapping searches project each caller’s labels even when the recording ID stays the same',async t=>{
+ const {state,editor}=fixture(t)
+ const service=editor()
+ const lookup=query=>service.action({action:'search',query})
+ const original=lookup('Show d')
+ state.shelf[0].name='Renamed'
+ const edited=lookup('Renamed')
+ state.shelf[0]={...state.shelf[0],name:'Replacement'}
+ const replaced=lookup('Replacement')
+ const absent=lookup('Renamed')
+ const answers=await Promise.all([original,edited,replaced,absent])
+ assert.deepEqual(answers.map(a=>a.results.map(r=>r.name)),[['Show d'],['Renamed'],['Replacement'],[]])
+ assert.equal(service.pending,false)
+})
+
+test('each overlapping search rechecks its own caption revisions and quarantine exclusions',async t=>{
+ const {state,editor}=fixture(t)
+ const service=editor()
+ const lookup=()=>service.action({action:'search',query:'show'})
+ const first=lookup(),second=lookup()
+ state.shelf[0].captionRevision='edited'
+ const current=lookup()
+ await Promise.all([first,second].map(request=>assert.rejects(request,/Library changed/)))
+ assert.equal((await current).results.length,4)
+ const before=lookup()
+ state.videos[1].quarantined=true
+ const after=lookup()
+ await assert.rejects(before,/Library changed/)
+ assert.deepEqual((await after).results.map(r=>r.id),['a','c','d'])
+ assert.equal(service.pending,false)
+})
+
 test('Station IDs persist per data directory and allow an explicit migration',t=>{
  const {dir}=fixture(t)
  const id=stationIdentity(dir)
@@ -35,16 +86,193 @@ test('Station IDs persist per data directory and allow an explicit migration',t=
  assert.equal(stationIdentity(dir),id)
 })
 
-test('Caption publication rolls back both sidecars and the metadata on state failure',t=>{
+test('Caption publication rolls back both sidecars and the metadata on state failure',async t=>{
  const {dir,state,save}=fixture(t),v=state.videos[0]
- saveCaptions(dir,v,captions,save)
+ await saveCaptions(dir,v,captions,save)
  const before={...v}
  const fail=()=>{throw Error('out of space')}
- assert.throws(()=>saveCaptions(dir,v,draft,fail,true),/out of space/)
+ await assert.rejects(saveCaptions(dir,v,draft,fail,true),/out of space/)
  assert.deepEqual(v,before)
  assert.equal(fs.readFileSync(join(dir,'a.caption-source'),'utf8'),captions)
  assert.match(fs.readFileSync(join(dir,'a.vtt'),'utf8'),/School concert/)
- assert.throws(()=>saveCaptions(dir,state.videos[1],draft,fail,true))
+ await assert.rejects(saveCaptions(dir,state.videos[1],draft,fail,true))
+ assert.deepEqual(fs.readdirSync(dir).filter(k=>!k.endsWith('.mp4')).sort(),['a.caption-source','a.vtt'])
+})
+
+function stagedCaptions(t){
+ const {dir,state}=fixture(t)
+ const file=join(dir,'state.json')
+ const read=()=>JSON.parse(fs.readFileSync(file,'utf8'))
+ let revision=0,flushes=0
+ const store={file,revision:()=>revision,
+  serialize(video,fields){
+   return JSON.stringify({...state,videos:state.videos.map(v=>v===video?{...v,...fields}:v)})
+  },
+  publish(){revision++}
+ }
+ fs.writeFileSync(file,JSON.stringify(state))
+ const open=fs.promises.open
+ t.mock.method(fs.promises,'open',async(path,...args)=>{
+  const fd=await open(path,...args)
+  if(path.startsWith(file+'.captions-')){
+   const sync=fd.sync.bind(fd)
+   fd.sync=async()=>{
+    await store.onFlush?.(++flushes)
+    await sync()
+   }
+  }
+  return fd
+ })
+ const api=createEditorial({dir,state,store})
+ return {api,state,dir,file,store,read}
+}
+
+test('A delayed caption flush retries with the newest state without exposing pending captions',async t=>{
+ const {api,state,dir,store,read}=stagedCaptions(t),[a,b]=state.videos
+ const entered=Promise.withResolvers(),release=Promise.withResolvers()
+ const flushes=[]
+ store.onFlush=n=>{
+  flushes.push(n)
+  if(n===1){entered.resolve();return release.promise}
+ }
+ const first=api.upload(a,captions)
+ await entered.promise
+ assert.equal(api.pending,true)
+ assert.equal(a.hasCaptions,undefined)
+ assert.equal(fs.existsSync(join(dir,'a.vtt')),false)
+ assert.deepEqual(read(),state)
+ await api.upload(b,draft)
+ assert.equal(store.revision(),1)
+ assert.equal(b.hasCaptions,true)
+ assert.deepEqual(read(),state)
+ release.resolve()
+ await first
+ assert.deepEqual(flushes,[1,2,3])
+ assert.equal(a.hasCaptions,true)
+ assert.equal(store.revision(),2)
+ assert.deepEqual(read(),state)
+ assert.equal(api.pending,false)
+ assert.deepEqual(fs.readdirSync(dir).filter(name=>name.startsWith('state.')),['state.json'])
+})
+
+test('Failed caption flush, stale snapshots and failed state promotion preserve the committed pair',async t=>{
+ const {api,state,dir,file,store,read}=stagedCaptions(t),[v]=state.videos
+ await api.upload(v,captions)
+ const before=structuredClone(v),files=fs.readdirSync(dir).sort()
+ const rename=fs.renameSync
+ let promote=true
+ t.mock.method(fs,'renameSync',(from,to)=>{
+  if(to===file&&!promote)throw Error('promotion failed')
+  rename(from,to)
+ })
+ for(const failure of ['flush','churn','promotion']){
+  promote=failure!=='promotion'
+  store.onFlush=()=>{
+   if(failure==='flush')throw Error('flush failed')
+   if(failure==='churn'){
+    state.channelName='Revision '+store.revision()
+    fs.writeFileSync(file,JSON.stringify(state))
+    store.publish()
+   }
+  }
+  await assert.rejects(api.upload(v,draft),failure==='churn'?/library is changing/:new RegExp(failure+' failed'))
+  assert.deepEqual(v,before)
+  assert.deepEqual(read(),state)
+  assert.deepEqual(fs.readdirSync(dir).sort(),files)
+  assert.equal(fs.readFileSync(join(dir,'a.caption-source'),'utf8'),captions)
+  assert.match(fs.readFileSync(join(dir,'a.vtt'),'utf8'),/School concert/)
+  assert.equal(api.pending,false)
+ }
+ promote=true
+ await api.upload(v,draft)
+ assert.notEqual(v.captionRevision,before.captionRevision)
+ assert.deepEqual(read(),state)
+ assert.deepEqual(fs.readdirSync(dir).sort(),files)
+})
+
+test('Slow caption backups leave playback responsive and cannot overwrite edits, removal or shutdown',async t=>{
+ const {dir,state,editor}=fixture(t),[v,other]=state.videos,api=editor()
+ const file=join(dir,'a.vtt')
+ await api.upload(v,captions)
+ const original=fs.readFileSync(file,'utf8')
+ const copy=fs.promises.copyFile
+ let gate
+ t.mock.method(fs.promises,'copyFile',async(...args)=>{
+  await copy(...args)
+  if(args[0]===dir+'/a.vtt'){
+   gate.waiting.resolve()
+   await gate.resume.promise
+  }
+ })
+ for(const reason of ['remove','replace','metadata','quarantine','close']){
+  gate={waiting:Promise.withResolvers(),resume:Promise.withResolvers()}
+  const pending=api.upload(v,draft)
+  await gate.waiting.promise
+  await turn()
+  assert.equal(api.pending,true)
+  assert.equal(fs.readFileSync(file,'utf8'),original)
+  await assert.rejects(api.upload(v,captions),/current caption save/)
+  if(reason==='remove'){
+   await api.upload(other,draft)
+   assert.equal(other.hasCaptions,true)
+   api.forget(v.id)
+   state.videos.shift()
+   state.videos.unshift(v)
+  }
+  if(reason==='replace'){
+   fs.writeFileSync(file,'different external captions')
+  }
+  if(reason==='metadata')v.captionRevision='new revision'
+  if(reason==='quarantine')v.quarantined=true
+  if(reason==='close')await api.shutdown()
+  const before={...v}
+  gate.resume.resolve()
+  await assert.rejects(pending,/changed|cancelled/)
+  assert.equal(api.pending,false)
+  assert.deepEqual(v,before)
+  assert.equal(fs.readFileSync(file,'utf8'),reason==='replace'?'different external captions':original)
+  assert.equal(fs.readFileSync(join(dir,'a.caption-source'),'utf8'),captions)
+  assert.deepEqual(fs.readdirSync(dir).filter(k=>k.startsWith('a.')).sort(),['a.caption-source','a.mp4','a.vtt'])
+  delete v.quarantined
+  if(reason==='replace')fs.writeFileSync(file,original)
+ }
+})
+
+test('Discarding a draft during preparation does not publish it or clear the next draft',async t=>{
+ const {dir,editor}=fixture(t),api=editor({transcribe:async()=>draft})
+ const {job}=await api.action({action:'transcribe',id:'a'})
+ await turn()
+ const gate=Promise.withResolvers(),opening=Promise.withResolvers(),open=fs.promises.open
+ t.mock.method(fs.promises,'open',async(...args)=>{
+  opening.resolve()
+  await gate.promise
+  return open(...args)
+ })
+ const publish=api.action({action:'publish',job:job.id,confirm:true})
+ await opening.promise
+ await api.action({action:'discard',job:job.id})
+ const {job:next}=await api.action({action:'transcribe',id:'b'})
+ await turn()
+ gate.resolve()
+ await assert.rejects(publish,/Refresh/)
+ assert.equal(api.text(next.id),draft)
+ assert.deepEqual(fs.readdirSync(dir).filter(k=>!k.endsWith('.mp4')),[])
+})
+
+test('A failed second promotion restores the first file and keeps concurrent metadata changes',async t=>{
+ const {dir,state,editor}=fixture(t),v=state.videos[0],api=editor()
+ await api.upload(v,captions)
+ const rename=fs.renameSync
+ t.mock.method(fs,'renameSync',(src,dst)=>{
+  if(dst===dir+'/a.vtt')throw Error('cannot replace')
+  rename(src,dst)
+ })
+ const upload=api.upload(v,draft)
+ v.name='New name'
+ await assert.rejects(upload,/cannot replace/)
+ assert.equal(v.name,'New name')
+ assert.equal(fs.readFileSync(join(dir,'a.caption-source'),'utf8'),captions)
+ assert.match(fs.readFileSync(join(dir,'a.vtt'),'utf8'),/School concert/)
  assert.deepEqual(fs.readdirSync(dir).filter(k=>!k.endsWith('.mp4')).sort(),['a.caption-source','a.vtt'])
 })
 
@@ -66,7 +294,7 @@ test('Private drafts require review, stay out of remote deltas on the shelf and 
  assert.throws(()=>api.text(job.id))
  const {job:stale}=await api.action({action:'transcribe',id:'a'})
  await turn()
- saveCaptions(dir,state.videos[0],captions,save)
+ await saveCaptions(dir,state.videos[0],captions,save)
  await assert.rejects(api.action({action:'publish',job:stale.id,confirm:true}),/Captions changed/)
  assert.throws(()=>api.text(stale.id))
  assert.equal(state.videos[0].captionMachine,false)
@@ -193,7 +421,11 @@ test('Loopback API combines reviewed captions, search, preview, rotation and und
  assert.match(publicText,/School concert/)
  assert.doesNotMatch(publicText,/hidden internal|<b>/)
  assert.equal((await request('captions/a.caption-source')).status,404)
- const search=await api('editorial',{action:'search',query:'school concert'})
+ const [search,title,missing,spoken]=await Promise.all(['school concert','show b','absent','concert'].map(
+  query=>api('editorial',{action:'search',query})))
+ assert.equal(title.results[0].id,'b')
+ assert.equal(missing.results.length,0)
+ assert.equal(spoken.results[0].id,'a')
  assert.equal(search.results[0].id,'a')
  assert.equal(search.results[0].startSec,0)
  const {review}=await api('program')

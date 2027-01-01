@@ -19,6 +19,9 @@ npm start                     # Launch Mission Control on http://127.0.0.1:3247/
 node bin/247.mjs start --lan  # Launch with zero-trust Wi-Fi/Tailscale phone pairing
 node bin/247.mjs doctor       # Verify runtime dependencies & disk headroom
 npm test                      # Run full automated test suite (localhost only, no stream keys)
+npm run test:accelerated      # Run just the fast continuous-operation checks in npm test
+npm run test:stress           # Exercise sustained load and recovery for 30 minutes
+npm run test:soak             # Optional 48-hour endurance check
 npm run test:failures         # Replay installer, restart, outage and recovery scenarios locally
 npm run test:major            # Offline release preflight, including synthetic clips and payload size
 python3 desktop/first-play.py --workspaces  # Local desktop and phone workflows with Playwright and Chrome
@@ -28,7 +31,7 @@ npm run build:deploy          # Rebuild compact Hetzner cloud-init payload (<32 
 
 ---
 
-The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git Bash. Set `MEDIAMTX` to the path of the MediaMTX 1.23.0 executable for live switching and frozen-input recovery. Linux CI installs the checksum-verified receiver and runs the same suite through nginx. See [release testing](docs/operations.md#release-testing) for the optional major-release drill.
+The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git Bash. Set `MEDIAMTX` to the path of the MediaMTX 1.23.0 executable for live switching and frozen-input recovery. Linux CI installs the checksum-verified receiver and runs the same suite through nginx. See [continuous operation tests](docs/operations.md#continuous-operation-tests) for longer runs and [release testing](docs/operations.md#release-testing) for the optional major-release drill.
 
 ## Codebase Navigation
 
@@ -55,6 +58,10 @@ The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git 
 - **UI Polish & Accessibility:** Improve keyboard navigation, contrast, or responsive layouts across `Channel Mode`, `/watch`, and `/remote` using custom SVGs from `public/icons.js` (no emojis in UI).
 
 ---
+
+## Releases
+
+Follow the [release checklist](release/README.md) to refresh versions and hashes, verify the installer pin and build a local candidate. Keep published downloads on the last verified release until its replacement is available.
 
 ## Engineering Guardrails
 

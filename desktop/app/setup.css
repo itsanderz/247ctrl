@@ -1,16 +1,26 @@
-:root{color-scheme:dark;font:15px/1.5 system-ui;color:#f5f4fc;background:#0c0b10}
-body{background:radial-gradient(ellipse at 85% 0,#2b2047,transparent 53%);margin:0;padding:34px 40px;min-height:100vh;box-sizing:border-box}
-header{display:flex;gap:9px;font-size:23px;font-weight:750;letter-spacing:-1px;align-items:center}
-header small{margin-left:auto;color:#ccc6dd;font-size:13px;font-weight:500;letter-spacing:0}
-#step{font:12px monospace;letter-spacing:1px;color:#b595ff;margin:36px 0 10px}
-h1{font-size:32px;letter-spacing:-1px;line-height:1.12;margin:0}
-#message,footer{color:#bfbacb}
-ul{padding:6px 18px;border:1px solid #353141;border-radius:14px;background:#17151fa8;list-style:none;margin:22px 0}
-li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;font-size:14px}
-li+li{border-top:1px solid #332f3e}
-span{color:#c8b2ff;text-align:right}
-button{font:600 15px system-ui;background:#b297ff;color:#150f21;border:0;padding:13px 18px;border-radius:10px;cursor:pointer}
-button:disabled{opacity:.7;cursor:progress}
-button:focus-visible{outline:2px solid white;outline-offset:3px}
-#help{background:transparent;color:#c8b2ff}
-footer{font-size:13px;margin-top:22px}
+/* Direction: the same dark control room and lilac action as Mission Control. */
+:root{color-scheme:dark;--panel:#18161e;--line:#393543;--text:#faf9ff;--muted:#c7c3d2;--accent:#b69cff;--radius:12px;font:16px/1.5 system-ui;color:var(--text);background:#0c0b10}
+body{margin:0;padding:clamp(20px,6vw,36px);min-height:100vh;box-sizing:border-box}
+header,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header small,footer{color:var(--muted);font-size:14px}
+#step{font:600 12px monospace;letter-spacing:.08em;color:var(--accent);margin:36px 0 12px}
+h1{font-size:clamp(24px,6vw,32px);letter-spacing:-.03em;line-height:1.15;margin:0}
+#message{color:var(--muted)}
+ul{padding:4px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);list-style:none;margin:24px 0}
+li{padding:12px 0;font-size:14px}
+li+li{border-top:1px solid var(--line)}
+span{color:#d2beff;text-align:right}
+button{font:600 16px system-ui;background:var(--accent);color:#150f21;border:0;padding:12px 16px;border-radius:var(--radius);cursor:pointer}
+button:enabled:hover{filter:brightness(1.12)}
+button:disabled{background:var(--panel);color:var(--muted);cursor:progress}
+button:focus-visible{outline:2px solid white;outline-offset:4px}
+#help{background:transparent;color:#d2beff}
+#help:hover{text-decoration:underline}
+footer{margin-top:24px}
+details{margin-top:20px;padding:12px 16px;background:var(--panel);border-radius:var(--radius)}
+summary{cursor:pointer;font-weight:600;color:var(--accent);line-height:32px}
+label{display:block;margin:12px 0 4px}
+select{width:100%;background:var(--panel);color:var(--text);font:inherit;padding:8px;border:1px solid var(--muted);border-radius:8px}
+summary:focus-visible,select:focus-visible{outline:2px solid white;outline-offset:4px}
+#explain,#version{color:var(--muted);font-size:14px}
+#recovered,#notice{color:#d2beff;font-size:15px}

@@ -448,6 +448,9 @@ async function updateGuide(g){
  if(isOverlay||g.epgUnchanged&&epgReady)return
  const request=++epgRequest
  epgReady=true
+ if(Array.isArray(g.rail?.slots)&&g.rail.slots.length<=24){
+  try{renderEpg(g.rail);return}catch{/* fall back to the full guide */}
+ }
  try{
   const r=await fetch('/api/public/epg')
   if(!r.ok)throw Error()
@@ -465,7 +468,7 @@ async function load(){
  }catch{}
 }
 try{
- const es=new EventSource('/api/public/events')
+ const es=new EventSource('/api/public/events'+(isOverlay?'':'?rail=24'))
  const receive=e=>{connected=true;guideRequest++;updateGuide(JSON.parse(e.data)).catch(()=>{})}
  es.addEventListener('snapshot',receive)
  es.addEventListener('guide',receive)

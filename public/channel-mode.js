@@ -85,7 +85,7 @@
   <div><h1 tabindex="-1">Control room</h1><span id="cmAir">Connecting</span></div>
   <div class="cmTransport">
    <button id="cmRetry" hidden>Retry connection</button>
-   <button id="cmSampleBtn" hidden>${svg('play',16)} Try private demo</button>
+   <button id="cmSampleBtn" hidden>${svg('play',16)} Play sample video</button>
    <button id="cmLocalTestBtn" hidden>${svg('play',16)} Test privately</button>
    <button id="cmGoLiveBtn" class="primary" hidden>${svg('signal',17)} Review stream</button>
    <button id="cmStopBtn" hidden>Stop stream</button>
@@ -101,11 +101,16 @@
      ${window.Ico.landscape()}
      <video muted playsinline preload="metadata" id="cmFrame" hidden></video>
      <span id="cmScreenLabel">Channel preview</span>
-     <span id="cmPlay">${svg('play',26)}<span id="cmFirstDemo">Try private demo</span></span>
+     <span id="cmPlay">${svg('play',26)}<span id="cmFirstDemo">Play sample video</span></span>
      <span id="cmTime" hidden></span>
      <progress id="cmProgress" aria-label="Playback progress" hidden></progress>
     </button>
     <div class="cmCaption" role="status"><h2 id="cmLiveHeadline">Connecting to your channel</h2><p class="cmSub" id="cmLiveSub">Checking server status…</p></div>
+    <div id="cmDemoSaved" hidden>
+     <strong>Your saved playlist</strong>
+     <p class="cmSub" id="cmDemoSummary"></p>
+     <button id="cmDemoResume">${svg('play',16)} Continue private preview</button>
+    </div>
    </section>
    <section class="cmCard" id="playlist" tabindex="-1">
     <div class="cmTitle"><h2>Playlist <span id="cmCount"></span></h2>
@@ -131,13 +136,15 @@
    <section id="cmWelcome" class="cmCard" aria-labelledby="cmWelcomeTitle" hidden>
     <div class="cmIntro">
      <span class="cmPrivate">${svg('lock',15)} Private playback</span>
-     <h2 id="cmWelcomeTitle">Play your first video</h2>
-     <p>Save a copy to your playlist and preview it here. Nothing goes live.</p>
+     <h2 id="cmWelcomeTitle">Try your own recording</h2>
+     <p>We’ll save a copy and play it here. Your original stays put. Nothing goes live.</p>
     </div>
     <div class="cmPick">
      <input id="cmFirstFile" type="file" accept="video/*,.mp4" hidden>
      <button id="cmFirstPick" class="primary">${svg('upload',18)} Choose &amp; play privately</button>
      <small><span class="cmDragHint">Or drop a video here · </span>MP4 up to 10 GB</small>
+     <button hidden id="cmOpenDemo">${svg('playlist',18)} Open saved project</button>
+     <input id="cmDemoFile" type="file" accept=".247demo" aria-label="Open a saved project" hidden>
     </div>
     <p id="cmFirstStatus" role="status"></p>
    </section>
@@ -168,6 +175,25 @@
    </section>
   </div>
  </div>
+ <dialog id="cmImportDemo" aria-labelledby="cmDemoHeading">
+  <div class="demoKicker">${svg('playlist',18)} Private preview</div>
+  <h2 id="cmDemoHeading" tabindex="-1" autofocus>Continue your preview</h2>
+  <div id="cmDemoMeta"></div>
+  <ol id="cmDemoClips"></ol>
+  <div id="cmDemoDetails"></div>
+  <div class="demoPrivacy">${svg('lock',17)}<div>Only add videos you recognize. Copies stay on this computer. Nothing goes live.<small id="cmDemoSource"></small></div></div>
+  <p id="cmDemoStatus" role="status"></p>
+  <div class="demoFooter">
+   <button id="cmDemoCancel">Cancel</button>
+   <button class="primary" id="cmDemoAccept" disabled>${svg('plus',17)} Add to my playlist</button>
+  </div>
+ </dialog>
+ <dialog id="cmDemoWatch" aria-labelledby="cmDemoPlaying">
+  <button class="close icon" aria-label="Close" data-dismiss>${svg('close',18)}</button>
+  <h2 id="cmDemoPlaying">Private preview</h2>
+  <video id="cmDemoVideo" muted playsinline controls aria-label="Restored private preview"></video>
+  <p class="cmSub" id="cmDemoNow"></p>
+ </dialog>
  <dialog id="cmAddDialog" aria-labelledby="cmAddLabel">
   <button class="close icon" aria-label="Close" data-dismiss>${svg('close',18)}</button>
   <h2 id="cmAddLabel">Add video</h2>
@@ -716,8 +742,8 @@
   $('cmFirstPick').disabled=roomUpload||!!firstId||firstStart
   if(show){
    $('cmScreen').disabled=$('cmFirstPick').disabled
-   $('cmScreen').setAttribute('aria-label','Try private demo')
-   $('cmScreenLabel').textContent='Sample clip · 0:03'
+   $('cmScreen').setAttribute('aria-label','Play sample video')
+   $('cmScreenLabel').textContent='Private sample · 0:03'
   }
   const program=channelProgram(s,online)
   const preview=online&&inRoom()&&program.test&&privateRoom(s)&&s.videos.length===1&&
@@ -741,7 +767,7 @@
   const id=firstId
   firstId=''
   if(s.videos.length!==1||s.videos[0].id!==id||!s.review||$('test').disabled){
-   firstStatus.textContent='Couldn’t prepare this clip. Try a short MP4 with sound or use the demo.'
+   firstStatus.textContent='Couldn’t prepare this clip. Try a short MP4 with sound or play the sample video.'
    refreshWelcome()
    return
   }
@@ -773,14 +799,177 @@
   e.target.value=''
   if(file)uploadAutoConform(file,true,firstReview)
  }
+ // Demo projects can enter only an empty, private, local Control room. A
+ // browser handoff shows the same confirmation as a file opened from disk.
+ const localDemo=location.protocol==='http:'&&['127.0.0.1','localhost'].includes(location.hostname)
+ const demoDialog=$('cmImportDemo'),demoAccept=$('cmDemoAccept'),demoStatus=$('cmDemoStatus')
+ const demoWatch=$('cmDemoWatch'),demoVideo=$('cmDemoVideo')
+ let incoming=null,savingDemo=false,reviewing=null
+ const previewUrls=[]
+ $('cmOpenDemo').hidden=!localDemo
+ $('cmOpenDemo').onclick=()=>$('cmDemoFile').click()
+ $('cmDemoFile').onchange=e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(file)reviewDemo(file,'From this computer')
+ }
+ const demoTime=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
+ function demoDetails(demo,count){
+  return 'Video '+(demo.index+1)+' of '+count+' at '+demoTime(demo.seconds)+' · '+(demo.loop?'Loop on':'Play once')+
+   (demo.destinations.length?' · Planned for '+demo.destinations.join(' and '):'')
+ }
+ function canImportDemo(){
+  return localDemo&&online&&latest?.localOBS&&latest.review&&privateRoom(latest)&&
+   !latest.jobs.length&&!latest.videos.length&&!latest.importing&&!roomUpload&&!firstStart&&!firstId
+ }
+ function showDemoTracks(file,demo){
+  const {index,clips,seconds,destinations,loop}=demo
+  const size=file.size>=1e9?(file.size/1e9).toFixed(2)+' GB':Math.ceil(file.size/1e6)+' MB'
+  $('cmDemoMeta').textContent=clips.length+(clips.length===1?' video':' videos')+' · '+size
+  let offset=file.size-clips.reduce((sum,c)=>sum+c.size,0)
+  clips.forEach((clip,i)=>{
+   const li=document.createElement('li'),title=document.createElement('span'),cover=document.createElement('div')
+   title.textContent=title.title=clip.name
+   cover.className='demoThumb'
+   cover.append(ico('monitor',18))
+   // Decode only a few local thumbnails, even on a long playlist.
+   if(i<3||i===index){
+    const thumb=document.createElement('video')
+    thumb.muted=thumb.playsInline=true
+    thumb.setAttribute('aria-hidden','true')
+    thumb.src=URL.createObjectURL(file.slice(offset,offset+clip.size,'video/mp4'))
+    previewUrls.push(thumb.src)
+    thumb.onloadeddata=()=>cover.replaceChildren(thumb)
+   }
+   offset+=clip.size
+   li.append(cover,title)
+   if(i===index){
+    li.ariaCurrent='true'
+    const time=document.createElement('small')
+    time.append(ico('play',13),'Resume at '+demoTime(seconds))
+    li.append(time)
+   }
+   $('cmDemoClips').append(li)
+  })
+  $('cmDemoClips').querySelector('[aria-current]')?.scrollIntoView({block:'nearest',behavior:'instant'})
+  const details=$('cmDemoDetails')
+  details.append(ico(loop?'loop':'play',15),loop?'Loop on':'Play once')
+  if(destinations.length)details.append(ico('signal',15),'Planned for '+destinations.join(' and '))
+ }
+ async function reviewDemo(file,source){
+  if(!localDemo||demoDialog.open||savingDemo)return
+  reviewing=file
+  incoming=null
+  demoAccept.disabled=true
+  $('cmDemoMeta').textContent=''
+  $('cmDemoSource').textContent=source
+  $('cmDemoClips').replaceChildren()
+  $('cmDemoDetails').textContent=''
+  demoStatus.textContent='Checking the playlist…'
+  demoDialog.showModal()
+  try{
+   const {inspectDemo}=await import('/demo-project.js')
+   const demo=await inspectDemo(file)
+   if(!demoDialog.open||reviewing!==file)return
+   showDemoTracks(file,demo)
+   if(!canImportDemo())throw Error('Open an empty, idle local channel before adding this playlist.')
+   incoming={file,review:latest.review}
+   demoAccept.disabled=false
+   demoStatus.textContent=''
+  }catch(error){if(reviewing===file)demoStatus.textContent=error.message}
+ }
+ demoDialog.oncancel=e=>{if(savingDemo)e.preventDefault()}
+ demoDialog.onclose=()=>{
+  incoming=reviewing=null
+  $('cmDemoClips').replaceChildren()
+  for(const url of previewUrls.splice(0))URL.revokeObjectURL(url)
+ }
+ $('cmDemoCancel').onclick=()=>demoDialog.close()
+ demoAccept.onclick=async()=>{
+  if(!incoming||savingDemo)return
+  const {file,review}=incoming
+  if(!canImportDemo()||review!==latest.review){
+   demoStatus.textContent='The channel changed. Close this window and review your playlist again.'
+   return
+  }
+  savingDemo=demoAccept.disabled=$('cmDemoCancel').disabled=true
+  demoDialog.ariaBusy='true'
+  demoStatus.textContent='Copying and preparing your videos. Keep this window open…'
+  try{
+   const result=await fetch('/api/demo',{method:'POST',body:file,headers:{'X-247':'1','X-Demo-Review':review}})
+   if(!result.ok)throw Error((await result.json()).error||'Could not save the playlist.')
+   demoDialog.close()
+   await sync()
+   if(latest?.demo)resumeDemo()
+  }catch(error){
+   demoStatus.textContent=error.message
+   demoAccept.disabled=false
+  }finally{savingDemo=$('cmDemoCancel').disabled=false;demoDialog.ariaBusy='false'}
+ }
+ function resumeDemo(){
+  const {demo,videos}=latest
+  if(!demo||latest.jobs.length||latest.armed||demoWatch.open)return
+  let position=demo.index
+  function play(seconds){
+   const clip=videos[position]
+   $('cmDemoNow').textContent=clip.name+' · '+(position+1)+' of '+videos.length
+   demoVideo.onloadedmetadata=()=>{
+    demoVideo.currentTime=Math.min(seconds,demoVideo.duration)
+    demoVideo.play().catch(()=>{})
+   }
+   demoVideo.src='/video/'+encodeURIComponent(clip.id)
+  }
+  demoVideo.muted=true
+  demoVideo.onended=()=>{
+   if(position===videos.length-1&&!demo.loop)return
+   position=(position+1)%videos.length
+   play(0)
+  }
+  demoWatch.showModal()
+  play(demo.seconds)
+ }
+ $('cmDemoResume').onclick=resumeDemo
+ demoWatch.onclose=()=>{
+  demoVideo.pause()
+  demoVideo.onended=demoVideo.onloadedmetadata=null
+  demoVideo.removeAttribute('src')
+  demoVideo.load()
+ }
+ function receiveDemo(){
+  if(!localDemo||!window.opener||!location.hash.startsWith('#demo='))return
+  const params=new URLSearchParams(location.hash.slice(1))
+  const token=params.get('demo'),from=params.get('from'),sender=window.opener
+  if(!/^[a-f0-9-]{36}$/.test(token)||!URL.canParse(from))return
+  const url=new URL(from)
+  if(url.origin!==from||!(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))return
+  history.replaceState(null,'','#room')
+  route()
+  function receive(event){
+   if(event.origin!==from||event.source!==sender||event.data?.token!==token||!(event.data.project instanceof Blob))return
+   window.removeEventListener('message',receive)
+   reviewDemo(event.data.project,'Sent by '+from)
+  }
+  window.addEventListener('message',receive)
+  setTimeout(()=>window.removeEventListener('message',receive),15000)
+  // The sender gets only its own challenge, never local state or credentials.
+  sender.postMessage({ready:token},from)
+  window.opener=null
+ }
+ document.addEventListener('channelstate',receiveDemo,{once:true})
  $('cmScreen').onclick=()=>{
+  if(!$('cmDemoSaved').hidden)return resumeDemo()
   if(roomFile)return preview(roomFile)
   firstStatus.textContent=''
   $('cmSampleBtn').click()
  }
  function roomView(s){
-  const {running,test,degraded,stalled,progress,source,now,file,phase,sending}=channelProgram(s,online)
+  const {running,test,degraded,stalled,progress,source,now,file:programFile,phase,sending}=channelProgram(s,online)
   const n=s.videos.length,out=s.outputs.length
+  const restoring=s.demo&&!running&&!s.armed&&online&&!s.videos.some(v=>v.quarantined)
+  const file=restoring?s.videos[s.demo.index]:programFile
+  $('cmDemoSaved').hidden=!restoring
+  if(s.demo)$('cmDemoSummary').textContent=demoDetails(s.demo,n)
+  if(demoWatch.open&&!restoring)demoWatch.close()
   $('cmServer').textContent=online?'Server connected':'Reconnecting'
   $('cmServer').dataset.online=String(online)
   $('cmAir').textContent=phase
@@ -831,7 +1020,7 @@
    el.querySelector('small').textContent=info
   }
   step('cmStepVideo',!!n,n?n+' video'+(n===1?'':'s')+' in playlist':'Start your looping playlist')
-  step('cmStepOutput',!!out,out?out+' saved':'Choose where to stream')
+  step('cmStepOutput',!!out,out?out+' saved':s.demo?.destinations.length?'Planned for '+s.demo.destinations.join(' and '):'Choose where to stream')
   $('cmStepVideo').disabled=!n&&$('cmAdd').disabled
   $('cmStepReview').disabled=!showControls||$('cmGoLiveBtn').hidden||$('cmGoLiveBtn').disabled
   $('cmStepReview').querySelector('small').textContent=!n?'Add a video first':!out?'Connect a destination first':s.armed?'Pause Autopilot to start manually':'Confirm before sending video'
@@ -845,16 +1034,16 @@
    frame.dataset.id=roomFile?.id||''
    frame.hidden=true
    frame.removeAttribute('src')
-   if(isFile)frame.src='/video/'+encodeURIComponent(roomFile.id)+'#t=0.1'
+   if(isFile)frame.src='/video/'+encodeURIComponent(roomFile.id)+'#t='+(restoring?s.demo.seconds:0.1)
    else frame.load()
   }
   screen.querySelector('.cmArt').toggleAttribute('hidden',running||isFile)
   screen.classList.toggle('hasFile',isFile)
   screen.disabled=!online||(!isFile&&(!!n||$('cmSampleBtn').hidden||$('cmSampleBtn').disabled))
   $('cmPlay').hidden=screen.disabled
-  $('cmScreenLabel').textContent=isFile?'File preview':source?'Live input':running?'Program status':'Channel preview'
+  $('cmScreenLabel').textContent=restoring?'Resume preview':isFile?'File preview':source?'Live input':running?'Program status':'Channel preview'
   $('cmTime').hidden=!isFile
-  $('cmTime').textContent=isFile?(now?(now.estimated?'~':'')+clock(now.elapsedSec)+' / ':'')+clock(file.duration):''
+  $('cmTime').textContent=isFile?(restoring?clock(s.demo.seconds)+' / ':now?(now.estimated?'~':'')+clock(now.elapsedSec)+' / ':'')+clock(file.duration):''
   $('cmProgress').hidden=!now
   if(now){$('cmProgress').max=now.duration||1;$('cmProgress').value=now.elapsedSec}
   if(online&&isFile&&!s.armed&&!s.importing&&s.tools&&!degraded)$('cmLiveHeadline').textContent=file.name
@@ -872,7 +1061,7 @@
   }
   if(!online){$('cmPlay').hidden=true;$('cmProgress').hidden=true;$('cmTime').hidden=true}
   if(running&&!isFile)$('cmScreenLabel').textContent=source?'Live input · monitor at receiver':'Waiting for program details'
-  screen.setAttribute('aria-label',[$('cmScreenLabel').textContent,isFile?$('cmTime').textContent:'',isFile?file.name:screen.disabled?'':'Try private demo'].join(' ').trim())
+  screen.setAttribute('aria-label',[$('cmScreenLabel').textContent,isFile?$('cmTime').textContent:'',isFile?file.name:screen.disabled?'':'Play sample video'].join(' ').trim())
   if(playingId!==now?.id){
    mounted(playingId)?.removeAttribute('aria-current')
    playingId=now?.id
@@ -1181,7 +1370,7 @@
    if(first){
     firstStart=false
     firstId=''
-    firstStatus.textContent=e.message+(/channel changed/i.test(e.message)?'':' Try another MP4 or use the demo.')
+    firstStatus.textContent=e.message+(/channel changed/i.test(e.message)?'':' Try another MP4 or play the sample video.')
     if(welcome.hidden)$('cmNotice').textContent=e.message
    }
    $('cmUploadStatus').textContent=$('cmMediaMsg').textContent=e.message
@@ -1197,6 +1386,10 @@
    if(drop===$('cmScreen')&&welcome.hidden)return
    const first=!welcome.hidden
    if(e.dataTransfer.files.length>1){(first?firstStatus:$('cmMediaMsg')).textContent='Choose one video at a time. No files were uploaded.';return}
+   if(first&&localDemo&&/\.247demo$/i.test(e.dataTransfer.files[0]?.name)){
+    reviewDemo(e.dataTransfer.files[0],'From this computer')
+    return
+   }
    if(!$('cmAdd').disabled)uploadAutoConform(e.dataTransfer.files[0],first)
   }
  }
@@ -2056,7 +2249,7 @@
    s.armed?'Autopilot armed':!s.tools?'FFmpeg required':s.importing?'Importing video':!hasVideo?'Your preview will appear here':!s.outputs?.length?'Ready for a private test':'Review your channel'
   $('cmLiveSub').textContent=s.youtubeWarning||((running&&!testing)||failed||!s.tools||s.armed?$('why').textContent:
    running?'Playing privately on this server. Stop the test to edit destinations or go live.':
-   !hasVideo?'Add a video or try a private demo. No stream key needed.':
+   !hasVideo?'Add a video or play the sample before connecting a destination.':
    !s.outputs?.length?'Test your playlist privately or connect a destination to go live.':'Check your playlist and destinations before going live.')
  }
 

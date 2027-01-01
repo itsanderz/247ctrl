@@ -25,6 +25,22 @@ function session(t,start=at('18:59:59')){
  return {p,r,state,notes,requests,unavailable,audience,command,schedule,enable}
 }
 
+test('manual switches reject failed media checks and scheduled failures report a skipped block',async t=>{
+ const start=at('18:59:59')
+ t.mock.method(Date,'now',()=>start)
+ const state={videos:videos('ABC'),programs:[{id:'p',ids:['B'],time:'19:00',days:[1]}]}
+ const notes=[],r={running:true,editable:true,current:state.videos[0],review:'a',position:1}
+ const p=createProgram({state,audience:{},save(){},reset(){},runtime:()=>r,note:message=>notes.push(message),
+  switchAtEnd:async()=>{throw Error('recording changed')}})
+ await assert.rejects(p.command({action:'load',id:'p',review:'a'}),/recording changed/)
+ p.command({action:'automation',blocks:true,seconds:60,cooldown:0,review:'a'})
+ p.tick(at('19:00:00'))
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(notes.length,1)
+ assert.match(notes[0],/skipped/)
+ assert.deepEqual(ids(state.videos),['A','B','C'])
+})
+
 test('rejected automation edits preserve the session and its active vote until explicitly disabled',t=>{
  const {p,r,enable,audience,command}=session(t)
  enable({vote:true})

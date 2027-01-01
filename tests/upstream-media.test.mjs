@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import childProcess,{execFileSync} from 'node:child_process'
@@ -25,6 +25,82 @@ function generate(file,audioDuration,format,offset=0){
   '-itsoffset',String(Math.max(0,offset)),'-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration='+audioDuration,
   '-fps_mode','passthrough','-c:v','libx264','-threads','1','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-f',format,file])
 }
+
+function audioFirst(dir,gop=25,container='mov'){
+ const file=join(dir,'staged-'+gop+'-'+container+'.mp4')
+ execFileSync('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=160x90:rate=25',
+  '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','2.56','-map','1:a','-map','0:v',
+  '-c:v','libx264','-threads','1','-g',String(gop),'-keyint_min',String(gop),'-sc_threshold','0',
+  '-pix_fmt','yuv420p','-c:a','aac','-ac','2','-video_track_timescale','12800','-f',container,file])
+ return file
+}
+
+test('A plain audio-first MOV import reorders verified tracks without changing decoded samples',async t=>{
+ const dir=folder(t),source=audioFirst(dir),out=join(dir,'ready.mp4')
+ const original=readFileSync(source),info=await probeAny(source)
+ assert.equal(info.compatible,false)
+ const result=await conform(source,out,info.profile,AbortSignal.timeout(30000))
+ assert.equal(result.reordered,true)
+ const check=await probeAny(out)
+ assert.equal(needsConform(check,info.profile),false)
+ const decoded=file=>execFileSync('ffmpeg',['-nostdin','-v','error','-xerror','-i',file,
+  '-map','0:v:0','-map','0:a:0','-f','streamhash','-hash','sha256','-'],{encoding:'utf8'})
+ assert.equal(decoded(out),decoded(source))
+ for(const key of ['v','a'])assert.equal(info[key].extradata_hash,check[key].extradata_hash)
+ assert.deepEqual(readFileSync(source),original)
+ await assert.rejects(conform(source,source),{code:'EEXIST'})
+ assert.deepEqual(readFileSync(source),original)
+ await assert.rejects(conform(source,join(dir,'cancel.mp4'),null,AbortSignal.abort()),{name:'AbortError'})
+ assert.equal(readdirSync(dir).length,2)
+})
+
+test('Incomplete post-copy verification falls back to encoding, cancellation discards the staging file',async t=>{
+ const dir=folder(t),source=audioFirst(dir),ready=join(dir,'ready.mp4')
+ const spawn=childProcess.spawn,controller=new AbortController()
+ let cancel=false,closed=0
+ const mock=t.mock.method(childProcess,'spawn',(name,args,options)=>{
+  if(name!=='ffprobe'||!args.includes('-show_packets')||args.at(-1)===source)return spawn(name,args,options)
+  // Force the second probe to return successfully with a truncated ledger.
+  const child=spawn(name,['-read_intervals','%+#1',...args],options)
+  if(cancel)child.once('spawn',()=>controller.abort())
+  child.once('close',()=>closed++)
+  return child
+ })
+ syncBuiltinESMExports()
+ try{
+  const result=await conform(source,ready,null,controller.signal)
+  assert.equal(result.reordered,false)
+  assert.equal((await probeAny(ready)).compatible,true)
+  assert.equal(closed,1)
+  cancel=true
+  await assert.rejects(conform(source,join(dir,'cancel.mp4'),null,controller.signal),{name:'AbortError'})
+  assert.equal(closed,2)
+  assert.equal(readdirSync(dir).length,2)
+ }finally{
+  mock.mock.restore()
+  syncBuiltinESMExports()
+ }
+})
+
+test('Track reorder never bypasses timing checks, edits, renditions or a different target',async t=>{
+ const dir=folder(t),file=audioFirst(dir)
+ const profile=(await probeAny(file)).profile
+ for(const [name,input,target,keeps,kbps,frames] of [
+  ['gop',audioFirst(dir,100),profile],
+  ['mkv',audioFirst(dir,25,'matroska'),null],
+  ['edited',file,profile,[{start:0,end:1.28}]],
+  ['rendition',file,profile,null,500],
+  ['limited',file,profile,null,0,64],
+  ['size',file,'128/72/25/1/1/12800/48000/2']
+ ]){
+  const out=join(dir,name+'.mp4')
+  const result=await conform(input,out,target,AbortSignal.timeout(30000),keeps,kbps,frames)
+  assert.equal(result.reordered,false,name)
+  const info=await probeAny(out)
+  if(target)assert.equal(info.profile,target)
+  if(keeps||frames)assert.equal(+info.v.nb_frames,frames||32)
+ }
+})
 
 test('the direct-copy decision checks the actual container, even when staged as .mp4',async t=>{
  const dir=folder(t),source=join(dir,'staged.mp4'),output=join(dir,'converted.mp4')

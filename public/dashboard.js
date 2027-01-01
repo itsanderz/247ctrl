@@ -432,12 +432,13 @@ let poll
 async function pollState(){
  clearTimeout(poll)
  if(document.hidden&&!alerting)return
+ const start=performance.now()
  await refresh()
- schedulePoll()
+ schedulePoll(performance.now()-start)
 }
-function schedulePoll(){
+function schedulePoll(elapsed=0){
  clearTimeout(poll)
- if(!document.hidden||alerting)poll=setTimeout(pollState,data?.jobs.length||data?.importing?1500:15000)
+ if(!document.hidden||alerting)poll=setTimeout(pollState,statePollDelay(data?.jobs.length||data?.importing,elapsed))
 }
 document.addEventListener('visibilitychange',pollState)
 document.addEventListener('workflowchange',pollState)

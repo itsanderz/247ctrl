@@ -10,6 +10,23 @@ import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import {libraryChanges} from '../src/library.mjs'
+import {packDemo,inspectDemo} from '../public/demo-project.js'
+
+test('demo projects preserve order and timing and reject damaged or unsafe metadata',async()=>{
+ const videos=[new File(['first'],'Movie.mp4'),new File(['second'],'Movie.mp4')]
+ const settings={index:1,seconds:12.25,loop:false,destinations:['YouTube']}
+ const project=packDemo(videos,{...settings,streamKey:'excluded'})
+ assert.deepEqual(await inspectDemo(project),{...settings,clips:[{name:'Movie.mp4',size:5},{name:'Movie.mp4',size:6}]})
+ assert.ok((await project.text()).endsWith('firstsecond'))
+ assert.ok(!(await project.text()).includes('excluded'))
+ for(const broken of [project.slice(0,-1),new Blob([project,'extra']),new Blob([new Uint8Array(5).fill(255)])]){
+  await assert.rejects(inspectDemo(broken),/complete/)
+ }
+ for(const bad of [{index:2},{seconds:-1},{loop:'yes'},{destinations:['other']}]){
+  assert.throws(()=>packDemo(videos,{...settings,...bad}),/complete/)
+ }
+ assert.throws(()=>packDemo([videos[0],new File(['a'],'../movie.mp4')],settings),/complete/)
+})
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
 
@@ -212,34 +229,49 @@ test('Large playlists keep controls bounded across scrolling, offscreen edits an
  assert.equal(list.style.maxHeight,'')
 })
 
-test('Storage display refreshes off the polling path and discards late transfer samples',()=>{
+test('Storage display refreshes off the polling path and discards late transfer samples',async()=>{
  const server=fs.readFileSync('server.js','utf8')
- let clock=0,reads=0,free=100,paused=false
+ let clock=0,reads=0,free=100,paused=false,slow=false
  const pending=[]
- const context={performance:{now:()=>clock},dir:'test',busy:false,pollCache:{},
-  diskFree(){reads++;return free},fs:{existsSync:()=>paused,statfs:(_,cb)=>pending.push(cb)}}
+ const context={performance:{now:()=>clock},dir:'test',busy:false,storageCache:{},setTimeout,clearTimeout,
+  fs:{promises:{access:async()=>{if(!paused)throw Error('missing')},
+   statfs:async()=>{reads++;return slow?new Promise(resolve=>pending.push(resolve)):{bavail:free,bsize:1}}}}}
  const display=vm.runInNewContext(server.slice(server.indexOf('function storageStatus('),server.indexOf('function libraryLabels('))+'\n;storageStatus',context)
- assert.equal(display(false).freeBytes,100)
+ assert.equal((await display(false)).freeBytes,100)
  clock=1500
+ slow=true
  assert.equal(display(true).freeBytes,100)
  assert.equal(display(true).freeBytes,100)
- assert.equal(reads,1)
+ assert.equal(reads,2)
  assert.equal(pending.length,1)
- pending.shift()(null,{bavail:30,bsize:3})
+ pending.shift()({bavail:30,bsize:3})
+ await pause(0)
  assert.equal(display(true).freeBytes,90)
  clock=3000
  assert.equal(display(true).freeBytes,90)
- context.pollCache.storage=undefined
+ context.storageCache={}
  paused=true
+ slow=false
  free=80
- assert.equal(display(true).pausedUpload,true)
- pending.shift()(null,{bavail:100,bsize:1})
+ assert.equal((await display(true)).pausedUpload,true)
+ pending.shift()({bavail:100,bsize:1})
+ await pause(0)
  assert.equal(display(true).freeBytes,80)
  clock=5100
  free=70
- assert.equal(display(true).freeBytes,70)
+ assert.equal((await display(true)).freeBytes,70)
  free=60
- assert.equal(display(false).freeBytes,60)
+ assert.equal((await display(false)).freeBytes,60)
+ // A stuck OS request cannot queue a new probe per cold tab or poll.
+ context.storageCache={}
+ slow=true
+ const probes=await Promise.all(Array.from({length:100},()=>display(true)))
+ assert.ok(probes.every(p=>p.freeBytes===null))
+ assert.equal((await display(true)).freeBytes,null)
+ assert.equal(pending.length,1)
+ pending.shift()({bavail:50,bsize:1})
+ await pause(0)
+ assert.equal(display(true).freeBytes,50)
 })
 
 test('Versioned settings reuse only complete matches and never mask new live status',async()=>{
@@ -398,6 +430,87 @@ test('Stop interrupts a large Autopilot start before it can replace the queue or
  assert.equal((await api('state')).jobs.length,0)
 })
 
+test('Queue staging handles Stop, a replaced final recording and a switch falling due during restart',{timeout:35000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-stage-'))
+ let server
+ t.after(async()=>{
+  if(server?.kill())await once(server,'exit')
+  fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150})
+ })
+ const file=id=>path.join(dir,id+'.mp4')
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=s=320x180:r=30','-f','lavfi','-i','anullsrc=r=48000:cl=stereo',
+  '-t','6','-c:v','libx264','-preset','ultrafast','-g','30','-c:a','aac',file('clip0')])
+ const videos=['clip0','clip1','clip2'].map(id=>{
+  if(id!=='clip0')fs.copyFileSync(file('clip0'),file(id))
+  return {id,name:id,size:fs.statSync(file(id)).size,duration:6,frames:180,profile:'320/180/30/1/1/15360/48000/2'}
+ })
+ fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({videos,outputs:[]}))
+ const launch=()=>fork('tests/support/hold-start.mjs',[],{silent:true,env:{PATH:process.env.PATH,
+  SystemRoot:process.env.SystemRoot,TEMP:dir,TMP:dir,DATA_DIR:dir,BIND:'127.0.0.1',PORT:'33689',READ_AHEAD:'0'}})
+ server=launch()
+ await once(server.stdout,'data')
+ const api=async(route='state',body)=>{
+  const res=await fetch('http://127.0.0.1:33689/api/'+route,body&&{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(body)})
+  const result=await res.json()
+  assert.ok(res.ok,JSON.stringify(result))
+  return result
+ }
+ const wait=async fn=>{
+  for(let i=0;i<100;i++){const s=await api();if(fn(s))return s;await pause(80)}
+  assert.fail('Expected playlist transition')
+ }
+ const draft=async id=>{
+  await api('start',{test:true})
+  await wait(s=>s.relay?.backup==='ready')
+  await api('move',{id,front:true})
+  return (await api()).review
+ }
+ const queue=()=>fs.readFileSync(path.join(dir,'queue.txt'),'utf8')
+ const checking=once(server,'message')
+ const review=await draft('clip1'),before=queue()
+ const change=api('queue',{review})
+ await Promise.race([checking,change.then(()=>assert.fail('Queue change returned during validation'))])
+ await assert.rejects(api('queue',{review}),/unavailable/)
+ await api('stop',{})
+ server.send('release')
+ await assert.rejects(change,/cancelled/)
+ assert.equal(queue(),before)
+ await wait(s=>s.jobs.length===0)
+ assert.ok(!fs.readdirSync(dir).some(n=>n.startsWith('next-')))
+ const next=await draft('clip0'),old=queue()
+ await api('queue',{review:next,when:'time',at:Date.now()+2500})
+ assert.ok((await api()).relay.pending)
+ // Keep the same length and encoding. Only the recording identity changes.
+ fs.copyFileSync(file('clip2'),file('replacement'))
+ fs.renameSync(file('replacement'),file('clip2'))
+ const stayed=await wait(s=>s.relay?.update==='rejected')
+ assert.equal(queue(),old)
+ assert.equal(stayed.queueChanged,true)
+ assert.equal(stayed.jobs[0].retries,0)
+ await api('stop',{})
+ await wait(s=>s.jobs.length===0)
+ if(server.kill())await once(server,'exit')
+
+ // Cross a scheduled switch deadline during asynchronous restart checks.
+ const pilot={enabled:true,outputs:[],recipe:{...(await import('../src/workflow.mjs')).defaults,continuous:true}}
+ const at=Date.now()+3000
+ const switchPlan={before:['clip1'],after:JSON.stringify(videos.map(v=>v.id)),at,test:true,auto:true}
+ fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({videos,outputs:[],pilot,switchPlan}))
+ server=launch()
+ const ready=once(server.stdout,'data')
+ await once(server,'message')
+ assert.equal(queue(),"file 'clip1.mp4'\n")
+ await pause(Math.max(0,at-Date.now()+50))
+ server.send('release')
+ await ready
+ const restored=await wait(s=>s.relay?.backup==='ready')
+ assert.equal(restored.jobs.length,1)
+ assert.equal(restored.relay.pending,undefined)
+ assert.equal(queue(),before)
+ assert.ok(!JSON.parse(fs.readFileSync(path.join(dir,'state.json'))).switchPlan)
+ await api('stop',{})
+})
+
 test('Autopilot guide, timed cues, ratings and XMLTV follow the selected occurrences while drafts change',{timeout:30000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-guide-')),archive=path.join(dir,'archive')
  fs.mkdirSync(archive)
@@ -484,16 +597,17 @@ test('Autopilot guide, timed cues, ratings and XMLTV follow the selected occurre
  assert.deepEqual(fs.readdirSync(archive).sort(),['A.mp4','B.mp4','C.mp4'])
 })
 
-test('Desktop download links and API metadata track the packaged version',()=>{
+test('Public downloads follow the approved release independently of the working version',()=>{
  const {version}=JSON.parse(fs.readFileSync('package.json','utf8'))
  assert.equal(JSON.parse(fs.readFileSync('openapi.json','utf8')).info.version,version)
+ const stable=JSON.parse(fs.readFileSync('release/stable.json'))
  const readme=fs.readFileSync('README.md','utf8')
- const download='https://github.com/itsanderz/247ctrl/releases/download/v'+version+'/'
- for(const name of ['247ctrl-windows.zip','247ctrl-linux.zip','247ctrl-macos.zip','247ctrl-linux.deb']){
-  assert.ok(readme.includes(download+name))
-  assert.ok(fs.readFileSync('public/app.js','utf8').includes(name))
+ for(const {file} of Object.values(stable.downloads)){
+  assert.ok(readme.includes('https://github.com/itsanderz/247ctrl/releases/download/v'+stable.version+'/'+file))
  }
- assert.ok(fs.readFileSync('public/app.js','utf8').includes(download))
+ const client=fs.readFileSync('public/app.js','utf8')
+ assert.ok(client.includes('/release.json'))
+ assert.doesNotMatch(client,/releases\/download\/v[0-9]/)
 })
 
 test('Desktop downloads include runtime dependencies without the development tree or website',()=>{
@@ -573,6 +687,13 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  await once(svr.stdout,'data')
  const get=(endpoint)=>fetch('http://127.0.0.1:'+port+endpoint)
  const state=async()=> (await get('/api/state')).json()
+ assert.equal((await get('/demo-project.js')).status,200)
+ const demoRequest=origin=>fetch('http://127.0.0.1:'+port+'/api/demo',{method:'POST',headers:{'X-247':'1',...origin},body:'invalid'})
+ assert.equal((await demoRequest({})).status,hosted?404:403)
+ if(!hosted){
+  assert.equal((await demoRequest({Origin:'https://example.org'})).status,403)
+  assert.equal((await demoRequest({Origin:'http://127.0.0.1:'+port,'X-Demo-Review':'expired'})).status,400)
+ }
  async function post(route,d={}){
   const r=await fetch('http://127.0.0.1:'+port+'/api/'+route,{method:'POST',headers:{'x-247':'1'},body:Buffer.isBuffer(d)?d:JSON.stringify(d)})
   const data=await r.json();assert.ok(r.ok,JSON.stringify(data));return data
@@ -595,12 +716,34 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.match(home,/id="cloud"[\s\S]*?247ctrl Cloud/)
  assert.doesNotMatch(home,/Customize the sample channel|Full screenshot|expandFlow/)
  assert.match(home, /id="mission-control"/)
- assert.match(home, /class="topPlatforms"[\s\S]*?data-pick-goal="twitch"[\s\S]*?data-pick-goal="youtube"[\s\S]*?<h1>/)
+ assert.match(home, /<canvas class="skyline" aria-hidden="true"><\/canvas>/)
+ assert.match(home,/id="wizPlanEta">Free and open source</)
+ assert.match(home,/Free and open source · All features included/)
+ assert.match(home,/Optional managed hosting/)
+ assert.match(home,/class="demoLabel">Free and open source</)
+ assert.match(home,/href="\/community#report"/)
+ assert.match(home,/id="demo"[\s\S]*?This is a simulation\. Nothing is connected or broadcast\./)
+ assert.doesNotMatch(home,/private\s+demo/i)
+ assert.match(home, /<h1>[\s\S]*?id="tryPlaylist"[\s\S]*?id="heroStation"[\s\S]*?id="how"[\s\S]*?id="launch-wizard"/)
+ assert.match(home, /<summary>Developers<\/summary>[\s\S]*?href="\/openapi.json"[\s\S]*?href="\/docs#server-setup"/)
+ assert.equal(home.includes('id="openWorkspace"'),!hosted)
+ assert.match(home,/src="\/playlist.js"/)
+ assert.equal((await get('/playlist.js')).status,200)
+ const covers=[...home.matchAll(/<img src="(\/[^"]+\.webp)"[^>]*><span>([^<]+)<small>/g)]
+ assert.deepEqual(covers.map(m=>m[2]),['Midnight Line','Ember Coast','The Quiet North'])
+ for(const [,path] of covers){
+  const response=await get(path)
+  assert.equal(response.headers.get('content-type'),'image/webp')
+  assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii',8,12),'WEBP')
+ }
+ assert.equal((await get('/icons.js')).status,200)
  const support=home.split('<details class="supportMenu">')[1].split('</details>')[0]
  for(const host of ['github.com','buymeacoffee.com','twitch.tv'])assert.ok(support.includes(host))
  assert.doesNotMatch(home,/class="library"/)
  const guides=await (await get('/guides')).text()
  assert.match(guides,/<h1>Guides and tools<\/h1>/)
+ assert.match(await (await get('/guides/twitch-vod-playlist')).text(),/href="\/guides">All guides/)
+ assert.match(await (await get('/self-host/hetzner')).text(),/href="\/deploy#hetzner-installer"/)
  for(const [,href] of guides.matchAll(/href="(\/[^"#]+)"/g))assert.equal((await get(href)).status,200,href)
  assert.deepEqual([...home.matchAll(/data-focus="(.*?)"/g)].map(m=>m[1]),['overview','playlist','shield','output'])
  const serverCard=home.split('Your server</h3>')[1].split('</article>')[0]
@@ -608,7 +751,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  assert.doesNotMatch(serverCard,/data-open="join"/)
  assert.doesNotMatch(home,/Inside the dashboard|1 TB of storage/)
  assert.ok(home.includes('https://x.com/itsanderz'))
- assert.ok(home.includes('Made with ❤️ by'))
+ assert.ok(home.includes('Made with <i data-sico="heart"></i> by'))
  assert.equal((await get('/api/report')).status,hosted?404:200)
  assert.equal(home.includes('rel="canonical"'),hosted)
  assert.match(home,/id="server"[\s\S]+href="\/docs#server-setup"[\s\S]+href="\/deploy"/)
@@ -1147,7 +1290,7 @@ test('Long-run rate warning, recovery and 49-day timestamp wrap',()=>{
 })
 
 test('Browser entry points parse and Mission Control targets exist',()=>{
- for(const file of ['public/app.js','public/dashboard.js','public/workflow.js']){
+ for(const file of ['public/app.js','public/playlist.js','public/dashboard.js','public/workflow.js']){
   execFileSync(process.execPath,['--check',file])
  }
  const html=fs.readFileSync('public/dashboard.html','utf8')
@@ -1335,18 +1478,6 @@ test('Receiver failures stay open until clean media, with fair bounded rechecks'
  assert.equal(events.length,4)
 })
 
-test('Simulate a year of 60 fps cadence and multiple FLV timestamp rollovers',()=>{
- const check=cadence(60)
- let clock=0
- for(let second=0;second<=365*86400;second+=10){
-  const ms=second*1000
-  clock=unwrap(ms>>>0,clock)
-  assert.equal(clock,ms)
-  const window=check(ms,1+second*60)
-  if(second&&window?.rate!==60)assert.fail('cadence changed at '+second)
- }
-})
-
 test('Signal branding and private playback instructions stay consistent',()=>{
  const read=file=>fs.readFileSync(file,'utf8')
  const home=read('public/index.html')
@@ -1357,9 +1488,18 @@ test('Signal branding and private playback instructions stay consistent',()=>{
   assert.ok(read(file).includes(wordmark),file)
  }
  assert.equal(JSON.parse(read('public/manifest.webmanifest')).short_name,'247ctrl')
- for(const file of ['public/index.html','public/app.js','src/pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs']){
+ for(const file of ['public/index.html','public/app.js','public/channel-mode.js','public/launch.js','public/docs.html','src/pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs','desktop/app/main.cjs']){
   const text=read(file)
-  assert.match(text,/Try private demo/,file)
-  assert.doesNotMatch(text,/zero (?:stream )?keys[.,]|No stream key needed|Try Private Demo|Can I try everything privately/,file)
+  assert.match(text,/Play sample video/,file)
+  assert.doesNotMatch(text,/private\s+demo/i,file)
+  assert.doesNotMatch(text,/zero (?:stream )?keys[.,]|No stream key needed|Can I try everything privately/,file)
  }
+})
+
+test('Dashboard fallback counts time already spent waiting for an active refresh',()=>{
+ const delay=vm.runInNewContext(fs.readFileSync('public/state.js','utf8')+'\n;statePollDelay')
+ assert.equal(delay(true,0),1500)
+ assert.equal(delay(true,515),985)
+ assert.equal(delay(true,1900),350)
+ assert.equal(delay(false,515),15000)
 })

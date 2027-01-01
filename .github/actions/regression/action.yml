@@ -16,4 +16,5 @@ runs:
         export MEDIAMTX="$dir/mediamtx" TEST_NGINX=/usr/sbin/nginx
         "$MEDIAMTX" --version
         "$TEST_NGINX" -v
+        npm run release:check
         npm test

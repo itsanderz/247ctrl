@@ -4,6 +4,16 @@ import childProcess from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
+import threads from 'node:worker_threads'
+
+if(threads.isMainThread){
+ const {Worker}=threads
+ threads.Worker=class extends Worker{
+  constructor(script,options){
+   super(script,options?.workerData?.playoutEngine?{...options,execArgv:['--import',import.meta.url]}:options)
+  }
+ }
+}
 
 const {spawn}=childProcess
 const delay=path.join(process.env.DATA_DIR,'delay')

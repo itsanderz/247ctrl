@@ -2,9 +2,9 @@
 
 ## Choose a host
 
-Preview your playlist privately. Add your stream key when you’re ready to go live. Choose a server if the channel needs to keep playing when you close your laptop.
+The full 247ctrl app is free and open source. Every feature is included whether you run it on your computer or a server. Renting a server or using managed hosting costs extra.
 
-- **Your computer** — The software is free. Your device supplies storage, power and upload bandwidth. Keep it awake while streaming.
+- **Your computer** — Preview your playlist privately and add a stream key when you’re ready to go live. Keep your computer awake and connected while streaming.
 - **Your server** — Run Docker on your home server or a VPS from your preferred provider.
 - **Your Hetzner account** — The browser installer creates a paid server with its own disk. You handle backups, updates and the bill. This setup is experimental.
 - **247ctrl Cloud** — Managed hosting is on the waitlist. The target price is $19.99 per month for one channel. Storage limits are still being finalized. Joining does not provision a server.
@@ -13,26 +13,51 @@ You can also run the local package on an existing server. Keep the admin port pr
 
 ## Local setup
 
-On the homepage, select **Download for free** and choose the operating system of the computer you’ll use. Keep that computer awake while streaming. If you see **Open Mission Control**, 247ctrl is already running.
+On the homepage, **Download for Windows** or **Download for Mac** starts the download. Choose **Other systems** to switch computers. If the site can’t identify your computer, choose **Download** and select the system yourself. If you see **Open Mission Control**, 247ctrl is already running.
+
+**Continue a website preview** — In builds with **Open saved project**, start 247ctrl and leave the new Control room empty. Return to the website and choose **Keep playlist**, then **Continue in app**. Review the videos and select **Add to my playlist**. Your private preview resumes at the same spot, with the same order and loop setting. Destination choices are reminders only. Connect each account separately when you are ready.
+
+If you need to close the tab or switch computers, choose **Save project** first. This file includes copies of the videos, so allow enough disk space and keep it private. In an empty local Control room, choose **Open saved project** and select the `.247demo` file. The v0.11.0 download does not support saved projects.
+
+Follow the steps for the file you received. GitHub’s source code archives are for developers.
 
 - **Windows 10 or 11, x64** — Download the ZIP, choose **Extract All**, then open the 247 folder and double-click `Start 247.cmd`. Press Y to approve missing tools, then Enter if prompted. The first download can take a few minutes. Each download is verified before extraction. No Docker is required for a new native installation.
 - **Ubuntu or Debian desktop** — Open the .deb in your software installer and choose **Install**. Launch **247ctrl** from Applications. If asked, press Y and Enter for a private Node.js download. If the file opens as an archive, use **Open With** and select your software installer.
 - **Other Linux desktops** — Extract the ZIP, open a terminal in the 247 folder and run `sh "./Start 247.sh"`. Install FFmpeg and ffprobe with your software manager. Setup can download Node.js for recent glibc-based x64 and ARM64 systems with curl, xz, tar and sha256sum. Other systems need Node.js 22 or newer installed first.
 - **macOS** — Extract the ZIP and double-click `Start 247.command`. Use Node.js 22+ with FFmpeg, Homebrew or Docker Compose.
 
-**When you see Ready**, Mission Control opens in your browser. If it does not open, visit `http://127.0.0.1:3247/dashboard`. Keep the launcher window open and press Ctrl+C there to shut down the native app.
+**Using a ZIP or a launcher window?** Mission Control opens in your browser. If it does not open, visit `http://127.0.0.1:3247/dashboard`. Keep the launcher window open and the computer awake. Stop playback and any imports before pressing Ctrl+C in the launcher to quit.
+
+**Using the Windows installer preview?** Mission Control opens in the app. You can close the window and reopen it from the system tray. To exit completely, stop playback, imports and armed automation, then right-click the tray icon and choose **Quit 247ctrl**. An existing service you started separately still needs its original launcher.
 
 **Play a video privately** — On a new channel, select **Choose & play privately** and pick a short MP4 with sound. A small clip starts faster. The app saves a copy on your dashboard server, prepares it if necessary and starts a private loop. Leave this page open while it prepares. Unmute the file preview to check audio. Choose **Stop test** to end the loop. Your original file stays untouched.
 
-**No video handy?** Choose **Try private demo**. You can skip to the control room at any time. If you already have a playlist or use an older version, select **Add video** if needed, then **Test privately**.
+**No video handy?** Choose **Play sample video**. You can skip to the control room at any time. If you already have a playlist or use an older version, select **Add video** if needed, then **Test privately**.
 
-**Returning users** — Keep the entire original folder. An existing native library beside the app takes priority. Start Docker Desktop first if you already use a Docker library. Reuse the same Compose project folder. If Docker is unavailable, decline the separate native library prompt to avoid seeing an empty playlist.
-
-**Where your files live** — New native Windows installs use `%LOCALAPPDATA%\247ctrl\data`. Linux uses `~/.local/share/247ctrl/data` unless XDG_DATA_HOME is set. Native Mac installs keep data beside the app. Preserve the entire data folder, including hidden keys. Native Twitch imports also need yt-dlp.
+**Returning users** — If your library already exists, read **Updates and moving your channel** before replacing or moving any files.
 
 **If setup stops**, check your connection and available disk space, then reopen the launcher. Do not bypass a failed checksum or security warning. If port 3247 belongs to another app, close it only if you recognize it.
 
 **Keep this port private.** The local dashboard has no login. Anyone who can reach it can control the channel. For a server you manage yourself, forward the port with `ssh -N -L 3247:127.0.0.1:3247 user@host` from your computer.
+
+## Updates and moving your channel
+
+**Already live?** Keep the current app running. Plan a break before changing the playback engine. Check for an upcoming show, a video transfer or an armed schedule before you quit.
+
+- **Installed desktop app** — Open **App status** from the tray or menu bar. If you see **Manual updates** without **Update settings**, use the official download for your system. A channel running on another computer needs its own update.
+- **ZIP launcher** — Stop the old app and back up your library. Extract the new ZIP into a separate folder. Keep the previous folder until you have checked the new version. Avoid running both launchers at once.
+- **Debian or Ubuntu package** — Close 247ctrl, open the new .deb with your software installer and choose the upgrade option. Reopen 247ctrl from Applications.
+- **Docker or server** — Update the machine that plays your channel. Reuse the original Compose project folder and storage volume. If Docker is unavailable, decline any prompt to create a separate native library. Starting an empty library can make your videos appear to be missing.
+
+**If you have Update settings**, choose when 247ctrl can restart. **When I quit the app** downloads updates in the background. Closing the dashboard leaves playback running. **During a quiet hour** uses this computer’s clock. Close both app windows so the update can run when the channel is idle. **Only when I ask** lets you choose **Check for updates**, then **Restart and update** when ready.
+
+**Dashboard stopped responding?** Open the tray or menu bar and choose **Reload dashboard**. If the problem began after a dashboard update, choose **Restore previous dashboard** when available. This changes the controls and leaves your recordings in place.
+
+**Where is my library?** New Windows installs use `%LOCALAPPDATA%\247ctrl\data`. Linux uses `~/.local/share/247ctrl/data` unless XDG_DATA_HOME is set. Mac ZIPs and older installations may have a `data` folder beside the launcher. If you use a custom location, keep it. Back up the entire folder, including the hidden key. Never send this folder or its contents to support.
+
+**Moving to another computer?** Stop playback and quit the original app before making a private copy. On the new computer, restore the complete data folder before opening 247ctrl. For a library stored beside the launcher, copy it next to the new launcher. Keep any existing library separate. If asked which library to open, check the recording count before choosing. Keep the original safe until you have confirmed your recordings, playlists, schedules and private playback. Native Twitch imports also need yt-dlp.
+
+**Seeing an empty playlist?** Reconnect the drive with your recordings. In the desktop app, select **Choose a library for next launch** from the tray or menu bar. Pick the previous 247ctrl folder or its data folder, then quit and reopen the app. Keep that folder in place. If you use a ZIP, open the original launcher instead. Avoid importing or deleting anything until you find your original library.
 
 ## Server setup
 
@@ -71,7 +96,7 @@ If creation times out, check the Hetzner Console for `stream-247` before retryin
 
 Choose **Channel** or **Studio** at the top of the sidebar. The menu beside the logo hides or shows the sidebar and opens it on a phone. Select **Search workspace** or press **Ctrl+K** (**⌘K** on Mac) to find a tool. Results in your current mode appear first. Use the arrow keys to select a result and press Enter. Escape closes search.
 
-With an empty playlist, select **Try private demo**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. The demo tests local media processing only. It never pulls your live feed or uses your destinations.
+With an empty playlist, select **Play sample video**. The server creates a short test pattern with a tone, decodes two passes and removes the temporary file. Unmute the preview to hear the tone. The sample tests local media processing only. It never pulls your live feed or uses your destinations.
 
 For a rehearsal with your own recording, use a short MP4 you have permission to broadcast.
 

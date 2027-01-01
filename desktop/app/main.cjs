@@ -1,36 +1,115 @@
-const {app,Tray,Menu,BrowserWindow,ipcMain,shell,nativeImage,dialog,utilityProcess}=require('electron')
+const {app,Tray,Menu,BrowserWindow,ipcMain,shell,nativeImage,dialog,utilityProcess,safeStorage}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs')
 const {execFile}=require('node:child_process')
 const {promisify}=require('node:util')
-const {safeToStop,classify}=require('./policy.cjs')
+const {classify,safeToStop,playbackPool,serviceWatch}=require('./policy.cjs')
+const {randomBytes}=require('node:crypto')
+const {createUpdates,preferences,signedChannel,guardedStop,handoff}=require('./updates.cjs')
+const {recovery}=require('./recovery.cjs')
+const {selectLibrary}=require('./libraries.cjs')
 const root=app.isPackaged?path.join(process.resourcesPath,'runtime'):path.resolve(__dirname,'../..')
-const port=!app.isPackaged&&process.env.DESKTOP_SMOKE==='1'?'33877':'3247'
+const isSmoke=!app.isPackaged&&process.env.DESKTOP_SMOKE==='1'
+const port=isSmoke?'33877':'3247'
 const base='http://127.0.0.1:'+port
 const env=process.env
-const home=app.getPath('home')
+const home=(process.platform==='win32'&&env.USERPROFILE)||app.getPath('home')
 const support=process.platform==='win32'?env.LOCALAPPDATA:(env.XDG_DATA_HOME||path.join(home,'.local','share'))
 const tools=path.join(support,'247ctrl','tools')
-const runtimePath=[path.join(tools,'ffmpeg-9.1-essentials_build','bin'),'/opt/homebrew/bin','/usr/local/bin',env.PATH].join(path.delimiter)
 const library=path.join(support,'247ctrl','data')
-const config=path.join(app.getPath('userData'),'configured')
-let view,tray,engine,quitting=false,stopping=false,updater,pending=false,connected=false
-const ui={step:'PRIVATE SETUP',heading:'Let’s set up your channel.',message:'Check video tools and open your private dashboard. Existing Docker and Mac libraries stay in their original locations. Use their original launcher first to connect to them.',service:'Not checked',media:'Not checked',updates:'Manual for this build',action:'Check my computer →',busy:false}
+const userData=app.getPath('userData')
+const signing=signedChannel({packaged:app.isPackaged,platform:process.platform,file:path.join(__dirname,'signed-channel.json')})
+const backup=signing?recovery(userData,safeStorage):null
+const version=app.getVersion()
+let dashboard,view,tray,engine,quitting=false,stopping=false,updater,updates,connected=false
+let selected,maintenanceToken,patches,activeRoot=root,starting=false,choosing=false,crashes=[]
+let lastRecovery=-Infinity
+function serviceEnv(){
+ const search=[...(app.isPackaged?[path.join(activeRoot,'media')]:[]),path.join(tools,'ffmpeg-9.1-essentials_build','bin'),'/opt/homebrew/bin','/usr/local/bin',env.PATH]
+ return {...Object.fromEntries(Object.entries(env).filter(([k])=>k.toUpperCase()!=='PATH')),PATH:search.join(path.delimiter)}
+}
+const ui={step:'OPENING YOUR CHANNEL',heading:'Getting your dashboard ready',message:'Checking playback on this computer. Nothing goes live during setup.',service:'Checking',media:'Checking',updates:'Manual updates',action:'Opening…',busy:true}
+Object.assign(ui,{version,signed:!!signing,managed:false,pending:'',checking:false,recovered:'',notice:''})
 function set(change){
  Object.assign(ui,change)
  if(view&&!view.isDestroyed())view.webContents.send('state',ui)
  if(!tray)return
+ const onQuit=updates?.installOnQuit()&&ui.managed&&!ui.switching
  tray.setToolTip('247ctrl · '+ui.service)
  tray.setContextMenu(Menu.buildFromTemplate([
   {label:'247ctrl · '+ui.service,enabled:false},
-  {label:'Open setup',click:show},
-  {label:'Open Mission Control',enabled:connected,click:run},
-  {label:'Check for updates',enabled:!!updater,click:checkUpdates},
+  {label:'App status',click:showStatus},
+  {label:'Open Mission Control',enabled:connected,click:show},
+  {label:ui.patchReady?'Reload dashboard to update':'Reload dashboard',enabled:connected&&!stopping,click:()=>patches?patches.reload():dashboard?.webContents.reload()},
+  {label:'Restore previous dashboard',enabled:connected&&!!patches&&ui.canRestore===true,click:()=>patches?.restore()},
+  {label:'Choose a library for next launch…',enabled:!stopping&&!ui.busy&&!ui.recovered,click:pickLibrary},
+  {label:'Check for updates',enabled:!!updates&&!ui.checking&&!ui.pending,click:checkUpdates},
+  ...(ui.pending&&!ui.switching?[{label:'Restart and update',enabled:ui.managed&&!stopping,click:()=>updates.apply('button')}]:[]),
   {type:'separator'},
-  {label:pending?'Quit and update':'Quit 247ctrl',click:exitSafely}
+  ...(onQuit?[{label:'Quit without updating',click:()=>exitSafely(true)}]:[]),
+  {label:onQuit?'Quit and update':'Quit 247ctrl',click:()=>exitSafely()}
  ]))
 }
-function show(){view.show();view.focus()}
+function showStatus(){view.show();view.focus()}
+function show(){
+ if(!connected||!dashboard||dashboard.isDestroyed())return showStatus()
+ if(dashboard.isMinimized())dashboard.restore()
+ dashboard.show()
+ dashboard.focus()
+}
+function openLink(raw){
+ const link=URL.parse(raw)
+ if(!link||link.username||link.password)return
+ if(link.origin===base||link.protocol==='https:')shell.openExternal(link.href).catch(()=>{})
+}
+function healthy(){
+ return dashboard?.webContents.executeJavaScript("document.readyState==='complete'&&!!document.getElementById('cmFirstPick')")
+}
+async function openDashboard(){
+ if(!dashboard||dashboard.isDestroyed()){
+  // The dashboard never receives the setup window's desktop bridge.
+  dashboard=new BrowserWindow({width:1390,height:900,minWidth:760,minHeight:520,show:false,
+   icon:path.join(__dirname,'icon.png'),backgroundColor:'#0c0b10',autoHideMenuBar:true,
+   webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
+  dashboard.webContents.setWindowOpenHandler(({url})=>{openLink(url);return {action:'deny'}})
+  dashboard.webContents.on('will-navigate',(e,url)=>{
+   if(new URL(url).origin!==base||new URL(url).pathname!=='/dashboard'){
+    e.preventDefault()
+    openLink(url)
+   }
+  })
+  dashboard.webContents.on('will-redirect',e=>e.preventDefault())
+  dashboard.webContents.on('render-process-gone',()=>{
+   if(quitting||stopping||starting)return
+   crashes=crashes.filter(t=>Date.now()-t<60000)
+   crashes.push(Date.now())
+   if(crashes.length>2)return retry('The dashboard closed unexpectedly. Your playback service is still running. Try reopening the dashboard.')
+   // A renderer crash never stops or replaces the playback process.
+   if(patches)patches.recover()
+   else dashboard.webContents.reload()
+  })
+  dashboard.on('close',e=>{
+   if(!quitting){
+    e.preventDefault()
+    dashboard.hide()
+    if(!isSmoke&&tray&&process.platform==='win32'&&!tray.isDestroyed())tray.displayBalloon({title:'247ctrl is still running',content:'Reopen 247ctrl from the tray. To close it completely, choose Quit 247ctrl.',noSound:true})
+   }
+  })
+ }
+ await dashboard.loadURL(base+'/dashboard')
+ if(engine&&!await healthy())throw Error('Dashboard did not initialize')
+ patches?.close()
+ patches=engine&&signing?.updatePublicKey&&activeRoot===root?require('./interface.cjs').attach({
+  app,base,changed:set,token:()=>engine?maintenanceToken:null,
+  publicKey:signing.updatePublicKey,automatic:()=>updates?.automatic()??false,
+  refresh:()=>dashboard.loadURL(base+'/dashboard'),healthy,notify:message=>set({notice:message})
+ }):null
+ connected=true
+ set({managed:!!engine,busy:false})
+ view.hide()
+ show()
+}
+
 async function get(route){
  const r=await fetch(base+route,{redirect:'error',signal:AbortSignal.timeout(3000)})
  if(!r.ok&&r.status!==503)throw Error('Unavailable')
@@ -41,90 +120,244 @@ async function probe(){
  catch(e){return e.cause?.code==='ECONNREFUSED'?'free':'conflict'}
 }
 async function toolsReady(){
+ const bundled=path.join(activeRoot,'media')
+ if(app.isPackaged&&!['ffmpeg','ffprobe'].every(f=>fs.existsSync(path.join(bundled,f+(process.platform==='win32'?'.exe':'')))))return false
  try{
-  for(const name of ['ffmpeg','ffprobe'])await promisify(execFile)(name,['-version'],{env:{...env,PATH:runtimePath},windowsHide:true,timeout:8000})
+  for(const name of ['ffmpeg','ffprobe'])await promisify(execFile)(name,['-version'],{env:serviceEnv(),windowsHide:true,timeout:8000})
   return true
  }catch{return false}
 }
 function retry(message){
  connected=false
- set({step:'SETUP PAUSED',heading:'One more step',service:'Check required',busy:false,action:'Check again →',message})
+ if(view&&!view.isDestroyed())showStatus()
+ set({step:'SETUP PAUSED',heading:'Couldn’t open your dashboard',service:'Paused',busy:false,action:'Try again',message})
 }
 function startEngine(){
- const child=utilityProcess.fork(path.join(root,'server.js'),[],{cwd:root,serviceName:'247ctrl playback',stdio:'ignore',
-  env:{...env,PATH:runtimePath,PORT:port,DATA_DIR:library,SITE_ONLY:'0',PUBLIC_ORIGIN:'',ADMIN_DIGEST:'',BIND:'127.0.0.1',OPEN_247:'0',RESUME_BROADCAST:'0'}})
+ maintenanceToken=randomBytes(32).toString('hex')
+ const child=utilityProcess.fork(path.join(__dirname,'engine.cjs'),[],{cwd:activeRoot,serviceName:'247ctrl playback',stdio:'ignore',
+  env:{...serviceEnv(),...playbackPool(env),PORT:port,DATA_DIR:selected,SITE_ONLY:'0',PUBLIC_ORIGIN:'',ADMIN_DIGEST:'',BIND:'127.0.0.1',OPEN_247:'0',RESUME_BROADCAST:'0',
+   DESKTOP_MAINTENANCE_TOKEN:maintenanceToken,DESKTOP_UPDATE_PUBLIC_KEY:signing?.updatePublicKey||''}})
  engine=child
+ const watch=serviceWatch()
+ let recovering=false
+ child.on('message',m=>{
+  if(m?.type==='service-heartbeat')watch.heartbeat(m.automatic)
+ })
+ const monitor=setInterval(()=>{
+  const now=performance.now()
+  if(engine!==child||!connected||quitting||starting||stopping||recovering||now-lastRecovery<300000){
+   watch.heartbeat(false)
+   return
+  }
+  const metric=app.getAppMetrics().find(m=>m.pid===child.pid)
+  if(!watch.stalled(metric,now))return
+  // Never terminate a process by numeric PID. Wait for this specific
+  // utility to exit before the normal startup and authorization checks.
+  recovering=true
+  lastRecovery=now
+  if(!child.kill()){
+   recovering=false
+   set({notice:'Playback is unresponsive. Check the channel before restarting the app.'})
+  }
+ },5000)
  child.once('exit',()=>{
-  if(engine===child)engine=null
-  if(!stopping&&!quitting)retry('The playback service stopped. Check free disk space and retry. Your videos are still in your library.')
+  clearInterval(monitor)
+  if(engine!==child)return
+  patches?.close()
+  patches=null
+  engine=null
+  maintenanceToken=null
+  connected=false
+  set({managed:false,patchReady:false,canRestore:false})
+  if(recovering&&!stopping&&!quitting&&!starting){
+   set({busy:false,notice:'Playback stopped responding. Reopening your saved channel.'})
+   void run()
+   return
+  }
+  if(!stopping&&!quitting&&!starting)retry('The playback service stopped. Check free disk space and retry. Your videos are still in your library.')
  })
 }
+function choose(forcePick){
+ return selectLibrary({library,userData,home,dialog,parent:view,isSmoke,forcePick})
+}
+async function pickLibrary(){
+ if(stopping||ui.busy||choosing||ui.recovered)return
+ choosing=true
+ try{
+  const picked=await choose(true)
+  if(!picked)return
+  if(!engine&&!connected){
+   selected=picked
+   return run()
+  }
+  set({switching:picked!==selected,notice:picked===selected?'This library is already open.':'Your selected library will open next time. Quit 247ctrl before reopening it.'})
+  showStatus()
+ }catch{set({notice:'Couldn’t save that library. Check the folder and try again.'});showStatus()}
+ finally{choosing=false}
+}
+async function launchManaged(candidate){
+ if(!await toolsReady())throw Error('Missing playback tools')
+ set({step:'STEP 2 OF 2',heading:'Starting Mission Control…',media:'Ready',service:'Starting',message:'Opening a private connection on this computer.'})
+ startEngine()
+ const started=engine
+ for(let i=0;i<60&&engine===started;i++){
+  await new Promise(r=>setTimeout(r,250))
+  const status=await probe()
+  if(status==='ready'&&started===engine){
+   if(candidate){
+    const state=await get('/api/state')
+    if(!Array.isArray(state.videos)||!Array.isArray(state.jobs))throw Error('Library unavailable')
+   }
+   return
+  }
+  if(status!=='free')break
+ }
+ throw Error('Service unavailable')
+}
+async function restore(){
+ if(engine&&!await stopManaged())throw Error('Playback is active')
+ if(await probe()!=='free')throw Error('Port in use')
+ const previous=await backup.restore(version,selected,async()=>{
+  const result=await dialog.showMessageBox(view,{type:'question',message:'Restore the settings from before this update?',
+   detail:'The new version couldn’t start. Your settings changed after the update. We’ll keep a private copy of those changes and leave your recordings in place.',
+   buttons:['Restore settings','Cancel'],defaultId:1,cancelId:1})
+  return result.response===0
+ })
+ activeRoot=previous.runtime
+ await launchManaged(false)
+ set({recovered:'Restored playback version '+previous.version+'. Your recordings are still in place. We’ll wait for a newer update.'})
+}
 async function run(){
- if(ui.busy||stopping)return
+ if(ui.busy||stopping||starting)return
+ if(connected){view.hide();return show()}
+ starting=true
  set({step:'STEP 1 OF 2',heading:'Checking your computer…',message:'Looking for a running dashboard and video tools.',busy:true,action:'Checking…'})
  try{
-  let status=await probe()
+  const status=await probe()
   if(status==='conflict')return retry('Another service is using port 3247. Close it only if you recognize it, then check again.')
   if(status==='missing')return retry('The existing dashboard needs FFmpeg. Close it, install FFmpeg with ffprobe, then restart.')
+  let testing=false
   if(status==='free'){
-   if(!await toolsReady()){
-    set({media:'FFmpeg required'})
-    return retry('Install FFmpeg and ffprobe, then check again. Setup help includes instructions for your computer.')
+   if(engine)return retry('The playback service is still starting. Give it a moment and try again.')
+   selected=selected||await choose(false)
+   if(!selected)return retry('Choose your existing library to continue. Your files stay where they are.')
+   const phase=backup?.begin(version,selected)||'normal'
+   testing=phase==='test'
+   if(phase==='recover')await restore()
+   else{
+    try{await launchManaged(testing)}
+    catch(err){
+     if(!testing)throw err
+     await restore()
+     testing=false
+    }
    }
-   set({step:'STEP 2 OF 2',heading:'Starting Mission Control…',media:'Ready',service:'Starting',message:'Opening a private connection on this computer.'})
-   if(!engine)startEngine()
-   for(let i=0;i<40&&engine;i++){
-    await new Promise(r=>setTimeout(r,250))
-    status=await probe()
-    if(status!=='free')break
-   }
-   if(!engine||status!=='ready')return retry('Mission Control could not start. Check the app folder and available storage, then retry.')
   }
-  connected=true
-  fs.mkdirSync(path.dirname(config),{recursive:true})
-  fs.writeFileSync(config,'ready')
-  set({heading:'Your dashboard is ready.',step:'READY',media:'Ready',service:engine?'Running':'Connected to existing app',busy:false,action:'Open Mission Control →',
-   message:engine?'Try private demo to check video and audio. The tray keeps playback running when you close this window.':'Keep your original launcher open. This window is connected to your existing dashboard.'})
-  await shell.openExternal(base+'/dashboard')
- }catch{retry('Could not open the dashboard. Try http://127.0.0.1:3247/dashboard in your browser.')}
+  try{await openDashboard()}
+  catch(err){
+   if(!testing)throw err
+   await restore()
+   testing=false
+   await openDashboard()
+  }
+  if(testing)backup.success(version)
+  set({heading:'Your dashboard is ready.',step:'READY',media:'Ready',service:engine?'Running':'Connected to existing app',busy:false,action:'Open Mission Control',
+   message:engine?'Choose Play sample video to check picture and sound before adding a stream key.':'Keep your original launcher open. This window is connected to your existing dashboard.'})
+ }catch{
+  retry('We couldn’t open your channel. Check that your library drive is connected and has free space. Your original recordings stay in place.')
+ }finally{starting=false}
 }
-async function exitSafely(){
- if(stopping)return
+async function stopManaged(snapshot=()=>{}){
+ const child=engine,token=maintenanceToken
+ if(!child||!token)return false
+ return guardedStop({
+  state:()=>get('/api/state'),
+  maintenance:async action=>{
+   if(engine!==child)return false
+   const response=await fetch(base+'/api/maintenance',{method:'POST',headers:{'X-247':'1','X-247-Maintenance':token},
+    body:JSON.stringify({action}),redirect:'error',signal:AbortSignal.timeout(5000)})
+   return response.ok&&(await response.json()).ready===true
+  },
+  snapshot,
+  stop:()=>new Promise((resolve,reject)=>{
+   if(engine!==child)return reject(Error('Engine changed'))
+   const timer=setTimeout(reject,8000)
+   child.once('exit',()=>{clearTimeout(timer);resolve()})
+   child.kill()
+  })
+ })
+}
+function protectedMessage(){
+ dialog.showMessageBox({message:'Your channel is protected',detail:'Stop playback and finish media work before quitting. Pause Autopilot and check for upcoming shows. You can keep the app in the tray while you wait.'})
+}
+async function install(next,trigger){
+ if(stopping||starting||choosing||ui.switching||!engine||!connected||!backup)return false
+ const scheduled=trigger==='window'
+ const canRestart=()=>!scheduled||(!dashboard?.isVisible()&&!view?.isVisible()&&ui.preferences.mode==='window'&&new Date().getHours()===ui.preferences.hour)
+ if(!canRestart())return false
  stopping=true
+ let checkpoint,started=false
  try{
-  if(engine){
-   const state=await get('/api/state')
-   if(!safeToStop(state))throw Error()
-   const child=engine
-   await new Promise((resolve,reject)=>{
-    const timer=setTimeout(reject,8000)
-    child.once('exit',()=>{clearTimeout(timer);resolve()})
-    child.kill()
-   })
+  const child=engine
+  if(!safeToStop(await get('/api/state'))){
+   if(!scheduled)protectedMessage()
+   return false
+  }
+  checkpoint=await backup.stage(activeRoot,next)
+  if(child!==engine||!canRestart()||!await stopManaged(()=>{
+   if(!canRestart())throw Error('Window closed')
+   checkpoint.save(selected)
+  })){
+   if(!scheduled)protectedMessage()
+   return false
   }
   quitting=true
-  if(pending)updater.quitAndInstall()
-  else app.quit()
+  await handoff(app,updater,trigger!=='quit')
+  started=true
+  return true
+ }catch{
+  quitting=false
+  if(!scheduled)dialog.showMessageBox({message:'Update postponed',detail:'We couldn’t prepare a safe update. Check free disk space and try again. You can still use your current version.'})
+  return false
+ }finally{
+  if(!started){
+   stopping=false
+   try{checkpoint?.abandon()}catch{set({notice:'The recovery copy was kept on this computer.'})}
+   if(!engine&&!quitting)void run()
+  }
+ }
+}
+async function exitSafely(skipUpdate=false){
+ if(stopping||starting||choosing)return
+ if(!skipUpdate&&!ui.switching&&engine&&connected&&updates?.installOnQuit())return updates.apply('quit')
+ stopping=true
+ try{
+  if(engine&&!await stopManaged())throw Error('Channel busy')
+  quitting=true
+  app.quit()
  }catch{
   stopping=false
-  dialog.showMessageBox({message:'Playback is protected',detail:'Stop playback, imports and scheduled jobs in Mission Control before quitting. If the dashboard is unavailable, check the connection first.'})
+  protectedMessage()
  }
 }
 function checkUpdates(){
- if(updater&&!pending)updater.checkForUpdates().catch(()=>set({updates:'Retry later'}))
+ showStatus()
+ void updates?.check(true)
+ void patches?.check()
 }
 function enableUpdates(){
- if(!app.isPackaged||!['darwin','win32'].includes(process.platform)||!fs.existsSync(path.join(__dirname,'signed-channel.json')))return
+ if(!signing)return
  updater=require('electron-updater').autoUpdater
- updater.autoDownload=true
- updater.autoInstallOnAppQuit=false
- updater.on('checking-for-update',()=>set({updates:'Checking…'}))
- updater.on('update-not-available',()=>set({updates:'Up to date'}))
- updater.on('download-progress',p=>set({updates:'Downloading '+Math.round(p.percent)+'%'}))
- updater.on('update-downloaded',()=>{pending=true;set({updates:'Ready when you quit'})})
- updater.on('error',()=>set({updates:'Retry later'}))
- checkUpdates()
- setInterval(checkUpdates,6*3600*1000).unref()
+ const prefs=preferences(userData)
+ updates=createUpdates({updater,prefs,installed:version,notify:set,install})
+ set({preferences:prefs.get(),updates:prefs.get().mode==='manual'?'Check when you’re ready':'Checking…'})
+ void updates.check()
+ setInterval(()=>{
+  if(!stopping&&!quitting){
+   void updates.check()
+   void updates.apply('window')
+  }
+ },60000).unref()
 }
 if(!app.requestSingleInstanceLock())app.quit()
 else{
@@ -140,9 +373,20 @@ else{
   view.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   view.webContents.on('will-navigate',e=>e.preventDefault())
   view.on('close',e=>{if(!quitting){e.preventDefault();view.hide()}})
-  ipcMain.on('loaded',()=>{set({});if(fs.existsSync(config))run()})
-  ipcMain.on('run',run)
-  ipcMain.on('help',()=>shell.openExternal('https://github.com/itsanderz/247ctrl/blob/main/docs/guide.md#local-setup'))
+  ipcMain.on('loaded',e=>{if(e.sender===view.webContents){set({busy:false});run()}})
+  ipcMain.on('run',e=>{if(e.sender===view.webContents)run()})
+  ipcMain.on('update', (e,action,value)=>{
+   if(e.sender!==view.webContents||!updates||stopping)return
+   if(action==='check')checkUpdates()
+   else if(action==='reload'&&engine&&ui.patchReady)void patches?.reload().then(show)
+   else if(action==='install'&&engine)void updates.apply('button')
+   else if(action==='preferences'){
+    try{updates.configure(value);set({notice:'Update preference saved.'})}
+    catch{set({notice:'Couldn’t save the update preference. Your previous choice still applies.'})}
+   }
+  })
+  ipcMain.on('help',e=>e.sender===view.webContents&&shell.openExternal('https://github.com/itsanderz/247ctrl/blob/main/docs/guide.md#local-setup'))
+  view.webContents.session.setPermissionRequestHandler((contents,permission,reply)=>reply(false))
   view.loadFile(path.join(__dirname,'setup.html'))
   enableUpdates()
  })

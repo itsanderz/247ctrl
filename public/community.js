@@ -3,17 +3,22 @@ const form=$('#report'),send=form.querySelector('button[type="submit"], button.p
 const prompts={
  Feedback:'What worked well? Where did you get stuck?',
  Idea:'What would you like to do, and how do you do it today?',
- Bug:'What happened right before the issue or stream drop? Include OS & platform (Twitch/YouTube).',
+ Bug:'What happened right before the issue or stream drop? Which device and streaming service were you using?',
  Sponsorship:'What would you like to support? Add an email if you’d like a reply.'
 }
 topic.onchange=()=>{form.elements.message.placeholder=prompts[topic.value]}
 topic.onchange()
 $('#support').onclick=()=>{topic.value='Sponsorship';topic.onchange();form.elements.message.focus()}
 
+function receipt(text,state){
+ const result=$('#receipt')
+ result.dataset.state=state
+ result.textContent=text
+}
 let isHosted=true
 fetch('/api/site').then(r=>r.json()).then(({hosted,community,coffee,twitchSupport,sponsor,repo})=>{
  isHosted=Boolean(hosted)
- $('#where').textContent=hosted?'Your message goes privately to this site’s team. No GitHub account needed.':'Saved locally on this installation (or click GitHub Crash Issue / Bug Report below to submit publicly).'
+ $('#where').textContent=hosted?'Your message goes privately to this site’s team. No GitHub account needed.':'This saves your message on this computer. Use the GitHub links below to post publicly.'
  if(!hosted){
   send.textContent='Save locally'
   if($('#diagWrap'))$('#diagWrap').hidden=false
@@ -28,15 +33,17 @@ fetch('/api/site').then(r=>r.json()).then(({hosted,community,coffee,twitchSuppor
  $('#copyDiagBtn')?.addEventListener('click',async()=>{
   try{
    const r=await fetch('/api/crash-report')
+   if(!r.ok)throw Error()
    const d=await r.json()
    await navigator.clipboard.writeText(JSON.stringify(d,null,2))
-   $('#receipt').textContent='Copied sanitized crash bundle (zero secrets) to clipboard.'
-  }catch{$('#receipt').textContent='Could not copy crash bundle.'}
+   receipt('Diagnostics copied. Review them before sharing.','success')
+  }catch{receipt('Couldn’t copy diagnostics. Check your clipboard permissions and try again.','error')}
  })
 
  form.onsubmit=async e=>{
   e.preventDefault()
   send.disabled=true
+  receipt(hosted?'Sending your feedback…':'Saving your message…','pending')
   try{
    const payload=Object.fromEntries(new FormData(form))
    if(!isHosted&&$('#attachDiag')?.checked){
@@ -51,10 +58,10 @@ fetch('/api/site').then(r=>r.json()).then(({hosted,community,coffee,twitchSuppor
    }
    const r=await fetch('/api/feedback',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify(payload)})
    const d=await r.json()
-   if(!r.ok){$('#receipt').textContent=d.error||'Could not save feedback.';return}
-   $('#receipt').textContent=(hosted?'Received. Reference ':'Saved locally. Reference ')+d.id
+   if(!r.ok){receipt(d.error||'We couldn’t save your message. Please try again.','error');return}
+   receipt((hosted?'Thanks for your feedback. Your reference is ':'Saved on this computer. Your reference is ')+d.id+'.','success')
    form.reset();topic.onchange()
-  }catch{$('#receipt').textContent='Could not confirm delivery. Keep a copy and try again later.'}
+  }catch{receipt('We couldn’t confirm delivery. Keep a copy and try again later.','error')}
   finally{send.disabled=false}
  }
  send.disabled=false

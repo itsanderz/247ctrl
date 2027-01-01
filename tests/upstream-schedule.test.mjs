@@ -113,7 +113,7 @@ test('the playout gate resumes saves after rollback without accepting a previous
  assert.equal(check(68000,24950).ready,false)
 })
 
-test('a looping single-keyframe clip keeps a fresh bookmark across long runs, metadata edits and clock corrections',t=>{
+test('a looping single-keyframe clip keeps a fresh bookmark across long runs, metadata edits and clock corrections',async t=>{
  const dir=fs.mkdtempSync(join(tmpdir(),'247-loop-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
  fs.writeFileSync(join(dir,'a.mp4'),'a')
@@ -121,14 +121,14 @@ test('a looping single-keyframe clip keeps a fresh bookmark across long runs, me
  const store=()=>bookmark(dir,{session:'one',recipe:{resumePosition:true},outputs:[]},list,24,()=>{})
  const recorder=store(),clip={position:1,keyframe:0}
  const day=86400000
- recorder.write(clip,day)
- recorder.write(clip,day+10000)
+ await recorder.write(clip,day)
+ await recorder.write(clip,day+10000)
  const savedAt=()=>JSON.parse(fs.readFileSync(join(dir,'playhead.json'),'utf8')).at
  assert.equal(savedAt(),day)
  list[0].name='Station ID'
- for(let i=2;i<=10;i++)recorder.write(clip,i*day)
+ for(let i=2;i<=10;i++)await recorder.write(clip,i*day)
  assert.deepEqual(store().restore(10*day),{index:0,frame:0})
- recorder.write(clip,5*day)
+ await recorder.write(clip,5*day)
  assert.deepEqual(store().restore(5*day),{index:0,frame:0})
  assert.equal(store().restore(14*day),undefined)
 })

@@ -57,6 +57,27 @@ def check(browser, folder, convert):
         else:
             raise AssertionError('Local dashboard did not start')
         page.goto(base)
+        if not convert:
+            # The marketing preview must work with no network access after page load.
+            page.context.set_offline(True)
+            try:
+                page.set_input_files('#demoFiles', [
+                    dict(name=name, mimeType='video/mp4', buffer=clip.read_bytes())
+                    for name in ['First.mp4', 'Second.mp4']
+                ])
+                page.locator('#localTracks .clipPick').nth(1).wait_for()
+                wait_for_picture(page, '#localPreview')
+                assert page.locator('#localPreview').evaluate("v => v.src.startsWith('blob:')")
+                page.click('#localTracks [aria-label^="Move up"]:enabled')
+                assert 'Second.mp4' in page.locator('#localTracks .clipPick').first.inner_text()
+                page.click('#reviewDemo')
+                assert '2 videos' in page.inner_text('#reviewCount')
+                page.click('#demoReview form button')
+                page.click('#restoreSamples')
+                assert not page.locator('#localPreview').get_attribute('src')
+                assert page.is_visible('#tracks')
+            finally:
+                page.context.set_offline(False)
         page.click('#heroLaunchBtn')
         page.wait_for_url(base + '/dashboard')
         page.wait_for_selector('#cmFirstPick')

@@ -4,6 +4,9 @@ import {blockStarts,cappedFit,fitSchedule,refitSchedule} from './scheduling.mjs'
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const minute=60000,week=7*86400000
 const names=list=>list.map(v=>v.id)
+// Offline edits finish synchronously. A playing queue must first pass the
+// async media checks before we can report that a switch was requested.
+const after=(result,ready,failed)=>result?.then?result.then(ready,failed):ready(result)
 export function createProgram({state,save,reset,runtime,switchAtEnd,audience,note,isAvailable=()=>true}){
  state.programs??=[]
  state.shelf??=[]
@@ -58,12 +61,15 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   check(fit.ids.length===ids.length&&fit.ids.every((id,i)=>id===ids[i]),'The proposed fill has changed. Preview it again before saving.')
   return {pool:pool.slice(),seconds,required}
  }
- function commit(list){
-  const old=state.videos,shelf=state.shelf,used=new Set(names(list))
-  state.shelf=catalog().filter(v=>!used.has(v.id))
-  state.videos=list.slice()
+ function projection(list){
+  const used=new Set(names(list))
+  return {videos:list.slice(),shelf:catalog().filter(v=>!used.has(v.id))}
+ }
+ function commit(list,persist=save){
+  const old=state.videos,shelf=state.shelf
+  Object.assign(state,projection(list))
   reset()
-  try{save()}catch(e){state.videos=old;state.shelf=shelf;throw e}
+  try{persist()}catch(e){state.videos=old;state.shelf=shelf;throw e}
  }
  function apply(list,offer=false){
   const r=runtime()
@@ -75,8 +81,7 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   }
   check(r.editable&&(!r.changed||offer&&r.offer),'Use an editable playlist and resolve draft changes first.')
   check(!list[0]?.encoder||!r.current?.encoder||r.current.encoder===list[0].encoder,'Matching encoder settings are required for this switch.')
-  switchAtEnd(list)
-  return 'Requested a switch after this clip. Check the playing queue for confirmation.'
+  return after(switchAtEnd(list),()=>'Requested a switch after this clip. Check the playing queue for confirmation.')
  }
  function open(d={}){
   const r=runtime()
@@ -98,8 +103,11 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   // Preserve the rest of the active cycle, rather than starting it over.
   if(r.running)list.push(...list.splice(0,r.position))
   list.unshift(list.splice(list.findIndex(v=>v.id===win.id),1)[0])
-  const message=apply(list,was.offer)
-  return {ok:true,winner:win,switched:r.running,message}
+  return after(apply(list,was.offer),message=>({ok:true,winner:win,switched:r.running,message}))
+ }
+ function finishAutomatic(cancel){
+  after(finish(cancel),result=>note(result.message),
+   ()=>note('Vote closed but the new queue could not be prepared. Schedule unchanged.','warning'))
  }
  function clear(){
   policy=null;occurrence='';blockAt=0
@@ -210,11 +218,11 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
    try{list=select(plan?.ids??program.ids)}
    catch{skip('Check for unavailable recordings or a different channel format.');continue}
    if(ballot)finish(true)
-   try{apply(list)}
-   catch{skip('Check file access, storage and encoder settings before loading this block.');continue}
    const changed=plan&&(plan.ids.length!==program.ids.length||plan.ids.some((id,i)=>id!==program.ids[i]))
-   note(label+' requested for the next clip boundary.'+(plan?
+   const failed=()=>skip('Check file access, storage and encoder settings before loading this block.')
+   const requested=()=>note(label+' requested for the next clip boundary.'+(plan?
     (changed?' Fill changed.':' Fill unchanged.')+' '+plan.ids.length+' recording'+(plan.ids.length===1?'':'s')+', '+plan.remaining+' seconds unfilled.':''))
+   try{after(apply(list),requested,failed)}catch{failed()}
   }
   return handled
  }
@@ -231,13 +239,13 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   }
   const stale=ballot&&(ballot.review!==r.review||ballot.position!==r.position||ballot.occurrence!==r.occurrence||!r.editable||r.changed&&!(ballot.offer&&r.offer))
   if(stale)finish(true)
-  if(ballot?.offer&&now>=ballot.closes){note(finish(r.locked).message);return}
+  if(ballot?.offer&&now>=ballot.closes){finishAutomatic(r.locked);return}
   if(!policy)return
   if(policy.blocks&&dueBlocks(now,r))return
   if(stale)return
   if(ballot?.closes&&now>=ballot.closes&&(r.locked||!r.current)){finish(true);note('Vote closed during a pending change. Schedule unchanged.');return}
   if(!policy.vote||!r.current||r.locked||r.changed||!r.editable)return
-  if(ballot?.closes&&now>=ballot.closes){note(finish().message);return}
+  if(ballot?.closes&&now>=ballot.closes){finishAutomatic();return}
   if(ballot||r.remaining<12000||occurrence===r.occurrence)return
   occurrence=r.occurrence
   try{
@@ -250,13 +258,15 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   const r=runtime()
   const status={policy,persist:persisted(),testing:!!(r.running&&r.testing),waiting:waiting(r),closes:ballot?.closes,review:r.review,running:r.running,editable:r.editable,changed:r.changed}
   if((status.persist||policy?.blocks)&&validSchedule()){
-   const now=Date.now()
-   const first=blockStarts(state.programs,now+1,now+week+1)[0]
+   // A clock rollback cannot make an already processed start eligible again.
+   const through=status.persist?state.programAutomation.through:0
+   const cursor=Math.max(Date.now(),blockAt,Number.isSafeInteger(through)?through:0)
+   const first=blockStarts(state.programs,cursor+1,cursor+week+1)[0]
    if(first)status.next={name:first.program.name,at:first.at}
   }
   if(compact)return status
   return {...status,programs:state.programs,offer:r.editable&&r.offer?.id,
    clips:catalog().map(({id,name,duration,game})=>({id,name,duration,game})),order:names(state.videos)}
  }
- return {view,command,tick,clear,commit,open,finish}
+ return {view,command,tick,clear,commit,projection,open,finish}
 }

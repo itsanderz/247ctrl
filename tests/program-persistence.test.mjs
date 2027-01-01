@@ -136,10 +136,12 @@ test('an occurrence saved before dispatch cannot replay after a restart and cloc
  first.r.locked=true
  first.p.tick(monday('19:30'))
  assert.equal(saved().programAutomation.through,monday('19:30'))
+ assert.deepEqual(first.p.view().next,{name:'Block D',at:monday('20:00')})
  const second=boot()
  second.play()
  second.p.tick(monday('18:55'))
  assert.match(second.p.view().waiting,/clock/)
+ assert.deepEqual(second.p.view(true).next,{name:'Block D',at:monday('20:00')})
  second.p.tick(monday('19:00'))
  second.p.tick(monday('19:30'))
  second.p.tick(monday('20:00'))

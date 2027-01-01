@@ -108,7 +108,7 @@ export function guard(policy,state,note){
    if(!bootstrap||performance.now()<next)return
    started=performance.now()
    const p=worker=spawn('ffmpeg',['-hide_banner','-nostats','-nostdin','-threads','2',
-    '-skip_frame','noref','-analyzeduration','500000','-f','flv','-i','pipe:0',...decodeArgs(8)],{stdio:['pipe','pipe','pipe']})
+    '-skip_frame','noref','-analyzeduration','500000','-f','flv','-i','pipe:0',...decodeArgs(8)],{windowsHide:true,stdio:['pipe','pipe','pipe']})
    m=meter();observe(p,m)
    const error=()=>{if(worker===p)fail()}
    p.stdin.on('error',error);p.on('error',error);p.once('close',error)

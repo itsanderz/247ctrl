@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {createCheckpoint} from './vault.mjs'
 import {advancing} from './playout.mjs'
 import {syncTwitchMetadata} from './platforms.mjs'
 import {rates} from './renditions.mjs'
@@ -20,14 +21,11 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
  try{
   if(fs.existsSync(file))history=JSON.parse(fs.readFileSync(file,'utf8')).slice(0,1500)
  }catch{saved=false}
+ const disk=createCheckpoint(file,'delivery',saved)
  function record(event){
   history.unshift(event)
   history.length=Math.min(history.length,1500)
-  try{
-   fs.writeFileSync(file+'.tmp',JSON.stringify(history),{mode:0o600})
-   fs.renameSync(file+'.tmp',file)
-   saved=true
-  }catch{saved=false}
+  void disk.write(JSON.stringify(history))
  }
  // Count recorded transitions only. A process restart breaks the observation
  // window and cannot supply a recovery timestamp for an old interruption.
@@ -126,7 +124,7 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
    .finally(()=>{syncing=false})
  }
  function view(clip){
-  return {pulse,saved,history,overnight:overnight(),reading,messages,muted:muted.size,outputs:state.outputs.map((o,i)=>({
+  return {pulse,saved:disk.saved,pending:disk.pending,history,overnight:overnight(),reading,messages,muted:muted.size,outputs:state.outputs.map((o,i)=>({
    slot:i+1,id:o.id,name:o.name,rate:o.rate||0,prefix:o.prefix||'',event:o.event||'',monitor:!!o.monitor,compare:!!o.compare,
    twitch:twitch(o),ready:ready&&twitch(o),sync:!!o.sync,metadata:o.sync?metadata:'Manual',
    preview:title(clip,o),category:clip?.game||'',gameId:clip?.gameId||''
@@ -136,5 +134,5 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
   const slot=latest.get(job)?.slot
   if(slot)record({slot,at:Date.now(),status:result==='different'?'Possible picture mismatch':result==='similar'?'Similar pictures':'Picture comparison inconclusive'})
  }
- return {view,command,receive,tick,sample,picture,chat:()=>({reading,messages,muted:muted.size})}
+ return {view,command,receive,tick,sample,picture,get pending(){return disk.pending},chat:()=>({reading,messages,muted:muted.size})}
 }

@@ -2,18 +2,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
+import {join,relative} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
-import {audit,journal,prepareQueue} from '../src/reliability.mjs'
+import {audit,journal,identity,prepareQueue} from '../src/reliability.mjs'
+import {renditions} from '../src/renditions.mjs'
+import {bookmark} from '../src/playout.mjs'
 import {parser} from '../src/relay.js'
 import {createPlayoutClock} from '../src/playlists.mjs'
 import {linkFixture} from './support/link.mjs'
 
 function temp(t){
  const dir=fs.mkdtempSync(os.tmpdir()+'/check-')
- t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ // A failed scan rejects immediately. Let Windows release any outstanding
+ // file handles before removing the fixture, without delaying production aborts.
+ t.after(()=>{
+  // Recursive removal itself calls lstat. Never send it through a test double.
+  t.mock.restoreAll()
+  return fs.promises.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100})
+ })
  return dir
 }
 
@@ -23,22 +32,26 @@ test('Large playback checks overlap within a fixed bound and preserve all 10,000
  let active=0,peak=0,calls=0,release
  const first=new Promise(resolve=>{release=resolve})
  const signal=new AbortController().signal
- t.mock.method(fs.promises,'lstat',async path=>{
+ t.mock.method(fs,'lstat',async(path,options,done)=>{
   const id=Number(path.match(/^dir\/c(\d+)\.mp4$/)[1])
-  if(++calls<=16)blocks.add(Math.floor(id/500))
+  if(++calls<=48)blocks.add(Math.floor(id/200))
   peak=Math.max(peak,++active)
   if(calls===1)await first
   else await Promise.resolve()
   active--
-  return {isFile:()=>true,size:10}
+  done(null,{isFile:()=>true,size:10})
  })
  const pending=prepareQueue('dir',list,signal)
- assert.ok(peak>1&&peak<=16)
+ const bound=Number(process.env.UV_THREADPOOL_SIZE)>=8?48:16
+ assert.ok(peak>1&&peak<=bound)
  assert.equal(blocks.size,peak)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(calls,list.length)
+ assert.equal(active,1)
  release()
  assert.equal(await pending,list.map(v=>"file '"+v.id+".mp4'\n").join(''))
  assert.equal(calls,list.length)
- assert.ok(peak<=16)
+ assert.ok(peak<=bound)
 })
 
 test('Queue preparation rejects unsafe, changed and missing recordings even at the tail',async t=>{
@@ -46,7 +59,7 @@ test('Queue preparation rejects unsafe, changed and missing recordings even at t
  fs.writeFileSync(dir+'/A.mp4','a')
  fs.mkdirSync(dir+'/B.mp4')
  const signal=new AbortController().signal
- for(const last of [{id:'../A'},{id:'missing'},b,{...a,size:2},{...a,quarantined:true}]){
+ for(const last of [{id:'../A'},{id:['A']},{id:'missing'},b,{...a,size:2},{...a,quarantined:true}]){
   const list=[...Array(64).fill(a),last]
   await assert.rejects(prepareQueue(dir,list,signal),last.quarantined?/failed verification/:/missing or has changed/)
  }
@@ -55,15 +68,289 @@ test('Queue preparation rejects unsafe, changed and missing recordings even at t
 test('Stop cancels a pending queue without scheduling further file checks',async t=>{
  const controller=new AbortController()
  let calls=0
- t.mock.method(fs.promises,'lstat',async()=>{
+ t.mock.method(fs,'lstat',(path,options,done)=>{
   calls++
-  await new Promise(resolve=>setImmediate(resolve))
-  return {isFile:()=>true}
+  setImmediate(done,null,{isFile:()=>true})
  })
  const queue=prepareQueue('dir',Array(10000).fill({id:'A'}),controller.signal)
  controller.abort()
  await assert.rejects(queue,{name:'AbortError'})
- assert.ok(calls>0&&calls<=16)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.ok(calls>0&&calls<=48)
+})
+
+test('An empty or already cancelled queue issues no reads, and a failed read stops dispatch',async t=>{
+ const controller=new AbortController(),callbacks=[]
+ let fail=false
+ const request=t.mock.method(fs,'lstat',(file,options,done)=>{
+  if(fail)throw Error('private file path')
+  callbacks.push(done)
+ })
+ assert.equal(await prepareQueue('dir',[],controller.signal),'')
+ const list=Array.from({length:64},(_,i)=>({id:'v'+i}))
+ await assert.rejects(prepareQueue('dir',list,AbortSignal.abort()),{name:'AbortError'})
+ assert.equal(request.mock.callCount(),0)
+ const pending=prepareQueue('dir',list,controller.signal)
+ const initial=request.mock.callCount()
+ fail=true
+ callbacks.shift()(null,{isFile:()=>true})
+ await assert.rejects(pending,/^Error: A recording is missing or has changed. Check the library\.$/)
+ for(const callback of callbacks)callback(null,{isFile:()=>true})
+ assert.equal(request.mock.callCount(),initial+1)
+})
+
+test('A staged switch validates every occurrence and shares source checks with position recovery',async t=>{
+ const dir=temp(t),a={id:'A',size:1,duration:2},b={...a,id:'B'},list=[a,b,a]
+ fs.writeFileSync(dir+'/A.mp4','a')
+ fs.writeFileSync(dir+'/B.mp4','b')
+ fs.writeFileSync(dir+'/queue.txt','old')
+ const versions=renditions({dir,state:{videos:list}})
+ const prepare=()=>versions.stage(list,new Map(),()=>{},new AbortController().signal)
+ const pilot={session:'session',recipe:{},outputs:[]}
+ const check=async mutate=>{
+  const task=await prepare()
+  assert.equal(fs.readFileSync(task.path,'utf8'),"file 'A.mp4'\nfile 'B.mp4'\nfile 'A.mp4'\n")
+  mutate()
+  let saved=false
+  assert.throws(()=>task.commit(()=>{saved=true}))
+  assert.equal(saved,false)
+  assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),'old')
+  task.cleanup()
+ }
+ await check(()=>fs.unlinkSync(dir+'/B.mp4'))
+ fs.writeFileSync(dir+'/B.mp4','b')
+ await check(()=>{
+  fs.writeFileSync(dir+'/other.mp4','x')
+  fs.renameSync(dir+'/other.mp4',dir+'/B.mp4')
+ })
+ await check(()=>{b.quarantined=true})
+ delete b.quarantined
+ await check(()=>{list[2]=b})
+ list[2]=a
+ const task=await prepare()
+ let calls=0,position
+ const lstat=fs.lstatSync
+ const spy=t.mock.method(fs,'lstatSync',(...args)=>{calls++;return lstat(...args)})
+ task.commit(keys=>{position=bookmark(dir,pilot,list,25,()=>{},keys)})
+ assert.equal(calls,list.length)
+ spy.mock.restore()
+ await position.write({position:3,keyframe:5})
+ assert.deepEqual(bookmark(dir,pilot,list,25,()=>{}).restore(),{index:2,frame:5})
+})
+
+test('A fresh switch check coalesces repeated paths but still visits both hard-link names',async t=>{
+ const dir=temp(t),a={id:'A',size:1},b={id:'B',size:1}
+ fs.writeFileSync(dir+'/A.mp4','a')
+ fs.linkSync(dir+'/A.mp4',dir+'/B.mp4')
+ fs.writeFileSync(dir+'/queue.txt','old')
+ const list=[a,b,...Array(100).fill(a),b],state={videos:list}
+ const signal=new AbortController().signal
+ const api=renditions({dir,state})
+ for(const invalid of [{...a,size:2},{...a,quarantined:true}]){
+  await assert.rejects(api.stage([invalid,a],new Map(),()=>{},signal))
+ }
+ const probe=t.mock.method(fs,'lstat')
+ const task=await api.stage(list,new Map(),()=>{},signal)
+ assert.deepEqual(probe.mock.calls.map(c=>c.arguments[0]).sort(),[dir+'/A.mp4',dir+'/B.mp4'])
+ probe.mock.resetCalls()
+ const finish=await task.validate(signal)
+ assert.deepEqual(probe.mock.calls.map(c=>c.arguments[0]).sort(),[dir+'/A.mp4',dir+'/B.mp4'])
+ const sync=t.mock.method(fs,'lstatSync')
+ let keys
+ finish(k=>{keys=k})
+ assert.equal(sync.mock.callCount(),2)
+ assert.equal(keys.length,list.length)
+ assert.equal(new Set(keys).size,1)
+ assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),list.map(v=>"file '"+v.id+".mp4'\n").join(''))
+ assert.throws(()=>finish())
+ assert.throws(()=>task.commit())
+ await assert.rejects(task.validate(signal))
+})
+
+test('Async switch failure, expired results and late edits always keep the old queue',async t=>{
+ const dir=temp(t),a={id:'A',size:1},b={id:'B',size:1},c={id:'C',size:1}
+ for(const v of [a,b,c])fs.writeFileSync(dir+'/'+v.id+'.mp4','x')
+ fs.writeFileSync(dir+'/queue.txt','old')
+ const replace=id=>{
+  fs.writeFileSync(dir+'/new.mp4','y')
+  fs.renameSync(dir+'/new.mp4',dir+'/'+id+'.mp4')
+ }
+ async function reject(before,after){
+  const list=[a,b,{...a},c]
+  const {signal}=new AbortController(),cancel=new AbortController()
+  const task=await renditions({dir,state:{videos:list}}).stage(list,new Map(),()=>{},signal)
+  let saved=false
+  if(before){
+   before()
+   await assert.rejects(task.validate(signal))
+  }else{
+   const finish=await task.validate(cancel.signal)
+   await after(list,cancel,task)
+   assert.throws(()=>finish(undefined,()=>{saved=true}))
+  }
+  task.cleanup()
+  assert.equal(saved,false)
+  assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),'old')
+ }
+ await reject(()=>replace('B'))
+ await reject(()=>fs.unlinkSync(dir+'/C.mp4'))
+ fs.writeFileSync(dir+'/C.mp4','z')
+ await reject(null,()=>replace('A'))
+ await reject(null,()=>replace('C'))
+ await reject(null,list=>{list[2].size=2})
+ await reject(null,list=>{list[2].quarantined=true})
+ await reject(null,list=>{list[1]=a})
+ await reject(null,list=>list.pop())
+ await reject(null,(_,cancel)=>cancel.abort())
+ await reject(null,(_,cancel,task)=>task.cleanup())
+ await reject(null,()=>new Promise(resolve=>setImmediate(resolve)))
+})
+
+function switchFixture(t){
+ const dir=temp(t),videos=Array.from({length:40},(_,i)=>({id:'v'+i,size:1}))
+ const list=[...videos,videos[0],videos[15]],state={videos,variants:{}}
+ const readers=new Map([[0,{}],[2500,{}],[4500,{}]])
+ const paths=[],queues=[]
+ for(const rate of readers.keys()){
+  const root=rate?join(dir,'quality-'+rate):dir
+  if(rate)fs.mkdirSync(root)
+  queues.push(join(root,'queue.txt'))
+  fs.writeFileSync(join(root,'queue.txt'),'old')
+  for(const v of videos){
+   const file=join(root,v.id+'.mp4')
+   fs.writeFileSync(file,'x')
+   paths.push(relative(dir,file))
+   if(rate)state.variants[rate+'-'+v.id]={...v,original:identity(dir,v).key,stamp:identity(root,v).key}
+  }
+ }
+ const api=renditions({dir,state}),signal=new AbortController().signal
+ return {dir,paths,queues,signal,stage:()=>api.stage(list,readers,()=>{},signal)}
+}
+
+test('One slow file holds adoption but leaves every other source and quality check free to run',async t=>{
+ const {dir,paths,queues,signal,stage}=switchFixture(t)
+ const task=await stage(),seen=[]
+ t.after(task.cleanup)
+ let release,active=0,peak=0,settled=false
+ t.mock.method(fs,'lstat',(file,options,done)=>{
+  seen.push(relative(dir,file))
+  peak=Math.max(peak,++active)
+  const complete=()=>{active--;done(null,fs.lstatSync(file,options))}
+  if(!release)release=complete
+  else queueMicrotask(complete)
+ })
+ const check=task.validate(signal)
+ check.then(()=>{settled=true},()=>{settled=true})
+ // All unblocked callbacks drain before this turn, regardless of disk speed.
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(seen.sort(),paths.sort())
+ assert.ok(peak>1&&peak<=16)
+ assert.equal(active,1)
+ assert.equal(settled,false)
+ for(const q of queues)assert.equal(fs.readFileSync(q,'utf8'),'old')
+ release()
+ const finish=await check
+ finish()
+ assert.equal(seen.length,paths.length)
+ for(const q of queues)assert.match(fs.readFileSync(q,'utf8'),/^file 'v0\.mp4'/)
+})
+
+test('Cancellation or a read error stops the final scan across all qualities despite late callbacks',async t=>{
+ const {stage,queues}=switchFixture(t)
+ for(const abort of [true,false]){
+  const task=await stage(),cancel=new AbortController(),callbacks=[]
+  const blocked=t.mock.method(fs,'lstat',(file,options,done)=>{
+   callbacks.push(error=>done(error,error?undefined:fs.lstatSync(file,options)))
+  })
+  const check=task.validate(cancel.signal)
+  const calls=blocked.mock.callCount()
+  assert.ok(calls>1&&calls<=16)
+  if(abort)cancel.abort()
+  else callbacks.shift()(Error('private file path'))
+  await assert.rejects(check,abort?{name:'AbortError'}:/^Error: A recording is missing or has changed\. Check the library\.$/)
+  for(const callback of callbacks)callback()
+  assert.equal(blocked.mock.callCount(),calls)
+  blocked.mock.restore()
+  task.cleanup()
+  for(const q of queues)assert.equal(fs.readFileSync(q,'utf8'),'old')
+ }
+})
+
+test('A fresh switch rejects a non-file or any one-unit change to the full BigInt identity',async t=>{
+ const dir=temp(t),list=[{id:'A'},{id:'B'},{id:'C'}],signal=new AbortController().signal
+ fs.writeFileSync(dir+'/queue.txt','old')
+ const api=renditions({dir,state:{videos:list}})
+ const original={isFile:()=>true,dev:1n,ino:2n**60n,size:5n,mtimeNs:2n**61n,ctimeNs:2n**61n}
+ let middle
+ const probe=t.mock.method(fs,'lstat',(file,options,done)=>{
+  queueMicrotask(()=>done(null,file===dir+'/B.mp4'?middle:original))
+ })
+ for(const field of Object.keys(original)){
+  middle=original
+  const task=await api.stage(list,new Map(),()=>{},signal)
+  middle={...original,[field]:field==='isFile'?()=>false:original[field]+1n}
+  await assert.rejects(task.validate(signal),/^Error: A recording is missing or has changed\. Check the library\.$/,field)
+  task.cleanup()
+  assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),'old')
+ }
+ assert.ok(probe.mock.calls.every(c=>c.arguments[1].bigint===true))
+})
+
+test('A rendition change or storage failure rolls back every playlist before reader adoption',async t=>{
+ const dir=temp(t),v={id:'A',size:1},list=[v,v],state={videos:list,variants:{}}
+ fs.writeFileSync(dir+'/A.mp4','a')
+ fs.writeFileSync(dir+'/queue.txt','before')
+ const readers=new Map([[0,{}],[2500,{}],[4500,{}]])
+ for(const rate of [2500,4500]){
+  const folder=dir+'/quality-'+rate
+  fs.mkdirSync(folder)
+  fs.writeFileSync(folder+'/queue.txt','prior '+rate)
+  fs.writeFileSync(folder+'/B.mp4','b')
+  state.variants[rate+'-A']={id:'B',size:1,original:identity(dir,v).key,stamp:identity(folder,{id:'B'}).key}
+ }
+ const versions=renditions({dir,state})
+ const stage=()=>versions.stage(list,readers,()=>{},new AbortController().signal)
+ const unchanged=()=>{
+  assert.equal(fs.readFileSync(dir+'/queue.txt','utf8'),'before')
+  for(const rate of [2500,4500])assert.equal(fs.readFileSync(dir+'/quality-'+rate+'/queue.txt','utf8'),'prior '+rate)
+ }
+ const first=await stage()
+ assert.equal(first.entries.length,3)
+ const signal=new AbortController().signal
+ const finish=await first.validate(signal)
+ const full=t.mock.method(fs,'writeFileSync',()=>{throw Error('no space available')})
+ assert.throws(()=>finish(undefined,()=>{throw Error('disk full')}),/disk full/)
+ assert.equal(full.mock.callCount(),0)
+ full.mock.restore()
+ unchanged()
+ const remapped=await stage()
+ const stale=await remapped.validate(signal)
+ const stamp=state.variants['2500-A'].stamp
+ state.variants['2500-A'].stamp='changed'
+ assert.throws(()=>stale(),/Version changed/)
+ state.variants['2500-A'].stamp=stamp
+ remapped.cleanup()
+ unchanged()
+ const partial=await stage()
+ const rename=fs.renameSync
+ const fault=t.mock.method(fs,'renameSync',(from,to)=>{
+  if(to.includes('quality-4500'))throw Error('locked')
+  return rename(from,to)
+ })
+ assert.throws(()=>partial.commit(),/locked/)
+ fault.mock.restore()
+ unchanged()
+ const second=await stage()
+ const checking=await stage()
+ fs.writeFileSync(dir+'/other.mp4','z')
+ fs.renameSync(dir+'/other.mp4',dir+'/quality-4500/B.mp4')
+ await assert.rejects(checking.validate(signal))
+ checking.cleanup()
+ assert.throws(()=>second.commit())
+ second.cleanup()
+ unchanged()
+ await assert.rejects(stage())
+ unchanged()
 })
 
 test('Direct playout follows committed occurrences, frame cuts and loops',()=>{
@@ -239,10 +526,10 @@ test('Media audit checks each hard link against its expected digest, refuses sym
  assert.equal(result.uniqueBytes,8)
  assert.deepEqual(result.failed,[2,3,4,5])
 })
-test('Receiver journal redacts, persists and handles a corrupt file',t=>{
+test('Receiver journal redacts, persists and handles a corrupt file',async t=>{
  const dir=temp(t),log=journal(dir)
  const row={at:1,slot:1,elapsedMs:250,confirmed:true,issues:['silence','private'],name:'private'}
- assert.ok(log.append(row))
+ assert.ok(await log.append(row))
  const restored=journal(dir).view()
  assert.equal(restored.rows.length,1)
  assert.doesNotMatch(JSON.stringify(restored),/private/)

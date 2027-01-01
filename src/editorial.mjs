@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {withStateSnapshot} from './vault.mjs'
 import {identity} from './reliability.mjs'
 import {parseCaptionReport,toWebVtt} from './captions.mjs'
 import {searchArchive} from './archive-search.mjs'
@@ -19,45 +20,81 @@ export function stationIdentity(dir,configured){
  return id
 }
 
-// Keep the submitted text private. Replace sidecars before publishing the
-// metadata, and restore the previous pair if the state commit fails.
-export function saveCaptions(dir,v,raw,save,machine=false){
- check(/^[\w-]+$/.test(v.id),'Invalid recording.')
+function captionStamp(path){
+ const info=fs.lstatSync(path,{throwIfNoEntry:false,bigint:true})
+ if(!info)return null
+ check(info.isFile()&&info.nlink===1n,'Check the existing caption files.')
+ return [info.dev,info.ino,info.size,info.ctimeNs,info.mtimeNs].join('/')
+}
+
+// Prepare private files and rollback copies without stalling the relay. After
+// revalidation, both renames and the metadata commit run in one turn.
+export async function saveCaptions(dir,v,raw,save,machine=false,{validate=()=>{},store}={}){
+ const {id:videoId,captionRevision}=v
+ check(typeof videoId==='string'&&/^[\w-]+$/.test(videoId),'Invalid recording.')
  const {cues,skipped}=parseCaptionReport(raw)
  const normalized=toWebVtt(cues)
- const before={...v},id=randomUUID(),files=[]
+ const id=randomUUID()
+ const files=['.caption-source','.vtt'].map(ext=>{
+  const path=dir+'/'+videoId+ext
+  return {path,tmp:path+'.'+id,old:path+'.old-'+id,stamp:captionStamp(path)}
+ })
+ const fields={hasCaptions:true,captionCount:cues.length,captionVersion:2,captionSkipped:skipped,
+  captionMachine:machine,captionRevision:id}
  try{
-  for(const [ext,text] of [['.caption-source',raw],['.vtt',normalized]]){
-   const path=dir+'/'+v.id+ext
-   const entry={path,tmp:path+'.'+id,old:path+'.old-'+id}
-   files.push(entry)
-   fs.writeFileSync(entry.tmp,text,{flag:'wx',mode:0o600})
-   if(fs.existsSync(path)){
-    check(fs.lstatSync(path).isFile(),'Check the existing caption files.')
-    fs.copyFileSync(path,entry.old,fs.constants.COPYFILE_EXCL)
+  for(const [i,entry] of files.entries()){
+   const fd=await fs.promises.open(entry.tmp,'wx',0o600)
+   entry.created=true
+   try{await fd.writeFile(i?normalized:raw)}finally{await fd.close()}
+   if(entry.stamp){
+    await fs.promises.copyFile(entry.path,entry.old,fs.constants.COPYFILE_EXCL)
     entry.backup=true
    }
-   fs.renameSync(entry.tmp,path)
-   entry.installed=true
   }
-  Object.assign(v,{hasCaptions:true,captionCount:cues.length,captionVersion:2,captionSkipped:skipped,
-   captionMachine:machine,captionRevision:id})
-  save({videos:[v]})
- }catch(error){
-  for(const key of Object.keys(v))if(!Object.hasOwn(before,key))delete v[key]
-  Object.assign(v,before)
-  for(const f of files.reverse()){
-   if(f.installed&&f.backup)fs.renameSync(f.old,f.path)
-   else if(f.installed)fs.rmSync(f.path,{force:true})
+  function install(promote){
+   validate()
+   check(v.id===videoId&&!v.quarantined&&v.captionRevision===captionRevision&&
+    files.every(f=>captionStamp(f.path)===f.stamp),'Captions or recording changed. Refresh and try again.')
+   const before={...v}
+   try{
+    for(const entry of files){
+     fs.renameSync(entry.tmp,entry.path)
+     entry.installed=true
+    }
+    Object.assign(v,fields)
+    if(promote)promote()
+    else save({videos:[v]})
+   }catch(error){
+    // Roll back before the asynchronous cleanup can yield to a reader.
+    for(const key of Object.keys(v))if(!Object.hasOwn(before,key))delete v[key]
+    Object.assign(v,before)
+    for(const f of files.reverse()){
+     if(!f.installed)continue
+     try{
+      if(f.backup)fs.renameSync(f.old,f.path)
+      else fs.unlinkSync(f.path)
+     }catch{error=Error('Could not restore captions. Check storage and the previous caption files.')}
+    }
+    throw error
+   }
+   // Notification failures cannot undo an already durable commit.
+   if(promote)save({videos:[v]})
   }
-  throw error
+  if(store)await withStateSnapshot(store,'captions',()=>{
+   validate()
+   return store.serialize(v,fields)
+  },install)
+  else install()
  }finally{
-  for(const f of files)try{
-   fs.rmSync(f.tmp,{force:true})
-   if(f.backup&&v.captionRevision===id)fs.rmSync(f.old,{force:true})
-  }catch{} // A leftover private backup is safer than discarding the original.
+  // Preserve the backup if restoring an installed file failed.
+  const cleanup=[]
+  for(const f of files){
+   if(f.created&&!f.installed)cleanup.push(fs.promises.unlink(f.tmp))
+   if(f.backup&&(!f.installed||v.captionRevision===id))cleanup.push(fs.promises.unlink(f.old))
+  }
+  await Promise.allSettled(cleanup)
  }
- return {ok:true,videoId:v.id,count:cues.length,skipped,vttUrl:'/captions/'+encodeURIComponent(v.id)+'.vtt'}
+ return {ok:true,videoId,count:cues.length,skipped,vttUrl:'/captions/'+videoId+'.vtt'}
 }
 
 // Suggestions stay outside the approved pool until an operator adds them.
@@ -90,8 +127,9 @@ function shorterChoices(catalog,pool,remaining,isAvailable){
 
 // One cancellable analysis job, independent from playout and Autopilot.
 // Draft text lives only in the administrator's session on this process.
-export function createEditorial({state,dir,save,review,isAvailable,engine=media,setup=media.createWhisperSetup({dir})}){
- let job,controller,raw,searching=false
+export function createEditorial({state,dir,save,store,review,isAvailable,engine=media,setup=media.createWhisperSetup({dir})}){
+ let job,controller,raw,searching=0,closed=false
+ const writing=new Map()
  const catalog=()=>[...state.videos,...state.shelf]
  function approved(id){
   const v=catalog().find(x=>x.id===id)
@@ -116,6 +154,28 @@ export function createEditorial({state,dir,save,review,isAvailable,engine=media,
    check(source(v).key===job.keys[i],'Recording changed. Run the analysis again.')
    if(job.kind==='transcribe')check(v.captionRevision===job.captionRevision,'Captions changed. Discard this draft.')
   }
+ }
+ async function publish(v,text,draft){
+  const id=v.id
+  check(!closed&&!writing.has(id),'Wait for the current caption save to finish.')
+  const pending={}
+  writing.set(id,pending)
+  try{
+   return await saveCaptions(dir,v,text,change=>{
+    // A shelf-only clip must never enter the paired remote's playlist delta.
+    if(draft&&store)discard()
+    const notify=store?store.publish:save
+    if(state.videos.includes(v))notify(change)
+    else notify()
+    if(draft&&!store)discard()
+   },!!draft,{store,validate(){
+    check(!closed&&!pending.cancelled,'Caption save cancelled.')
+    if(draft){
+     check(job===draft&&approved(id)===v,'Refresh the current analysis.')
+     assertCurrent()
+    }else check(state.videos.includes(v),'Recording changed while uploading captions.')
+   }})
+  }finally{writing.delete(id)}
  }
  async function start(d){
   check(!job||job.status==='failed'||job.kind==='match'&&job.status==='ready','Finish or discard the previous analysis first.')
@@ -154,25 +214,54 @@ export function createEditorial({state,dir,save,review,isAvailable,engine=media,
   void work()
   return visible()
  }
+ // Overlapping searches can share the approved order and caption revisions.
+ // Reuse also requires the same objects so searchArchive projects current
+ // labels on every call, even after an edit or a replacement under the same ID.
+ let pendingCatalog
+ function matchesCatalog({videos,ids,revisions},reuse=false){
+  let i=0
+  for(const list of [state.videos,state.shelf])for(let n=0;n<list.length;n++){
+   const v=list[n]
+   if(v.quarantined)continue
+   if(i>=ids.length||ids[i]!==v.id||revisions[i]!==v.captionRevision)return false
+   if(reuse&&videos[i]!==v)return false
+   i++
+  }
+  return i===ids.length
+ }
+ function searchCatalog(){
+  if(pendingCatalog&&matchesCatalog(pendingCatalog,true))return pendingCatalog
+  const capacity=state.videos.length+state.shelf.length
+  const videos=new Array(capacity),ids=new Array(capacity),revisions=new Array(capacity)
+  let count=0
+  for(const list of [state.videos,state.shelf])for(let n=0;n<list.length;n++){
+   const v=list[n]
+   if(v.quarantined)continue
+   videos[count]=v
+   ids[count]=v.id
+   revisions[count++]=v.captionRevision
+  }
+  videos.length=ids.length=revisions.length=count
+  return pendingCatalog={videos,ids,revisions}
+ }
  async function action(d){
   if(d.action==='capabilities')return setup.status()
   if(d.action==='installWhisper')return setup.start(d.confirm)
   if(d.action==='cancelWhisper')return setup.cancel()
   if(d.action==='status')return {job:visible()}
   if(d.action==='search'){
-   check(!searching,'Wait for the current search to finish.')
+   // The search worker can serve up to four independent callers. Keep
+   // maintenance blocked until the last one has checked its results.
+   check(searching<4,'Archive search is busy. Please try again.')
    check(typeof d.query==='string'&&d.query.trim()&&d.query.length<=160,'Search for up to 160 characters.')
-   searching=true
+   searching++
    try{
-    const videos=catalog().filter(v=>!v.quarantined)
-    const revisions=new Map(videos.map(v=>[v.id,v.captionRevision]))
-    const result=await searchArchive({dir,videos,query:d.query.trim(),limit:40})
-    const current=catalog().filter(v=>!v.quarantined)
-    check(current.length===videos.length&&current.every(v=>revisions.has(v.id)&&revisions.get(v.id)===v.captionRevision),
-     'Library changed. Search again for current results.')
+    const snapshot=searchCatalog()
+    const result=await searchArchive({dir,videos:snapshot.videos,query:d.query.trim(),limit:40})
+    check(matchesCatalog(snapshot),'Library changed. Search again for current results.')
     return result
    }
-   finally{searching=false}
+   finally{if(!--searching)pendingCatalog=undefined}
   }
   if(d.action==='transcribe'||d.action==='match')return {job:await start(d)}
   if(d.action==='discard'||d.action==='publish'){
@@ -180,11 +269,7 @@ export function createEditorial({state,dir,save,review,isAvailable,engine=media,
    if(d.action==='publish'){
     check(raw&&d.confirm===true,'Review and confirm these captions first.')
     assertCurrent()
-    const v=approved(job.ids[0])
-    // Shelf-only metadata must never enter the paired remote's playlist delta.
-    const result=saveCaptions(dir,v,raw,state.videos.includes(v)?save:()=>save(),true)
-    discard()
-    return result
+    return publish(approved(job.ids[0]),raw,job)
    }
    discard()
    return {ok:true}
@@ -211,6 +296,12 @@ export function createEditorial({state,dir,save,review,isAvailable,engine=media,
   assertCurrent()
   return raw
  }
- function shutdown(){discard();return setup.shutdown()}
- return {action,text,discard,shutdown,forget:id=>{if(job?.ids.includes(id))discard()}}
+ function forget(id){
+  const pending=writing.get(id)
+  if(pending)pending.cancelled=true
+  if(job?.ids.includes(id))discard()
+ }
+ function shutdown(){closed=true;discard();return setup.shutdown()}
+ return {action,text,discard,shutdown,forget,upload:(v,text)=>publish(v,text),
+  get pending(){return !!(writing.size||searching||controller||raw||setup.active)}}
 }

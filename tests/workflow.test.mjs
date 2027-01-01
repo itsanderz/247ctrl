@@ -147,6 +147,32 @@ test('A pending playlist cannot start after its window or survive a validation f
  assert.equal(pilot.view().status,'Paused')
 })
 
+test('a clock rollback before the opening time invalidates a pending start even between ticks',async()=>{
+ let time=now,current,reject
+ const {pilot,calls}=setup({clock:()=>time,play:(test,list,canStart)=>new Promise((ok,fail)=>{current=canStart;reject=fail})})
+ const first=pilot.configure({action:'arm',recipe})
+ time=windowAt(recipe,now).start-1
+ assert.equal(current(),false)
+ reject(Error('outside window'))
+ assert.equal((await first).status,'Waiting for schedule')
+ assert.equal(pilot.enabled(),true)
+ assert.deepEqual(calls,['stop'])
+})
+
+test('returning to an earlier active UTC window renews timed runs but leaves Always on undisturbed',()=>{
+ for(const continuous of [false,true]){
+  const {pilot,calls,at}=setup()
+  const w=continuous?{...recipe,continuous}:recipe
+  pilot.configure({action:'arm',recipe:w})
+  const earlier=now-2*86400000
+  at(earlier)
+  assert.equal(pilot.view().ownedUntil,windowAt(w,earlier).end)
+  at(earlier+1800000)
+  const play=[true,['A','B']]
+  assert.deepEqual(calls,continuous?[play]:[play,'stop',play,'stop'])
+ }
+})
+
 test('public output requires explicit consent and pinned destination IDs',()=>{
  const {pilot,state,calls,at}=setup()
  const arm={action:'arm',recipe:{...recipe,target:'broadcast'},outputs:['dest']}
@@ -301,4 +327,47 @@ test('Encore rechecks after a scheduler gap and honors scheduled windows',async(
  at(now+1800000);await flush()
  assert.equal(calls.at(-1),'stop')
  assert.equal(pilot.view().status,'Waiting for schedule')
+})
+
+test('Encore stops on a clock rollback and requires two fresh offline checks',async()=>{
+ let checks=0
+ const {pilot,calls,at}=setup({watch:async()=>{checks++;return false}})
+ pilot.configure({action:'arm',recipe:{...recipe,continuous:true,creator:'studio'}})
+ await flush();at(now+30000);await flush()
+ const play=[true,['A','B']]
+ assert.deepEqual(calls,[play])
+ const earlier=now-2*86400000
+ at(earlier);await flush()
+ assert.deepEqual(calls,[play,'stop'])
+ assert.equal(checks,3)
+ at(earlier+30000);await flush()
+ assert.deepEqual(calls,[play,'stop',play])
+})
+
+test('a late Encore reply after sleep cannot confirm an old offline result between ticks',async()=>{
+ let time=now
+ const pending=[]
+ const {pilot,calls}=setup({clock:()=>time,watch:()=>new Promise(resolve=>pending.push(resolve))})
+ pilot.configure({action:'arm',recipe:{...recipe,continuous:true,creator:'studio'}})
+ pending.shift()(false);await flush()
+ time+=30000;pilot.tick()
+ time+=86400000
+ pending.shift()(false);await flush()
+ assert.deepEqual(calls,[])
+ pilot.tick();pending.shift()(false);await flush()
+ assert.deepEqual(calls,[])
+ time+=30000;pilot.tick();pending.shift()(false);await flush()
+ assert.deepEqual(calls,[[true,['A','B']]])
+})
+
+test('archive polling recovers within its interval after a clock rollback',async()=>{
+ let checks=0
+ const {pilot,at}=setup({discover:async()=>{checks++;return null}})
+ pilot.configure({action:'arm',recipe:{...recipe,channel:'studio'},authorized:true})
+ await flush()
+ const earlier=now-2*86400000
+ at(earlier);await flush()
+ assert.ok(pilot.view().nextCheck<=earlier+900000)
+ at(earlier+900000);await flush()
+ assert.ok(checks>=2)
 })

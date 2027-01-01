@@ -70,7 +70,7 @@ This document defines the ownership boundaries, security guarantees, data flows,
                 │                                    │
                 └────────► [src/relay.js] ◄──────────┘
                        Shared FLV Relay & Shield
-                   (Monotonic 49-day unwrap + 8s freeze/
+                   (31/32-bit clock unwrap + 8s freeze/
                     silence detection + 1.0s failover)
                                  │
               ┌──────────────────┼──────────────────┐
@@ -80,11 +80,33 @@ This document defines the ownership boundaries, security guarantees, data flows,
       (Isolated retry)   (Isolated retry)   (Isolated retry)
 ```
 
-- **Shared Reader & Relay (`src/relay.js`):** Reads the active playlist (and optional live input) once, maintains monotonic FLV timestamps across 32-bit wrap boundaries (~49.7 days), and fans packets out to all publishers.
+- **Shared Reader & Relay (`src/relay.js`)** reads the playlist and optional live input once. Some FFmpeg builds reset the FLV input timestamp at 31 bits (about 24.9 days). The relay detects this near the rollover for each reader and also handles the full 32-bit clock (about 49.7 days). Each publisher starts at its own keyframe. Destination session limits still apply.
+- **Playback isolation (`src/engine.mjs`)** keeps the shared readers, all qualities and the publishers on a dedicated Node worker. Media stays on that thread. The dashboard receives one outstanding status snapshot at a time. The worker and dashboard still share a process, CPU and storage. Direct FFmpeg playback keeps its own pacing.
+- **Playlist pacing** starts with the first usable keyframe. Only packets released on the monotonic playback clock advance the clip and scheduled switches. The reader targets 4.2 seconds ahead. Active waits of 125 ms or longer can raise the target to 6 seconds. After 30 quiet seconds it drops by 300 ms every ten seconds. A reader pauses at its target, 768 tags or 4 MiB, finishing the current pipe read. A queue spanning less than a second has a 256-tag limit. High bitrates can exhaust the byte budget earlier. Long stalls rebase the clock to avoid a burst. Live input and the first seeked segment on resume keep their existing timing.
 - **Zero-Drop Queue Replacement:** Writes a validated `next-<uuid>.txt` concat manifest, pre-opens a replacement reader, verifies frames before retiring the active reader, and cuts cleanly at a keyframe boundary (`now`, `end`, or scheduled timestamp).
 - **Per-Destination Supervision (`src/supervisor.js`):** Each output runs in an isolated supervisor with exponential backoff (`2s → 300s`) and optional independent receiver probing (`verify`) so a single platform outage never disrupts healthy sibling destinations.
 
 ---
+
+## Continuous operation
+
+The dashboard checks a shared playback heartbeat every 100 ms. If the worker exits or misses five seconds of progress, recovery waits for the old media processes to exit, verifies the active queue and all prepared qualities, then restarts at the beginning of the last known recording. This may repeat content. Repeated failures back off. Stop cancels recovery. Missing or changed recordings block the restart.
+
+The desktop also checks its managed service independently. Its last heartbeat must indicate a continuous automatic broadcast on the shared engine. Reopening requires a full minute without heartbeats, valid samples for the same process and at most 2 ms of CPU time across that minute. A missing metric or sleep gap resets the observation. This conservative check can miss a busy loop. It protects a working playback thread when only the dashboard freezes.
+
+The private `/api/diagnostics` response includes the current reader buffer and up to 20 recent playback incidents in memory. Entries record timing, process CPU and memory, reserve, queue pressure and slow reads without output addresses or recording names. Dashboard gaps over 400 ms, playback loop gaps over 250 ms, publisher intervals of at least 180 ms and worker failures are separate signals. Where supported, `threadCpuMs` measures CPU used by the delayed loop over that interval. A low value can indicate waiting for I/O or scheduling. These are local measurements. Use receiver checks to confirm delivery.
+
+Metadata edits share a bounded write queue. For automatic program changes and persistent timed switches, 247ctrl flushes a private state snapshot before the final media scan. The short handoff checks the state revision, reader readiness and current file identities. File replacement and rollback stay synchronous to keep the renditions together. A failed check leaves the previous queue playing. Explicit control actions such as arming or stopping can still wait for durable storage.
+
+Air history updates the visible library at each confirmed boundary. A single writer flushes a private snapshot asynchronously and keeps only the latest waiting checkpoint. A successful full-state save supersedes older checkpoints. The activity log has its own asynchronous writer. Both paths use temporary files and atomic replacement. An abrupt process or power loss can leave the newest in-flight history or activity entry unrecorded.
+
+After search-worker expiry, a cold scan overlaps up to 12 caption reads. Speculative work covers at most 128 KiB of source data, with larger files read individually. The worker charges bytes and cues in catalog order, checks each descriptor before and after reading, and rechecks returned hits. Newly scheduled reads yield to a playback recheck under the scan's existing wait budget. SQLite batches updates in one in-memory transaction per scan. The same verified captions remain searchable if SQLite is unavailable.
+
+Autopilot checks the active UTC window again after asynchronous preparation. A clock correction invalidates future-dated creator status and stale checks after sleep. The program view and scheduler both honor the last processed start, including across restarts.
+
+Poll choices and per-recording rating corrections use in-memory keyed tags. The histories accept up to 262,144 distinct viewers per poll and 1,048,576 viewer–recording pairs per server process. At capacity, existing choices can still be changed. New entries receive an error. Closing or replacing a poll frees its history. Saved aggregate ratings survive a restart. Viewer identity tags do not.
+
+The [continuous operation tests](operations.md#continuous-operation-tests) exercise simulated clocks on every change, sustained load for major changes and optional multi-day operation before releases. The two real-time modes share a loopback harness. It uses monotonic deadlines, tracks peak gaps incrementally and verifies that the search worker expires and reloads while playback continues.
 
 ## Interactive Commerce, Affiliate & SAM 3.1 Architecture
 

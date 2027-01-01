@@ -35,7 +35,7 @@ const html=`<!doctype html>
 <title>247ctrl Docs · Set up and stream your first playlist</title>
 <meta name="description" content="Run 247ctrl locally or on your server, test a playlist, import Twitch recordings and troubleshoot your broadcast.">
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/docs.css"><script defer src="/docs.js"></script></head>
-<body><header><div class="wrap"><div class="row"><a href="/" class="brand">${logo}</a><a class="docname" href="/docs">Docs</a></div><a href="/source" class="button small">Download 247ctrl ↓</a></div></header>
+<body><header><div class="wrap"><div class="row"><a href="/" class="brand">${logo}</a><a class="docname" href="/docs">Docs</a></div><a href="#local-setup" class="button small">Setup help</a></div></header>
 <div class="layout wrap"><aside><label for="query">Find a guide</label><div class="search"><input type="search" id="query" placeholder="Search docs" autocomplete="off"><kbd>⌘ K</kbd></div>
 <div id="links">${links}</div><p id="matches" role="status"></p><a href="/docs.md" class="raw">View Markdown ↗</a></aside>
 <main><div class="eyebrow">247ctrl / Documentation</div><h1>Start streaming</h1>

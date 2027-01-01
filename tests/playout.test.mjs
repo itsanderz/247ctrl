@@ -35,14 +35,14 @@ test('independent output clock follows fresh advancing frames, wraps, and withho
  assert.equal(clock([{...job,status:'failed',updated:Date.now()}]),null)
 })
 
-test('a position is scoped to the current arm, recording identities, occurrence, queue and destination set',t=>{
+test('a position is scoped to the current arm, recording identities, occurrence, queue and destination set',async t=>{
  const dir=fs.mkdtempSync(join(tmpdir(),'247-bookmark-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
  for(const id of ['a','b'])fs.writeFileSync(join(dir,id+'.mp4'),id)
  const list=['a','b','a'].map(id=>({id,frames:200}))
  const pilot={session:'a',recipe,outputs:['one']}
  const b=(p=pilot,l=list)=>bookmark(dir,p,l,20,()=>{})
- b().write({position:3,keyframe:120},500)
+ await b().write({position:3,keyframe:120},500)
  assert.deepEqual(b().restore(800),{index:2,frame:120})
  assert.equal(b().restore(9*86400000),undefined)
  assert.equal(b().restore(400),undefined)
@@ -91,7 +91,7 @@ for(const switchAtEnd of [false,true])test(switchAtEnd?'an end-of-clip edit comm
  })
  const pilot={recipe,session:'rehearsal',enabled:true,outputs:[]}
  fs.writeFileSync(join(dir,'state.json'),JSON.stringify({videos,pilot,outputs:[]}))
- bookmark(dir,pilot,videos,24,()=>{}).write({position:1,keyframe:120})
+ await bookmark(dir,pilot,videos,24,()=>{}).write({position:1,keyframe:120})
  const probe=createServer().listen(0,'127.0.0.1')
  await once(probe,'listening')
  const port=probe.address().port

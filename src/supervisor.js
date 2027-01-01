@@ -3,7 +3,8 @@ import {spawn,execFile} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
 export const retryDelay = failures => failures>15?300000:Math.min(30000,2000 * 1.5 ** (failures-1))
-export const playlist = dir => ['-re','-stream_loop','-1','-f','concat','-safe','1','-i',dir+'/queue.txt']
+export const playlist = (dir,{path=dir+'/queue.txt',realtime=true}={}) =>
+ [...(realtime?['-re']:[]),'-stream_loop','-1','-f','concat','-safe','1','-i',path]
 export const copy = ['-map','0:v:0','-map','0:a:0','-c','copy']
 export const quiet = ['-hide_banner','-loglevel','error','-nostdin']
 
@@ -94,7 +95,7 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   const input=relay?['-analyzeduration','500000','-f','flv','-i','pipe:0']:playlist(dir)
   const target=!output.url?['-f','null','-']:output.url.startsWith('srt://')?
    ['-f','mpegts',output.url]:['-f','flv',output.url]
-  proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{stdio:[relay?'pipe':'ignore','pipe',output.url?'pipe':'ignore']})
+  proc=spawn('ffmpeg',[...quiet,'-threads','1','-progress','pipe:1',...input,...copy,...target],{windowsHide:true,stdio:[relay?'pipe':'ignore','pipe',output.url?'pipe':'ignore']})
   const child=proc
   let hint='',tail=''
   child.stderr?.on('data',chunk=>{
@@ -107,8 +108,13 @@ export function supervise(output,dir,relay,note,remove,onFailed,expected=0){
   // Measure how long the local pipe has been backed up, not network latency.
   // Brief bursts (including large keyframes) do not trigger a warning.
   let pressureSince
-  const detach=relay?.subscribe(child,(bytes,now,overflow)=>{
+  let lastVideo,lastAudio
+  const detach=relay?.subscribe(child,(bytes,now,overflow,video)=>{
    if(stopped||child!==proc)return
+   const last=video?lastVideo:lastAudio
+   if(video)lastVideo=now
+   else lastAudio=now
+   if(last!=null&&now-last>=180)job.packetGap={at:Date.now(),ms:Math.round(now-last),track:video?'video':'audio'}
    job.queueBytes=bytes
    job.peakQueueBytes=Math.max(job.peakQueueBytes,bytes)
    if(bytes>=256*1024)pressureSince??=now

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {spawn,execFileSync} from 'node:child_process'
 import fs from 'node:fs'
+import {availableParallelism} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {detectTopologies} from '../src/pairing.mjs'
@@ -89,6 +90,8 @@ if(cmd==='doctor'){
 }else if(cmd==='start'||cmd==='up'){
  const lan=flags.has('--lan')||flags.has('--tailscale')
  const env={OPEN_247:'1',...(lan?{BIND:'0.0.0.0'}:{}),...process.env}
+ // Match the desktop playback child. libuv must see this before startup.
+ if(process.platform==='win32'&&availableParallelism()>=8&&process.env.UV_THREADPOOL_SIZE===undefined)env.UV_THREADPOOL_SIZE='8'
  if(lan)console.log('247ctrl zero-trust LAN/Tailscale mode active (unpaired devices on Wi-Fi are blocked).')
  const child=spawn(process.execPath,[path.join(root,'server.js')],{stdio:'inherit',env})
  child.on('exit',code=>process.exit(code??0))

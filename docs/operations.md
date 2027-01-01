@@ -137,6 +137,34 @@ Pull requests, pushes to main and candidate packaging run `npm test`. The Ubuntu
 - `npm run test:failures` exercises interrupted downloads, dpkg repair, a lost certificate retry timer, HTTPS readiness, publisher restart, Stop persistence and media failures. The installer runs in temporary directories with substituted package, certificate and service commands. An in-memory provider also exercises the release drill and its cleanup paths.
 - `npm run test:major` is an offline preflight. It packs the checked-in installer with the test observer, checks the shell scripts and byte limits, and generates two synthetic FFmpeg clips. Neither command reads local.env or orders infrastructure.
 
+### Continuous operation tests
+
+| When | Run | What it checks |
+| --- | --- | --- |
+| Every change | `npm run test:accelerated` | Clock changes, scheduled starts, playback timestamps, capacity limits and failure recovery. Already included in `npm test` and CI. |
+| Major changes | `npm run test:stress` | 30 minutes of continuous edits and concurrent searches with three recovery cycles. For an hour use `npm run test:stress -- --minutes 60`. |
+| Optional before major releases | `npm run test:soak` | 48 hours of paced traffic with hourly recovery. For three days use `npm run test:soak -- --hours 72`. |
+
+**Accelerated checks** use local synthetic media and virtual clocks. The scheduler runs 84 days of five-second Autopilot ticks and one-second program ticks. It then jumps between boundaries to check a full 400-year calendar cycle. The relay checks both 31-bit and 32-bit reader clocks with continuous and late-joining publishers. FFmpeg reads a sample of these windows. Other tests fill viewer histories, interrupt saves, simulate a month of publisher retries and cycle 500 real search workers. These checks cannot establish elapsed uptime, long-term memory use or delivery by an external service.
+
+**Real-time checks** require FFmpeg, FFprobe and a temporary directory that supports hard links. Keep the computer awake. The two longer tests run a separate local server, five 720p30 receivers, 10,000 synthetic recordings and 6,000 caption files. Each edit checks the new text, the old text, a common term and an absent term. The stress test writes continuously under load and can generate significant disk traffic. The soak test uses longer recordings, searches about every five seconds and normally saves about once a minute. Both pause searches for 70 seconds to retire the worker, then verify a fresh worker under load. Video, audio and dashboard polling continue during the pause. Allow extra time for setup, warm-up and cleanup.
+
+For a short rehearsal use `npm run test:soak -- --seconds 150`. The runner prints progress about once a minute. Check for a final `"result":"passed"` with the requested duration and exit code zero. It checks each receiver for stalls of two seconds or more, at least 27 fps and 38 audio packets per second on average, dashboard progress, publisher health, server memory below 512 MiB and growth below 128 MiB from the warmed baseline. A short rehearsal only verifies the duration it ran.
+
+For a three-minute slow-storage drill run `npm run test:stress -- --slow-disk --seconds 180`. Only the disposable server sees the delays. Every history and activity flush waits an extra 800 ms. Each cold scan delays eight consecutive caption opens per hundred by at least 9 ms. The drill checks that the delays ran, keeps the five-second search deadline and fails on audio or video delivery gaps of 500 ms or longer.
+
+To test slow recording reads, run `npm run test:stress -- --slow-reader --seconds 180`. The test holds the shared reader pipe for 195 ms about every three seconds. It verifies the delays ran, checks for skipped or repeated video timestamps on all five receivers and fails if a publisher or receiver reaches a 180 ms audio or video gap. Add `--slow-disk` to run both drills together.
+
+Run `node scripts/benchmark-playout.mjs --stall-dashboard --seconds 23` to pause the disposable server's dashboard thread for 3.5 seconds. The test requires recovery, a recorded dashboard incident, uninterrupted video timestamps and audio and video gaps below 180 ms at the publisher and all five receivers.
+
+Add `--trace-packets` to a drill to compare compressed packet reports (`compressedVideo` and `compressedAudio`) with decoded arrivals. Both reports pass through the same receiver process and can be delayed together. They cannot measure network timing directly. Repeat the original command without tracing to check for measurement overhead.
+
+For a separate sender comparison, run `node scripts/benchmark-pacing.mjs --seconds 32 --rounds 2 --fps 30 --load` with FFmpeg and a C++17 compiler. Repeat with `--portable` on Windows to isolate the timer effect and with `--fps 60` to check higher frame rates. The benchmark compares paced in-memory FLV delivery to five local TCP readers, checks byte hashes and pauses the controller. It excludes disk reads, RTMP and decoding. The native prototype ships only as benchmark source.
+
+The `timing` field gives UTC start times and durations for the longest observed intervals. Compare input tags (`readerVideo`, `readerAudio`), writes to the publishers (`publisherVideo`, `publisherAudio`) and decoded arrivals (`video`, `audio`). Input gaps include deliberate pauses while the relay has enough media buffered. The `step` field shows the change in media time in milliseconds across the interval. Compare these with the server and test driver heartbeats, slow synchronous file operations and requests. Search groups distinguish startup, recovery after idle and warm searches. Overlap helps narrow an investigation but cannot establish a cause on its own.
+
+Stop a foreground run with Ctrl+C. For a background run, set `PLAYOUT_STOP_FILE` to a different unused path for each run before starting. Create that file to interrupt just that run and let it clean up. Treat a stopped run or missing final result as incomplete. Use a separate checkout for a fixed-revision soak because a worker created after idle reloads its code from disk. These commands never publish or deploy.
+
 ### Optional paid drill for a major release
 
 Leave the `hetzner-major` GitHub environment unconfigured until a paid test is approved. Before first use, restrict that environment to trusted release tags, require reviewer approval and put a dedicated test project's Read & Write `HCLOUD_TOKEN` in that environment only. Keep the token out of repository secrets. Check the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/) before authorizing certificate issuance.

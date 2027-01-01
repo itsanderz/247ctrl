@@ -11,18 +11,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: ./.github/actions/regression
       - name: Package reviewed product files
         run: |
-          node docs/package.mjs
-          sha256sum 247ctrl-{windows,macos,linux}.zip > SHA256SUMS
+          sudo apt-get install -y desktop-file-utils
+          npm run release:candidate
       - uses: actions/upload-artifact@v4
         with:
           name: 247-candidate-${{ github.sha }}
-          path: |
-            247ctrl-*.zip
-            SHA256SUMS
+          path: release/out/candidates/
           if-no-files-found: error

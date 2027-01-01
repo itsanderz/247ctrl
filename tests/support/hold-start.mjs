@@ -1,14 +1,13 @@
 // Hold the first recording check until the parent test has sent Stop.
 import fs from 'node:fs'
-import {once} from 'node:events'
 
-const lstat=fs.promises.lstat
-fs.promises.lstat=async(file,...options)=>{
+const lstat=fs.lstat
+fs.lstat=(file,...options)=>{
  if(typeof file==='string'&&file.endsWith('/clip0.mp4')){
-  fs.promises.lstat=lstat
-  const released=once(process,'message')
+  fs.lstat=lstat
+  process.once('message',()=>lstat(file,...options))
   process.send('checking')
-  await released
+  return
  }
  return lstat(file,...options)
 }

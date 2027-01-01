@@ -2,10 +2,18 @@
 // public /watch TV guides, OBS Browser Source overlays, and /remote mobile PWA.
 export function createBus(maxClients=64){
  const channels=new Map() // scope -> Set<res>
+ // A slow receiver reconnects with a fresh snapshot instead of keeping
+ // an unbounded backlog of superseded events in the server.
+ function write(set,res,frame){
+  try{
+   if(res.writableLength>256*1024){set.delete(res);res.destroy();return}
+   res.write(frame)
+  }catch{set.delete(res)}
+ }
  const ping=setInterval(()=>{
   for(const set of channels.values()){
    for(const res of set){
-    try{res.write(': ping\n\n')}catch{set.delete(res)}
+    write(set,res,': ping\n\n')
    }
   }
  },20000)
@@ -35,7 +43,7 @@ export function createBus(maxClients=64){
   if(!set||!set.size)return
   const frame='event: '+event+'\ndata: '+JSON.stringify(payload)+'\n\n'
   for(const res of [...set]){
-   try{res.write(frame)}catch{set.delete(res)}
+   write(set,res,frame)
   }
  }
 
@@ -48,7 +56,7 @@ export function createBus(maxClients=64){
  }
 
  return {
-  subscribe,emit,close,
+  subscribe,emit,close,maxClients,
   count(scope){return scope?(channels.get(scope)?.size||0):[...channels.values()].reduce((n,s)=>n+s.size,0)}
  }
 }

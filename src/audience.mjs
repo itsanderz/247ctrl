@@ -1,5 +1,5 @@
 import {recordingKey} from './playout.mjs'
-import {randomUUID} from 'node:crypto'
+import {createHmac,randomBytes,randomUUID} from 'node:crypto'
 import {buildEpg,DEFAULT_BLOCKS} from './epg.mjs'
 import {attachQr,activeCueAt} from './cues.mjs'
 import {validAirDate} from './platforms.mjs'
@@ -55,16 +55,54 @@ function summarize(s){
  return {revision:s.libraryRevision,topRated,amazon,affiliate}
 }
 
+// Keep a keyed 128-bit tag instead of retaining IPs or chat names. Each page
+// stores 4096 tags, choices and links to older entries in the same bucket.
+// Both histories together use at most 27.5 MiB of backing arrays. Never evict
+// an earlier choice: a returning viewer must still edit it, even when full.
+function choiceHistory(limit,fullMessage){
+ const secret=randomBytes(32),pages=[],pageSize=4096
+ let heads,size=0
+ function key(viewer,episode){
+  const identity=JSON.stringify([episode,String(viewer||'anon').slice(0,80)])
+  return createHmac('sha256',secret).update(identity).digest()
+ }
+ function lookup(tag){
+  heads??=new Uint32Array(limit/4)
+  const bucket=tag.readUInt32LE(0)%heads.length
+  // One-based links reserve zero for the end of a chain.
+  for(let link=heads[bucket];link;){
+   const page=pages[Math.floor((link-1)/pageSize)],i=(link-1)%pageSize
+   if(tag.compare(page.tags,i*16,i*16+16,0,16)===0)
+    return {previous:page.values[i],save(value){page.values[i]=value}}
+   link=page.next[i]
+  }
+  if(size>=limit)throw Error(fullMessage)
+  // Ratings are serialized. Only consume a slot when the write succeeds.
+  return {save(value){
+   const i=size%pageSize
+   const page=pages[Math.floor(size/pageSize)]??={
+    tags:Buffer.alloc(pageSize*16),values:new Uint8Array(pageSize),next:new Uint32Array(pageSize)
+   }
+   tag.copy(page.tags,i*16,0,16)
+   page.values[i]=value
+   page.next[i]=heads[bucket]
+   heads[bucket]=++size
+  }}
+ }
+ return {key,lookup}
+}
+
 // Public /watch TV Guide + Interactive Viewer Poll (!vote 1/2) + Live Content Ratings (!rate 1-5)
 // + Timed Live Shopping / Callout Cues (with QR) + 24-Hour EPG Projection.
 // Exposes zero stream keys, file paths, or admin controls.
-export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
+export function createAudience({getState,getRotatorCue,onChange,onRateSave,onRateSaved,commitRating}){
  let summary
  let poll=null
  let pinnedCue=null
  let pinnedUntil=0
- const voters=new Map() // voterKey -> choiceIndex (0 or 1)
- const raters=new Map() // `${videoId}:${voterKey}` -> stars (1..5)
+ let voters
+ const raters=choiceHistory(1_048_576,'The rating limit has been reached. You can still edit earlier ratings.')
+ let ratingTail=Promise.resolve(),pendingRatings=0
  const reactions={fire:0,hype:0,love:0,laugh:0}
 
  function eligible(state){
@@ -82,7 +120,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
    .slice(0,2)
   if(chosen.length<2)throw Error('Choose two distinct videos from your playlist to open a vote.')
   if(recordingKey(chosen[0])===recordingKey(chosen[1]))throw Error('Choose two different videos for the poll.')
-  voters.clear()
+  voters=choiceHistory(262_144,'This poll is full. You can still change an existing vote.')
   poll={
    id:randomUUID(),
    question:String(question||'Vote for what plays next').slice(0,80),
@@ -112,11 +150,10 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   if(poll.closes&&Date.now()>=poll.closes)throw Error('Voting has closed.')
   const idx=Number(choiceSlot)-1
   if(idx!==0&&idx!==1)throw Error('Vote 1 or 2.')
-  const key=String(voterKey||'anon').slice(0,80)
-  const prev=voters.get(key)
+  const {previous:prev,save}=voters.lookup(voters.key(voterKey))
   if(prev===idx)return pollView()
   if(prev!==undefined&&poll.options[prev])poll.options[prev].votes=Math.max(0,poll.options[prev].votes-1)
-  voters.set(key,idx)
+  save(idx)
   poll.options[idx].votes++
   onChange?.(guide())
   return pollView()
@@ -130,27 +167,74 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   if(!target)throw Error('No episode available to rate right now.')
   const val=Number(stars)
   if(!Number.isInteger(val)||val<1||val>5)throw Error('Rate between 1 and 5 stars.')
-  const ratings=s.ratings||{}
-  const rec=ratings[target.id]||{sum:0,count:0,avg:0,dist:[0,0,0,0,0]}
-  const rKey=target.id+':'+String(voterKey||'anon').slice(0,80)
-  const prev=raters.get(rKey)
-  if(prev===val)return {videoId:target.id,...rec}
+  const id=target.id,rKey=raters.key(voterKey,id)
+  if(!commitRating)return recordRating(s.ratings||{},id,val,rKey)
+  // Capture the episode now, but read counts and voter history only after
+  // earlier ratings have settled. Never let a slow drive build an unbounded queue.
+  if(pendingRatings>=32)throw Error('Ratings are busy. Please try again.')
+  pendingRatings++
+  const result=ratingTail.then(()=>{
+   const current=getState()
+   if(!current.videos?.some(v=>v.id===id)&&!current.playout?.some(v=>v.id===id))
+    throw Error('That episode is no longer available.')
+   return recordRating(current.ratings||{},id,val,rKey)
+  })
+  const settled=()=>{pendingRatings--}
+  ratingTail=result.then(settled,settled)
+  return result
+ }
+
+ function recordRating(ratings,id,val,rKey){
+  const previous=ratings[id]
+  const {previous:prev,save}=raters.lookup(rKey)
+  if(prev===val)return {videoId:id,...previous}
+  // Stage a detached record, including its histogram, until persistence succeeds.
+  const rec=previous?structuredClone(previous):{sum:0,count:0,avg:0,dist:[0,0,0,0,0]}
   if(prev){
    rec.sum=Math.max(0,rec.sum-prev)
    rec.count=Math.max(0,rec.count-1)
    if(Array.isArray(rec.dist))rec.dist[prev-1]=Math.max(0,(rec.dist[prev-1]||0)-1)
   }
-  raters.set(rKey,val)
   rec.sum+=val
   rec.count+=1
   if(!Array.isArray(rec.dist)||rec.dist.length!==5)rec.dist=[0,0,0,0,0]
   rec.dist[val-1]=(rec.dist[val-1]||0)+1
   rec.avg=+(rec.sum/rec.count).toFixed(2)
-  ratings[target.id]=rec
-  summary=undefined
-  onRateSave?.(target.id,rec)
-  onChange?.(guide())
-  return {videoId:target.id,...rec}
+  function publish(){
+   save(val)
+   summary=undefined
+   return onRateSaved?onRateSaved(id):onChange?.(guide())
+  }
+  async function commit(){
+   let open=true,notice
+   // Notify synchronously after publication. Capture errors right away,
+   // even if the writer still has cleanup to do before returning.
+   async function notify(){
+    try{await publish()}catch(error){return {error}}
+   }
+   try{
+    await commitRating(id,rec,()=>{
+     if(!open)throw Error('This rating is no longer pending.')
+     open=false
+     ratings[id]=rec
+     notice=notify()
+    })
+   }finally{open=false}
+   if(!notice)throw Error('The rating could not be saved.')
+   const failure=await notice
+   if(failure)throw failure.error
+   return {videoId:id,...rec}
+  }
+  if(commitRating)return commit()
+  ratings[id]=rec
+  try{onRateSave?.(id,rec)}catch(e){
+   if(previous===undefined)delete ratings[id]
+   else ratings[id]=previous
+   throw e
+  }
+  // A notification error after commit must never roll back a durable vote.
+  publish()
+  return {videoId:id,...rec}
  }
 
  function react(kind){
@@ -177,7 +261,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
  function closePoll(){
   const result=winner()
   poll=null
-  voters.clear()
+  voters=null
   onChange?.(guide())
   return result
  }

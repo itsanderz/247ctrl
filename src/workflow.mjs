@@ -108,19 +108,29 @@ export function discoverer(id,secret,request=fetch){
 export function autopilot({state,save,note,inspect,play,stop,cancel,discover,watch,ingest,clearPosition,clock=Date.now}){
  let ownedUntil=0,checking=false,revision=0,nextCheck=0,status='Paused',poll='Idle'
  let gate=null,starting=null
- function resetGate(){gate={due:0,offline:0,busy:false,reason:'Checking Twitch'}}
+ const statusInterval=30000,statusGrace=45000,archiveInterval=900000
+ function resetGate(){gate={due:0,offline:0,requested:null,reason:'Checking Twitch'}}
+ // A reply can arrive before the first scheduler tick after sleep. Neither
+ // an old request nor a sample dated in the future can confirm offline status.
+ function staleGate(g,now){
+  return g.due&&(now<g.due-statusInterval||now>g.due+statusGrace)||
+   g.requested!==null&&(now<g.requested||now>g.requested+statusGrace)
+ }
  resetGate()
  async function checkCreator(w,g){
-  g.busy=true
+  g.requested=clock()
   let live
   try{live=await watch(w.creator)}catch{}
   if(g!==gate||!enabled())return
-  g.busy=false
-  g.due=clock()+30000
-  g.offline=live===false?Math.min(2,g.offline+1):0
-  const message=live===true?'Creator live · replays paused':live!==false?'Twitch unavailable · replays paused':g.offline===1?'Confirming creator is offline':'Creator offline'
-  if(message!==g.reason)note(message,live===undefined?'warning':'info')
-  g.reason=message
+  const now=clock()
+  if(!staleGate(g,now)){
+   g.requested=null
+   g.due=now+statusInterval
+   g.offline=live===false?Math.min(2,g.offline+1):0
+   const message=live===true?'Creator live · replays paused':live!==false?'Twitch unavailable · replays paused':g.offline===1?'Confirming creator is offline':'Creator offline'
+   if(message!==g.reason)note(message,live===undefined?'warning':'info')
+   g.reason=message
+  }
   try{tick()}catch{
    try{pause()}catch{}
    note('Encore paused. Check storage and playback settings.','error')
@@ -226,19 +236,20 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
  function tick(){
   if(!enabled())return
   const now=clock(),w=validate(config()),slot=windowAt(w,now)
-  if(ownedUntil&&(!slot.active||now>=ownedUntil)){starting=null;ownedUntil=0;stop();note('Autopilot window ended.')}
+  if(ownedUntil&&(!slot.active||slot.end!==ownedUntil)){starting=null;ownedUntil=0;stop();note('Autopilot window ended.')}
+  if(w.channel&&nextCheck>now+archiveInterval)nextCheck=now+archiveInterval
   if(w.channel&&!checking&&now>=nextCheck){
-   nextCheck=now+900000
+   nextCheck=now+archiveInterval
    void scan(w)
   }
   if(w.creator&&slot.active){
-   if(gate.due&&now>gate.due+45000){
-    gate.offline=0;gate.reason='Waiting for fresh Twitch status'
+   if(staleGate(gate,now)){
+    resetGate();gate.reason='Waiting for fresh Twitch status'
    }
-   if(!gate.busy&&now>=gate.due)void checkCreator(w,gate)
-   if(gate.offline<2||now>gate.due+45000){
+   if(gate.requested===null&&now>=gate.due)void checkCreator(w,gate)
+   if(gate.offline<2){
     if(ownedUntil){starting=null;ownedUntil=0;stop()}
-    status=gate.offline<2?gate.reason:'Waiting for fresh Twitch status'
+    status=gate.reason
     return
    }
   }else if(w.creator)resetGate()
@@ -269,7 +280,10 @@ export function autopilot({state,save,note,inspect,play,stop,cancel,discover,wat
   // A stop, expired window or changed Encore gate invalidates an in-flight
   // check. Its eventual completion must never affect a later run.
   const attempt={}
-  const current=()=>starting===attempt&&clock()<slot.end&&(!w.creator||gate.offline>=2&&clock()<=gate.due+45000)
+  const current=()=>{
+   const at=clock()
+   return starting===attempt&&(w.continuous||at>=slot.start&&at<slot.end)&&(!w.creator||gate.offline>=2&&!staleGate(gate,at))
+  }
   starting=attempt
   status='Checking recordings'
   function started(){

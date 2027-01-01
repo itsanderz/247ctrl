@@ -1,5 +1,34 @@
 # Patch notes
 
+## Unreleased
+
+### Before you upgrade
+
+- Stop playback and pause Autopilot. Back up the entire library folder, including its hidden key. Keep the previous installer until you have played a private test and checked your destinations. If you use a separate library drive, connect it before opening 247ctrl.
+
+### A simpler first session
+
+- The Windows desktop preview bundles the playback tools, remembers your library and keeps playing when you close the window. Reopen it from Start or the tray.
+- Choose **Play sample video** to see the controls without connecting an account. Choose **Done** to close the sample. If you start a private playlist test, choose **Stop test** before connecting a destination.
+- Try a playlist on the homepage using your own videos. Edits stay in your browser. Continue in an empty local Control room or save a private `.247demo` file for later. Review the videos before playback.
+- The illustrated samples include rain, a lighthouse beam and aurora curtains. Sample effects pause with playback. The homepage skyline has a pause control and respects reduced motion.
+- The setup guide suggests a download for your system, lets you copy your steps and explains which hosting options cost extra. All 247ctrl features remain free and open source.
+
+### More reliable playback
+
+- Playlist playback runs independently of the dashboard and reads farther ahead when storage slows down. Air history, activity, captions and viewer ratings can save while the playlist continues.
+- If the playback worker stops responding, 247ctrl waits for old senders to close, verifies the recordings and reconnects from the beginning of the current recording. Check destination previews after recovery. Recent timing incidents appear in private diagnostics.
+- Apply now keeps the current recording playing during verification. Scheduled changes follow the on-air clock and get priority over archive scans and Delivery checks. Every recording and output quality must pass. If the final check fails or exceeds one second at a scheduled boundary, the old playlist resumes.
+- Fixed duplicate audio timestamps between recordings and an interruption after about 25 days on some FFmpeg builds. Some recordings with audio before video can now import without re-encoding after both tracks pass timing checks.
+- Autopilot rechecks schedules and creator status after sleep or a clock change. The dashboard skips blocks that already ran. Open watch pages refresh at new blocks and receive fewer duplicate updates.
+- Voting and rating histories use bounded memory. Retrying a rating after a storage error now saves it correctly.
+
+### Faster archive searches and safer updates
+
+- Up to four people can search the same captioned archive at once. Concurrent searches share file checks. The first search after a break reads multiple files at once, and results stay in library order. Dense matches use less memory.
+- Signed builds can prepare updates in the background and wait for an idle channel. A failed startup can restore the previous working version. Unsigned previews require a manual update.
+- The self-hosted installer verifies a specific release and keeps the previous version separate from the library.
+
 ## 0.11.0 — Search your archive and schedule recurring shows
 
 - Windows, macOS and Linux downloads include a single launcher for the selected system. The desktop app opens directly to Mission Control. Get the full source from the Source link.
@@ -50,7 +79,7 @@
 - Large playlists now check recordings concurrently before starting. Stop can cancel those checks, and Autopilot waits for them to finish before reporting playback.
 - The homepage offers guided server setup directly. The setup wizard distinguishes an installed dashboard from a desktop download and lets phone users pick the target computer.
 - Hetzner setup checks for an existing server before quoting a new one, keeps failed checks retryable and verifies HTTPS before offering dashboard access. The standalone installer works from a subfolder.
-- The private demo now leads directly to adding a recording. Mobile setup stays visible after upload, connection failures offer a retry and saving a first destination returns to the control room.
+- The sample video now leads directly to adding a recording. Mobile setup stays visible after upload, connection failures offer a retry and saving a first destination returns to the control room.
 
 - Studio has separate views for signal routing, playlist editing, destinations, scheduling, backup and activity. Search recordings by title, undo removals and follow the same private test controls across both dashboard modes.
 - Channel setup now explains upload limits and offers a direct route to resumable transfers. Episode edits stay with the selected recording. Shared dialogs, sponsor timing and mobile navigation work from the keyboard or touch.

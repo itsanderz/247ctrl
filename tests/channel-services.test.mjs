@@ -1,11 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import fs from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {setImmediate as flush} from 'node:timers/promises'
 import {createServices,serviceEnvironment,tikTokReader} from '../src/channel-services.mjs'
 import {createEvents} from '../src/youtube-events.mjs'
 import {createChatVoter} from '../src/platforms.mjs'
 import {replaceReaders} from '../src/relay.js'
+import {renditions} from '../src/renditions.mjs'
+import {identity} from '../src/reliability.mjs'
+import {withPlaybackPriority} from '../src/archive-search.mjs'
 
 class WS{
  static latest
@@ -187,6 +193,80 @@ test('YouTube rejects mismatches, retains incomplete actions, never duplicates l
  assert.equal(current(),null)
 })
 
+test('Delivery counts distinct, current versions and checks both files on every refresh',async t=>{
+ const dir=fs.mkdtempSync(join(tmpdir(),'delivery-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const v={id:'a',digest:'source',size:1,duration:2}
+ const state={videos:[v,v],shelf:[{id:'b',duration:3}]}
+ const versions=renditions({dir,state})
+ const path=join(dir,'a.mp4')
+ fs.writeFileSync(path,'a')
+ for(const rate of [2500,4500]){
+  const root=join(dir,'quality-'+rate)
+  fs.mkdirSync(root)
+  fs.writeFileSync(join(root,'copy.mp4'),'copy')
+  const item={id:'copy',size:4,original:identity(dir,v).key}
+  item.stamp=identity(root,item).key
+  state.variants[rate+'-source']=item
+ }
+ const sync=t.mock.method(fs,'lstatSync')
+ assert.deepEqual(await versions.stats(),[2500,4500].map(rate=>({
+  rate,total:2,prepared:1,bytes:4,estimate:5*(rate+160)*125
+ })))
+ assert.equal(sync.mock.callCount(),0)
+ sync.mock.restore()
+ const prepared=async()=> (await versions.stats()).map(row=>row.prepared)
+ fs.unlinkSync(join(dir,'quality-2500','copy.mp4'))
+ assert.deepEqual(await prepared(),[0,1])
+ const copy=state.variants['4500-source']
+ copy.size++
+ assert.deepEqual(await prepared(),[0,0])
+ copy.size--
+ fs.renameSync(path,join(dir,'previous.mp4'))
+ fs.writeFileSync(path,'b')
+ assert.deepEqual(await prepared(),[0,0])
+})
+
+test('Delivery limits overlapping polls and pauses new lookups for every playback check',async t=>{
+ const videos=Array.from({length:12},(_,i)=>({id:'v'+i,size:1,duration:1}))
+ const state={videos},versions=renditions({dir:'local',state})
+ const stamp='1/2/1/3/4'
+ for(const v of videos)state.variants['2500-'+v.id]={id:'copy'+v.id,size:1,stamp,original:stamp}
+ const initial=Promise.withResolvers(),started=Promise.withResolvers(),batch=Promise.withResolvers()
+ let calls=0,active=0,peak=0
+ t.mock.method(fs.promises,'lstat',async(path,options)=>{
+  if(++calls===4)started.resolve()
+  peak=Math.max(peak,++active)
+  await batch.promise
+  active--
+  return {dev:1n,ino:2n,size:1n,mtimeNs:3n,ctimeNs:4n,isFile:()=>options.bigint}
+ })
+ const start=withPlaybackPriority(()=>initial.promise)
+ const first=versions.stats()
+ await flush()
+ assert.equal(calls,0)
+ initial.resolve()
+ await start
+ await started.promise
+ assert.equal(calls,4)
+ const others=Array.from({length:8},()=>versions.stats())
+ const a=Promise.withResolvers(),b=Promise.withResolvers()
+ const checkA=withPlaybackPriority(()=>a.promise),checkB=withPlaybackPriority(()=>b.promise)
+ batch.resolve()
+ await flush()
+ assert.equal(active,0)
+ assert.equal(calls,4)
+ a.resolve()
+ await checkA
+ await flush()
+ assert.equal(calls,4)
+ b.resolve()
+ await checkB
+ for(const rows of await Promise.all([first,...others]))assert.equal(rows[0].prepared,videos.length)
+ assert.equal(peak,4)
+ assert.equal(calls,2*2*videos.length)
+})
+
 test('a quality failing its warm-up or file commit never adopts half the queue',()=>{
  for(const failure of ['cold','commit','cancel']){
   const changes=[],members=[]
@@ -201,5 +281,51 @@ test('a quality failing its warm-up or file commit never adopts half the queue',
   else gate.switch()
   assert.deepEqual(changes,[])
   assert.deepEqual(finish,[false,failure==='cancel'])
+ }
+})
+
+test('a pending file pass keeps all qualities together and rechecks readiness before adoption',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ for(const mode of ['now','end','time','cancel','late sibling','rollback','timeout','fast cancel']){
+  const log=[],members=[]
+  let gate,signal,resolve,checks=0
+  const scan=new Promise(done=>{resolve=done})
+  const entries=[1,2].map(i=>({reader:{replace(path,commit,done,{group}){
+   gate=group
+   const member={
+    ready:()=>true,held:()=>true,
+    cancel(){done(false,true)},
+    pause:()=>log.push('pause '+i),resume:()=>log.push('resume '+i),
+    adopt:()=>log.push('adopt '+i),release:()=>log.push('release '+i)
+   }
+   group.join(member)
+   members.push(member)
+  }}}))
+  const when=mode==='now'||mode==='time'?mode:'end'
+  replaceReaders(entries,finalize=>{
+   finalize()
+   if(mode==='rollback')throw Error('write failed')
+  },(ok,cancel)=>log.push(ok?'saved':cancel?'cancelled':'rejected'),
+  {when,at:Date.now(),validate:s=>{checks++;signal=s;return scan}})
+  gate.switch()
+  gate.switch()
+  if(mode==='fast cancel')members[0].cancel()
+  await flush()
+  assert.equal(checks,mode==='fast cancel'?0:1)
+  const paused=when==='now'?[]:['pause 1','pause 2']
+  if(mode!=='fast cancel')assert.deepEqual(log,paused)
+  if(mode==='late sibling')members[1].ready=()=>false
+  if(mode==='cancel')members[1].cancel()
+  if(mode==='timeout')t.mock.timers.tick(1001)
+  resolve(()=>log.push('commit'))
+  await flush()
+  gate.switch()
+  if(['now','end','time'].includes(mode)){
+   assert.deepEqual(log,[...paused,'commit','adopt 1','adopt 2','saved','release 1','release 2'])
+  }else{
+   if(signal)assert.equal(signal.aborted,true)
+   assert.deepEqual(log,[...paused,...(mode==='rollback'?['commit']:[]),
+    'resume 1','resume 2',mode.endsWith('cancel')?'cancelled':'rejected'])
+  }
  }
 })

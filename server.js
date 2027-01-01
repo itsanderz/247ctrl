@@ -1,3 +1,4 @@
+import {headerSize,readHeader} from './public/demo-project.js'
 import {createEvents,youtubeOutput} from './src/youtube-events.mjs'
 import {createServices,serviceEnvironment,tikTokReader} from './src/channel-services.mjs'
 import {createDesk} from './src/operations.mjs'
@@ -14,10 +15,10 @@ import {prepare,inspect} from './prepare.mjs'
 import {symptoms} from './src/continuity.mjs'
 import {caller} from './src/links.mjs'
 import {supervise,verify,dueReceiver} from './src/supervisor.js'
-import {createRelay,replaceReaders} from './src/relay.js'
-import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './src/playlists.mjs'
+import {createEngine} from './src/engine.mjs'
+import {reclaimPlaylists,createPlayoutClock} from './src/playlists.mjs'
 import {advancing,bookmark,playoutGate,recordingKey} from './src/playout.mjs'
-import {createVault} from './src/vault.mjs'
+import {createActivityLog,createCheckpoint,createHistoryWriter,createStateEdits,createVault,prepareSwitch,withStateSnapshot} from './src/vault.mjs'
 import {conform,probeAny,needsConform} from './src/conform.mjs'
 import {createBus} from './src/bus.mjs'
 import {generateStinger} from './src/stinger.mjs'
@@ -26,13 +27,13 @@ import {buildPresetUrl,fetchTwitchVods,fetchTwitchAirDate,validAirDate,checkCoop
 import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile,libraryChanges} from './src/library.mjs'
 import {detectDeadAir} from './src/analyze.mjs'
 import {exportManifest,validateManifest} from './src/manifest.mjs'
-import {DEFAULT_BLOCKS,validateBlocks,renderXmltv} from './src/epg.mjs'
+import {DEFAULT_BLOCKS,validateBlocks,renderXmltv,guideTransition} from './src/epg.mjs'
 import {validateCue} from './src/cues.mjs'
 import {analyzeAffiliateCue,buildChatSnippet,detectViewerRegion,resolveGeoDestination,AMAZON_STOREFRONTS} from './src/affiliate.mjs'
 import {defaultRotatorState,validateSponsorSlot,exportBrandReportCsv,createSponsorRotator} from './src/rotator.mjs'
 import {SUPPORT_LINKS,getHostingProviders,ONE_LINE_INSTALL} from './src/providers.mjs'
 import {parseCaptions,MAX_VTT_BYTES} from './src/captions.mjs'
-import {createEditorial,saveCaptions,stationIdentity} from './src/editorial.mjs'
+import {createEditorial,stationIdentity} from './src/editorial.mjs'
 import {trackHotspot} from './src/hotspots.mjs'
 import {createRemotePairing} from './src/pairing.mjs'
 import http from 'node:http'
@@ -44,12 +45,29 @@ import {pipeline} from 'node:stream/promises'
 import {Transform} from 'node:stream'
 import {createHmac,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
+import {maintenance,maxPatch} from './src/maintenance.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 process.umask(0o077)
 const port=Number(process.env.PORT||3247), bind=process.env.BIND||'127.0.0.1', hosted=process.env.SITE_ONLY==='1'
 const origin=process.env.PUBLIC_ORIGIN||''
 const verifier=process.env.ADMIN_DIGEST||''
 delete process.env.ADMIN_DIGEST
+const managed=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.DESKTOP_MAINTENANCE_TOKEN?.length>=24
+const serviceGate=managed?maintenance({
+ token:process.env.DESKTOP_MAINTENANCE_TOKEN,key:process.env.DESKTOP_UPDATE_PUBLIC_KEY,
+ version:JSON.parse(fs.readFileSync('package.json','utf8')).version,
+ blocker:()=>{
+  if(closing||jobs.length||pendingStart||standby||state.broadcast||state.switchPlan||relay?.state.pending)return 'Playback is active or starting.'
+  if(pilot.enabled())return 'Autopilot is armed.'
+  if(busy||importing||editorial.pending||savingRatings||airHistory.pending||activity.pending||trashClips.size||
+     edits.pending||playhead.pending||receiptsLog.pending||desk.pending)return 'Finish media work or review your draft first.'
+  const next=program.view(true).next
+  if(next&&next.at<=Date.now()+10*60000)return 'A scheduled show starts soon.'
+  return null
+ }
+}):null
+delete process.env.DESKTOP_MAINTENANCE_TOKEN
+delete process.env.DESKTOP_UPDATE_PUBLIC_KEY
 const webhook=hosted?'':process.env.ALERT_WEBHOOK_URL
 delete process.env.ALERT_WEBHOOK_URL
 const alerts=[]
@@ -80,6 +98,8 @@ const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
 const file=dir+'/state.json',run=promisify(execFile)
 const vault=hosted?null:createVault(dir)
+const activity=createActivityLog(hosted?null:dir+'/activity.json')
+const {events,note}=activity
 const bus=hosted?null:createBus()
 const youtubeApiKey=hosted?'':(process.env.YOUTUBE_API_KEY||'')
 delete process.env.YOUTUBE_API_KEY
@@ -97,7 +117,7 @@ const pairing=hosted?null:createRemotePairing({dir,vault})
 const library=libraryChanges(state)
 // Only GET polls reuse these results. Any save or committed queue switch
 // drops the cache. Mutating endpoints always check the current queue directly.
-let stateRevision=randomUUID(),pollCache={}
+let stateRevision=randomUUID(),pollCache={},storageCache={}
 let broadcastStartedAt=0
 let tikTok=null,tikTokStatus='off'
 const chatSession=randomUUID()
@@ -106,9 +126,26 @@ const rotator=hosted?null:createSponsorRotator({
  getRotator:()=>state.rotator,
  getSettings:()=>state.settings,
  getShortBase:()=>origin||'',
- onSave:()=>save(),
- onChange:()=>{if(bus?.count('public'))sendGuide(audience.guide(),false);bus?.emit('admin','state',{at:Date.now()})}
+ updateSlot:(slot,update)=>edits.edit(({rotator})=>{
+  const index=rotator.slots.findIndex(s=>s.id===slot.id&&s.url===slot.url)
+  check(index>=0,'Sponsor slot changed. Refresh the dashboard.')
+  const slots=rotator.slots.slice()
+  slots[index]=update(slots[index])
+  return {patch:{rotator:{...rotator,slots}},value:slots[index]}
+ }),
+ onError:()=>note('Could not save a sponsor impression. Check storage.','warning'),
+ onChange:()=>{if(hasViewers())sendGuide(audience.guide(),false);bus?.emit('admin','state',{at:Date.now()})}
 })
+const historyWarning=()=>note('Could not save air history. Check storage.','warning')
+const airHistory=createHistoryWriter(file,historyWarning)
+const playhead=createCheckpoint(dir+'/playhead.json','playhead')
+const snapshots={file,revision:()=>stateRevision,committed:airHistory.supersede}
+const edits=hosted?null:createStateEdits(snapshots,state,vault.serializeState,changes=>{
+ invalidateState()
+ for(const change of changes)library.record(change)
+ publishState()
+})
+let savingRatings=0
 const audience=hosted?null:createAudience({
  getState:()=>({
   channelName:state.settings?.channelName,
@@ -136,21 +173,51 @@ const audience=hosted?null:createAudience({
   ]
  }),
  getRotatorCue:()=>rotator?.currentActive()||null,
- onRateSave:(videoId,rec)=>{state.ratings[videoId]=rec;save({rating:videoId})},
- onChange:g=>{if(bus?.count('public'))sendGuide(g,false);bus?.emit('admin','state',{at:Date.now()})}
+ async commitRating(id,record,apply){
+  savingRatings++
+  try{
+   return await withStateSnapshot(snapshots,'rating',()=>{
+    check(!closing&&(state.videos.some(v=>v.id===id)||playback().playout?.some(v=>v.id===id)),'Recording changed. Refresh the guide.')
+    return vault.serializeState({...state,ratings:{...state.ratings,[id]:record}})
+   },promote=>{
+    check(!closing,'Playback is stopping.')
+    promote()
+    invalidateState()
+    return apply()
+   })
+  }finally{savingRatings--}
+ },
+ onRateSaved:videoId=>publishState({rating:videoId}),
+ onChange:g=>{if(hasViewers())sendGuide(g,false);bus?.emit('admin','state',{at:Date.now()})}
 })
 // One clock check for all connected viewers. A reaction or poll update
 // doesn't require every viewer to download another 24-hour schedule.
-let lastGuide
+function hasViewers(){return bus&&(bus.count('public')+bus.count('rail'))}
+let lastGuide,guideCache
+// Only the default public projection is shared. Never reuse an expanded
+// guide, a different playback occurrence or a prior state revision.
+function publicSchedule(){
+ const {source,playout,clipPosition,remainingMs}=playback()
+ const second=Math.floor(Date.now()/1000)
+ const key=[stateRevision,second,source,clipPosition,Math.ceil((remainingMs||0)/1000),testing].join(':')
+ if(guideCache?.key!==key||guideCache.playout!==playout)
+  guideCache={key,playout,schedule:audience.epg()}
+ return guideCache
+}
+function watchGuide(g){
+ const slots=publicSchedule().schedule.slots.slice(0,24).map(
+  ({live,accent,startMs,endMs,durationSec,title,blockName,rating,productCount})=>
+   ({live,accent,startMs,endMs,durationSec,title,blockName,rating,productCount}))
+ return {...g,rail:{slots}}
+}
 function sendGuide(g,scheduleChanged=true,clockTick=false){
- const now=g.nowPlaying
- const changed=scheduleChanged||!lastGuide||lastGuide.mode!==g.mode||lastGuide.live!==g.liveSource||
-  lastGuide.id!==now?.id||lastGuide.elapsed>now?.elapsedSec
- const cue=g.activeCue?.id
- const minutes=Math.ceil((now?.remainingMs||0)/60000)
- const emit=changed||!clockTick||cue!==lastGuide?.cue||minutes!==lastGuide?.minutes||g.encoreLive!==lastGuide?.encore
- lastGuide={mode:g.mode,live:g.liveSource,id:now?.id,elapsed:now?.elapsedSec,cue,minutes,encore:g.encoreLive}
- if(emit)bus.emit('public','guide',changed?g:{...g,epgUnchanged:true})
+ const {current,changed,emit}=guideTransition(lastGuide,g,scheduleChanged,clockTick)
+ lastGuide=current
+ if(!emit)return
+ if(changed)guideCache=undefined
+ const event=changed?g:{...g,epgUnchanged:true}
+ bus.emit('public','guide',event)
+ if(bus.count('rail'))bus.emit('rail','guide',changed?watchGuide(g):event)
 }
 function syncChatVoter(){
  if(hosted)return
@@ -174,7 +241,7 @@ function syncChatVoter(){
    try{audience.vote(choice,user)}catch{}
   },
   onRate:({user,stars})=>{
-   try{audience.rate(stars,user)}catch{}
+   try{Promise.resolve(audience.rate(stars,user)).catch(()=>{})}catch{}
   },
   onReact:({kind})=>{
    try{audience.react(kind)}catch{}
@@ -187,23 +254,33 @@ function syncChatVoter(){
   }
  })
 }
-const save=change=>{
+function invalidateState(){
  // Invalidate in-memory views even if writing the new state fails.
  stateRevision=randomUUID()
  pollCache={}
+}
+function persistState(){
+ invalidateState()
  try{
-  const payload=vault?vault.encryptState(state):state
-  fs.writeFileSync(file+'.tmp',JSON.stringify(payload),{mode:0o600,flush:true})
+  const payload=vault?vault.serializeState(state):JSON.stringify(state)
+  fs.writeFileSync(file+'.tmp',payload,{mode:0o600,flush:true})
   fs.renameSync(file+'.tmp',file)
+  airHistory.supersede()
  }catch(e){
   // Some operations roll back and others retain in-memory changes.
   library.reset()
   throw e
  }
+}
+function publishState(change){
  library.record(change)
  bus?.emit('admin','state',{at:Date.now()})
  // A relay handoff completes its first frame in the same task as the save.
- if(bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
+ if(hasViewers())queueMicrotask(()=>sendGuide(audience.guide()))
+}
+const save=change=>{
+ persistState()
+ publishState(change)
 }
 const desk=hosted?null:createDesk({dir,state,save,credentials,heartbeat})
 const versions=hosted?null:renditions({dir,state,save,digestFile})
@@ -219,19 +296,21 @@ function setTikTok(enabled){
  tikTok=tikTokReader({receive:desk.receive,status:s=>{tikTokStatus=s},command:c=>{
   try{
    if(c.type==='vote'&&audience.active)audience.vote(c.choice,c.user)
-   if(c.type==='rate')audience.rate(c.stars,c.user)
+   if(c.type==='rate')Promise.resolve(audience.rate(c.stars,c.user)).catch(()=>{})
    if(c.type==='react')audience.react(c.kind)
   }catch{}
  }})
 }
 const readers=new Map()
+let preparingQueue
 function stopReaders(){
- for(const r of readers.values())if(r!==relay)r.stop()
+ preparingQueue?.abort(Error('Queue preparation cancelled.'))
+ engine?.stop();engine=null
  readers.clear()
- relay?.stop();relay=null
+ relay=null
 }
 syncChatVoter()
-let jobs=[],events=[],busy=false
+let jobs=[],busy=false
 // Soft-delete staging buffer for Undo Toast (clips purge automatically after 30s)
 const trashClips=new Map()
 function purgeTrash(id){
@@ -255,20 +334,6 @@ const installed=tool=>(process.env.PATH||'').split(path.delimiter).some(d=>{
  try{fs.accessSync(file,fs.constants.X_OK);return fs.statSync(file).isFile()}catch{return false}
 })
 const tools=['ffmpeg','ffprobe'].every(installed),twitch=installed('yt-dlp')
-const logFile=dir+'/activity.json'
-let logSaved=true
-if(!hosted&&fs.existsSync(logFile)){
- try{events=JSON.parse(fs.readFileSync(logFile)).slice(0,200).filter(e=>Number.isFinite(e?.at)&&typeof e.message==='string')}catch{logSaved=false}
-}
-function note(message,level='info'){
- events.unshift({message,level,at:Date.now()})
- events.length=Math.min(events.length,200)
- try{
-  fs.writeFileSync(logFile+'.tmp',JSON.stringify(events))
-  fs.renameSync(logFile+'.tmp',logFile)
-  logSaved=true
- }catch{logSaved=false}
-}
 const delivery=webhook?outbox(dir,webhook,note):null
 if(delivery)setInterval(delivery.tick,1000).unref()
 let closing=false
@@ -284,7 +349,20 @@ function link(key){
  return ''
 }
 function check(cond,msg){if(!cond)throw new Error(msg)}
-let relay
+let relay,engine
+const playbackIncidents=[]
+async function rebuildPlayback(index,signal){
+ const current=activeList
+ check(!closing&&current[index]&&jobs.length,'Playback stopped.')
+ const list=current.slice(index).concat(current.slice(0,index))
+ const stage=await versions.stage(list,readers,note,signal)
+ try{
+  const finalize=await stage.validate(signal)
+  signal.throwIfAborted()
+  check(!closing&&current===activeList&&jobs.length,'Playback changed.')
+  finalize()
+ }finally{stage.cleanup()}
+}
 const receiptsLog=hosted?null:journal(dir)
 
 function sampleReceiver(job){
@@ -305,8 +383,9 @@ function sampleReceiver(job){
  verify(job,ok=>{
   const at=Date.now()
   desk.sample(job,ok,at)
-  if(!receiptsLog.append({slot,at,elapsedMs:Math.round(performance.now()-began),confirmed:ok,issues:job.issues}))
-   note('Receiver history could not be saved. Check free space.','warning')
+  void receiptsLog.append({slot,at,elapsedMs:Math.round(performance.now()-began),confirmed:ok,issues:job.issues}).then(saved=>{
+   if(!saved)note('Receiver history could not be saved. Check free space.','warning')
+  })
   const key=[ok,...job.issues].join()
   if(job.lastVerified!==key&&job.issues.length)note('Destination '+slot+' • Sample detected '+job.issues.join(', ')+'.','warning')
   if(job.lastVerified!==key&&!job.issues.length)note('Destination '+slot+(ok?' • Receiver audio and video sampled.':' • Receiver unconfirmed. Check the platform preview.'),ok?'info':'warning')
@@ -321,13 +400,20 @@ function releaseIfFailed(){
 const uploads=intake(dir)
 if(!hosted){
  const sweep=()=>{
-  if(!busy)try{pollCache.storage=undefined;uploads.expire()}catch{note('Could not clear expired upload. Check storage permissions.','warning')}
+  if(!busy)try{storageCache={};uploads.expire()}catch{note('Could not clear expired upload. Check storage permissions.','warning')}
  }
  sweep()
  setInterval(sweep,3600000).unref()
 }
 let uncache
+function serviceBeat(automatic=false){
+ if(!managed||!process.parentPort)return
+ // The desktop may already have exited. Losing IPC must never prevent Stop.
+ try{process.parentPort.postMessage({type:'service-heartbeat',automatic})}catch{}
+}
 function stop(){
+ // Revoke permission before a slow final checkpoint or pause can block.
+ serviceBeat()
  program?.clear()
  pendingStart?.abort(Error('Playback start cancelled.'))
  trackPlayout(true)
@@ -352,6 +438,79 @@ async function digestFile(path,signal){
  const hash=createHash('sha256')
  for await(const chunk of fs.createReadStream(path,{signal}))hash.update(chunk)
  return hash.digest('hex')
+}
+// A demo is one local, reviewed import. Stage every clip under a new ID and
+// publish the library in one save only after the entire playlist is playable.
+async function importDemo(req,res){
+ const total=Number(req.headers['content-length'])
+ const unchanged=()=>check(!closing&&tools&&!state.broadcast&&!state.videos.length&&!state.outputs.length&&
+  !state.live&&!jobs.length&&!standby&&!state.switchPlan&&!pilot.enabled()&&!fs.existsSync(dir+'/.upload.json')&&
+  req.headers['x-demo-review']===review(),'Use an empty, idle channel to continue your preview.')
+ unchanged()
+ check(Number.isSafeInteger(total)&&total>4,'Choose a complete .247demo project.')
+ check(diskFree()>=total+1e9,'Keep at least 1 GB free after adding your videos.')
+ busy=true
+ const staged=[],videos=[],abort=new AbortController()
+ const cancel=()=>abort.abort()
+ res.once('close',cancel)
+ const input=req[Symbol.asyncIterator]()
+ let chunk=Buffer.alloc(0),saved=false
+ async function* take(size){
+  while(size){
+   if(!chunk.length){
+    const part=await input.next()
+    check(!part.done,'The project is incomplete.')
+    chunk=part.value
+   }
+   const n=Math.min(chunk.length,size)
+   yield chunk.subarray(0,n)
+   chunk=chunk.subarray(n)
+   size-=n
+  }
+ }
+ async function bytes(size){
+  const parts=[]
+  for await(const part of take(size))parts.push(part)
+  return Buffer.concat(parts)
+ }
+ try{
+  const header=await bytes(headerSize(await bytes(4)))
+  const {clips,index,seconds,loop,destinations}=readHeader(header,total)
+  check(clips.every(clip=>clip.size<=100e9),'Use videos up to 100 GB each.')
+  for(const clip of clips){
+   const id=randomUUID(),path=dir+'/'+id+'.mp4'
+   staged.push(path)
+   await pipeline(take(clip.size),fs.createWriteStream(path,{flags:'wx'}),{signal:abort.signal})
+   videos.push({id,path,name:clip.name})
+  }
+  check(!chunk.length&&(await input.next()).done,'Unexpected data after the saved playlist.')
+  const ready=[]
+  for(const {id,path,name} of videos){
+   abort.signal.throwIfAborted()
+   const target=ready[0]?.profile
+   if(needsConform(await probeAny(path),target)){
+    const prepared=path+'.conformed'
+    staged.push(prepared)
+    await conform(path,prepared,target,abort.signal)
+    fs.renameSync(prepared,path)
+   }
+   const media=await recordingInfo(path,target)
+   ready.push({id,name,...media,size:fs.statSync(path).size,digest:await digestFile(path,abort.signal)})
+  }
+  abort.signal.throwIfAborted()
+  unchanged()
+  const previous=state.demo
+  state.videos.push(...ready)
+  state.demo={ids:ready.map(v=>v.id),index,seconds:Math.min(seconds,ready[index].duration),loop,destinations}
+  library.reset()
+  try{save();saved=true}
+  catch(error){state.videos.length=0;state.demo=previous;throw error}
+ }finally{
+  res.off('close',cancel)
+  if(!saved)for(const path of staged)try{fs.rmSync(path,{force:true})}catch{}
+  busy=false
+  pollCache={}
+ }
 }
 async function conformJob(id,name,path,targetProfile){
  const prepared=path+'.conformed'
@@ -389,6 +548,17 @@ async function optimize(id,name,path,preset){
   fs.rmSync(prepared,{force:true});controller=null;importing=null;busy=false
  }
 }
+async function recordingInfo(path,target){
+ const {stdout}=await run('ffprobe',['-v','error','-protocol_whitelist','file','-f','mov','-show_streams','-show_data_hash','sha256','-show_format','-of','json',path],{timeout:30000})
+ const {streams,format}=JSON.parse(stdout),v=streams.find(s=>s.codec_type==='video'),a=streams.find(s=>s.codec_type==='audio')
+ check(v?.codec_name==='h264'&&a?.codec_name==='aac'&&Number(format.duration)>0,'Use H.264 video with AAC audio.')
+ check(['yuv420p','yuvj420p'].includes(v.pix_fmt)&&!v.disposition?.attached_pic&&a.profile==='LC'&&[1,2].includes(a.channels)&&['44100','48000'].includes(a.sample_rate),'Use 8-bit 4:2:0 video and mono or stereo AAC-LC at 44.1 or 48 kHz.')
+ check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
+ const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
+ check(!target||target===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
+ return {profile,encoder:v.extradata_hash&&a.extradata_hash?v.extradata_hash+a.extradata_hash:undefined,
+  frames:Number(v.nb_frames)||null,duration:+format.duration}
+}
 async function register(id,name,path,twitchId,digest,airDate,extra={}){
       const size=fs.statSync(path).size
       check(size>0&&size<=100e9,'Use a video up to 100 GB.')
@@ -404,19 +574,13 @@ async function register(id,name,path,twitchId,digest,airDate,extra={}){
         try{fs.linkSync(dir+'/'+prior.id+'.mp4',link);fs.renameSync(link,path)}
         catch{fs.rmSync(link,{force:true})}
       }
-      const {stdout}=await run('ffprobe',['-v','error','-protocol_whitelist','file','-f','mov','-show_streams','-show_data_hash','sha256','-show_format','-of','json',path],{timeout:30000})
-      const {streams,format}=JSON.parse(stdout),v=streams.find(s=>s.codec_type==='video'),a=streams.find(s=>s.codec_type==='audio')
-      check(v?.codec_name==='h264'&&a?.codec_name==='aac'&&Number(format.duration)>0,'Use H.264 video with AAC audio.')
-      check(['yuv420p','yuvj420p'].includes(v.pix_fmt)&&!v.disposition?.attached_pic&&a.profile==='LC'&&[1,2].includes(a.channels)&&['44100','48000'].includes(a.sample_rate),'Use 8-bit 4:2:0 video and mono or stereo AAC-LC at 44.1 or 48 kHz.')
-      check(streams.length===2&&streams[0]===v,'Use exactly one video track followed by one audio track.')
-      const profile=[v.width,v.height,v.avg_frame_rate,v.time_base,a.sample_rate,a.channels].join('/')
-      check(!state.videos.length||state.videos[0].profile===profile,'Match the first clip’s resolution, frame rate, time base and audio settings.')
+      const media=await recordingInfo(path,state.videos[0]?.profile)
       const entry=extra.archiveId&&archive.find(extra.archiveId)
       if(entry){
        check(!state.switchPlan&&!entry.approved,'This recording was approved or a switch is pending.')
        entry.approved=id
       }
-      state.videos.push({id,name,size,profile,encoder:v.extradata_hash&&a.extradata_hash?v.extradata_hash+a.extradata_hash:undefined,digest,...extra,frames:Number(v.nb_frames)||null,duration:+format.duration,...(twitchId?{twitchId}:{}),...(validAirDate(airDate)?{airDate}:{})})
+      state.videos.push({id,name,size,...media,digest,...extra,...(twitchId?{twitchId}:{}),...(validAirDate(airDate)?{airDate}:{})})
       // Complete a retry in the same write that adds the recording. Keep
       // pilot.last so removal cannot trigger an unsolicited second import.
       const pending=twitchId&&state.pilot?.archive?.id===twitchId?state.pilot.archive:null
@@ -461,7 +625,7 @@ async function importTwitch(twitchId,limit=vodLimit,airDate='',reviewTitle=null)
  }
  return lastTwitchImport
 }
-const files={'/':'index.html','/dashboard':'dashboard.html','/watch':'watch.html','/remote':'remote.html','/remote/pair':'pair.html','/pair.js':'pair.js','/icons.js':'icons.js','/sw.js':'sw.js','/style.css':'style.css','/remote.css':'remote.css','/manifest.webmanifest':'manifest.webmanifest','/app.js':'app.js','/dashboard.js':'dashboard.js','/watch.js':'watch.js','/remote.js':'remote.js','/channel-mode.js':'channel-mode.js','/channel-mode.css':'channel-mode.css','/dusk.png':'dusk.png','/geist.woff2':'geist.woff2','/geist-mono.woff2':'geist-mono.woff2','/mark.svg':'mark.svg'}
+const files={'/demo-project.js':'demo-project.js','/':'index.html','/dashboard':'dashboard.html','/watch':'watch.html','/remote':'remote.html','/remote/pair':'pair.html','/pair.js':'pair.js','/icons.js':'icons.js','/sw.js':'sw.js','/style.css':'style.css','/remote.css':'remote.css','/manifest.webmanifest':'manifest.webmanifest','/app.js':'app.js','/dashboard.js':'dashboard.js','/watch.js':'watch.js','/remote.js':'remote.js','/channel-mode.js':'channel-mode.js','/channel-mode.css':'channel-mode.css','/dusk.png':'dusk.png','/geist.woff2':'geist.woff2','/geist-mono.woff2':'geist-mono.woff2','/mark.svg':'mark.svg'}
 function sendFile(res,path,req){
  const size=fs.statSync(path).size
  res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2',mp4:'video/mp4',webmanifest:'application/manifest+json; charset=utf-8'})[path.split('.').pop()]||'text/plain')
@@ -502,14 +666,19 @@ function trackPlayout(final=false){
  const boundary=lastPlay!==clipPosition||remainingMs>lastRemaining+500
  lastPlay=clipPosition;lastRemaining=remainingMs
  if(positionStore&&pilot?.enabled()&&(final||boundary||gate?.due)){
-  positionStore.write(relay.state.clip,now)
+  void positionStore.write(relay.state.clip,now)
   lastWrite=now
  }
  if(!testing&&boundary){
   const key=recordingKey(video)
-  const videos=[...state.videos,...(state.shelf||[])].filter(v=>recordingKey(v)===key)
+  const videos=state.videos.filter(v=>recordingKey(v)===key)
   for(const v of videos)v.lastAiredAt=now
-  try{save({videos:videos.filter(v=>state.videos.includes(v))})}catch{note('Could not save air history. Check storage.','warning')}
+  for(const v of state.shelf||[])if(recordingKey(v)===key)v.lastAiredAt=now
+  // Invalidate older rating/caption snapshots before their next commit.
+  // The filesystem requests keep a graceful shutdown alive through fsync.
+  invalidateState()
+  try{airHistory.write(vault.serializeState(state))}catch{historyWarning()}
+  publishState({videos})
  }
 }
 let lastRemaining=0
@@ -540,53 +709,82 @@ function updateQueue(d,restore=false,proposal=null){
  check(['now','end','time'].includes(when),'Choose when to apply the queue.')
  if(when==='time'&&pilot.enabled()&&state.pilot?.recipe?.creator)throw Error('Encore may stop when you go live. Choose Now or After this clip.')
  if(when==='time'&&!restore)check(Number.isSafeInteger(d.at)&&d.at>Date.now()&&d.at<=Date.now()+7*86400000,'Choose a future time within seven days.')
- const list=proposal||state.videos.slice(),before=ids(state.videos),key=ids(list),path=temporaryPlaylist(dir,'next')
- fs.writeFileSync(path,queueFile(list),{flag:'wx'})
- let nextPosition,stage
+ return stageChange(d,when,restore,proposal)
+}
+async function stageChange(d,when,restore,proposal){
+ const list=proposal||state.videos.slice(),before=ids(state.videos),key=ids(list)
+ const reader=relay,began=reader.state.clip?.began
+ const pending=preparingQueue=new AbortController()
+ busy=true
+ let nextPosition,stage,promote,commitFailed=false
  try{
-  if(readers.size)stage=versions.stage(list,readers,path,note)
+  stage=await versions.stage(list,readers,note,pending.signal)
+  pending.signal.throwIfAborted()
+  check(!closing&&reader===relay&&(restore||jobs.length)&&!reader.state.pending&&d.review===review(),'Queue changed during preparation. Review it again.')
+  if(when==='end')check(reader.state.clip?.began===began,'The clip ended during preparation. Review the current clip and try again.')
+  if(when==='time'&&d.at<=Date.now()){
+   if(restore){stage.cleanup();return false}
+   throw Error('The switch time passed during preparation. Choose a future time.')
+  }
   const persistent=when==='time'&&(pilot.enabled()||resume&&!testing)
   if(persistent&&!restore){
    state.switchPlan={before:JSON.parse(currentQueue),after:key,at:d.at,test:testing,auto:pilot.enabled()}
    save()
   }
-  const replace=stage?(...args)=>replaceReaders(stage.entries,...args):(...args)=>relay.replace(path,...args)
-  replace(()=>{
-   check(before===ids(state.videos)&&!busy,'Queue changed during preparation.')
-   queueFile(list)
-   if(positionStore)nextPosition=bookmark(dir,state.pilot,list,runFps,note)
-   if(stage)stage.commit()
-   else fs.renameSync(path,dir+'/queue.txt')
+  const replace=stage.entries.length?(...args)=>engine.replace(stage.entries,...args):(...args)=>reader.replace(stage.path,...args)
+  replace(finalize=>{
+   commitFailed=true
+   check(!closing&&reader===relay&&before===ids(state.videos)&&!busy,'Queue changed during preparation.')
+   finalize(keys=>{
+    if(positionStore)nextPosition=bookmark(dir,state.pilot,list,runFps,note,keys,playhead)
+   },()=>{
+    if(proposal)program.commit(list,promote)
+    else if(persistent)promote()
+    if(persistent)delete state.switchPlan
+    if(proposal||persistent)invalidateState()
+   })
+   commitFailed=false
   },(ok,cancelled)=>{
    if(ok){
     activeList=list;lastPlay='';positionStore=nextPosition
     currentQueue=key
-    if(proposal)try{program.commit(list)}catch{note('Playing queue changed but could not save. Review storage before restart.','error')}
     pollCache={}
     lastGuide=undefined
-    if(!state.switchPlan&&bus?.count('public'))queueMicrotask(()=>sendGuide(audience.guide()))
+    if(proposal||persistent)publishState()
+    else if(hasViewers())queueMicrotask(()=>sendGuide(audience.guide()))
    }
    forgetPlan()
-   if(!ok){stage?.cleanup();removePlaylist(path,note)}
+   if(!ok)stage.cleanup()
    if(closing)return
    if(!ok){
     if(cancelled)return note('Planned queue change cancelled.')
+    if(commitFailed)return note('Queue switch cancelled. The previous playlist is still playing. Check the recordings and free space.','warning')
     note('Queue switch cancelled. Check matching encoders and keyframe spacing.','warning')
     return
    }
    uncache?.()
    if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,list,()=>jobs.length>0)
    note('Updated the playing queue.')
-  },{when,at:d.at,clips:list,persistent,restore})
- }catch(e){stage?.cleanup();if(!restore)forgetPlan();removePlaylist(path,note);throw e}
+  },{when,at:d.at,clips:list,persistent,restore,validate:async signal=>{
+   commitFailed=true
+   if(proposal||persistent)promote=await prepareSwitch(snapshots,()=>{
+    const draft={...state,...(proposal?program.projection(list):{})}
+    if(persistent)delete draft.switchPlan
+    return vault.serializeState(draft)
+   },signal)
+   return stage.validate(signal)
+  }})
+  return true
+ }catch(e){stage?.cleanup();if(!restore)forgetPlan();throw e}
+ finally{preparingQueue=null;busy=false}
 }
 // Keep credentials, labels and untrusted free text outside the assistant boundary.
-function diagnostics(){
+async function diagnostics(){
+ const {freeBytes}=await storageStatus(false)
  const now=Date.now()
  const age=at=>at?Math.max(0,now-at):null
  const elapsed=state.videos.reduce((sum,v)=>sum+v.duration,0)
  const bytes=state.videos.reduce((sum,v)=>sum+v.size,0)
- const freeBytes=diskFree()
  const mode=!jobs.length?'idle':testing?'test':'broadcast'
  const source=relay?.state
  const recent=events.slice(0,20).map(({at,level,message})=>{
@@ -604,8 +802,9 @@ function diagnostics(){
   else if(message==='Recording added.'||message==='Repeat added to queue.')event='queue'
   return {ageMs:age(at),event,slot:Number(message.match(/^(?:Started )?destination ([1-5])\b/)?.[1])||null}
  })
- return {app:'247',schema:1,ready:tools,twitch,mode,importing:!!importing,logSaved,
+ return {app:'247',schema:1,ready:tools,twitch,mode,importing:!!importing,logSaved:activity.saved,
   queued:state.videos.length,configured:state.outputs.length,freeBytes,playlistBytes:bytes,durationSeconds:elapsed,
+  playbackIncidents,buffer:source?.buffer,
   quality:source?.quality,liveConfigured:!!state.live,source:source?.source||(!jobs.length?'idle':state.live?'waiting':'playlist'),
   live:source?.live||'inactive',switches:source?.switches||0,sourceAgeMs:age(source?.changed),
   outputs:jobs.map(j=>({status:j.status,frame:j.frame||null,outputUs:j.outputUs||null,
@@ -620,25 +819,36 @@ function review(){
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
 }
-// Keep disk I/O off the regular 1.5 s polling path. Only the storage display
-// can reuse a sample. A full read also supplies a fresh one. Never reuse a
-// sample for admission, during a transfer or across transfer state changes.
+// A caption edit invalidates state, but must not force synchronous disk
+// reads on the next dashboard refresh. Coalesce even cold display probes.
+// Transfer changes retire the entire sample, including any late result.
+// File admission always performs its own fresh checks.
 function storageStatus(share){
- const now=performance.now(),sample=pollCache.storage
- if(share&&sample&&now-sample.at<2000){
-  if(now-sample.at>=1000&&!sample.refreshing){
-   sample.refreshing=true
-   fs.statfs(dir,(err,disk)=>{
-    if(busy||sample!==pollCache.storage||err)return
-    const fields={freeBytes:disk.bavail*disk.bsize,pausedUpload:fs.existsSync(dir+'/.upload.json')}
-    pollCache.storage={fields,at:performance.now()}
-   })
-  }
-  return sample.fields
+ const sample=storageCache,age=performance.now()-sample.at
+ const reuse=share&&sample.fields&&age<2000
+ if(reuse&&age<1000)return sample.fields
+ if(!sample.read){
+  const cacheable=!busy
+  let timer
+  const probe=Promise.all([
+   fs.promises.statfs(dir).then(d=>d.bavail*d.bsize,()=>null),
+   fs.promises.access(dir+'/.upload.json').then(()=>true,()=>false)
+  ]).then(([freeBytes,pausedUpload])=>{
+   clearTimeout(timer)
+   sample.read=null
+   if(storageCache!==sample)return {freeBytes:null,pausedUpload:false}
+   const fields={freeBytes,pausedUpload}
+   if(cacheable&&!busy){sample.fields=fields;sample.at=performance.now()}
+   return fields
+  })
+  // One deadline per probe. A slow disk must not pin dashboard progress
+  // or queue more work on every poll. Accept the result when it arrives.
+  const timeout=new Promise(resolve=>{
+   timer=setTimeout(()=>resolve({freeBytes:null,pausedUpload:storageCache===sample&&!!sample.fields?.pausedUpload}),250)
+  })
+  sample.read=Promise.race([probe,timeout])
  }
- const fields={freeBytes:diskFree(),pausedUpload:fs.existsSync(dir+'/.upload.json')}
- if(!busy)pollCache.storage={fields,at:now}
- return fields
+ return reuse?sample.fields:sample.read
 }
 // Only cache display labels. Scan and attachment authorize against fresh roots.
 let rootLabels=[],labelsExpire=0
@@ -704,7 +914,7 @@ function promote(d){
 }
 let runFps,pendingStart
 async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,subset=null,canStart=()=>true){
-    check(!pendingStart&&!closing,'Playback start unavailable.')
+    check(!pendingStart&&!closing&&!serviceGate?.locked,'Playback start unavailable.')
     let active=0
     if(subset!==null){
      check(!resume&&!test&&!scheduled&&!warm&&Array.isArray(subset)&&subset.length>0&&subset.length<state.outputs.length&&subset.every((id,i)=>id===state.outputs[i].id),'Choose the first configured outputs in order and disable automatic resume.')
@@ -713,7 +923,7 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     check(!warm||test&&!scheduled&&state.outputs.length,'Standby requires a manual local test and a configured output.')
     check(tools&&state.videos.length,'Install FFmpeg and add a clip first.')
     check(test||state.outputs.length,'Add an output first.')
-    const plan=state.switchPlan
+    const plan=state.switchPlan,requested=playlist
     if(plan&&plan.at>Date.now()){
      check(plan.auto===scheduled&&plan.test===test&&plan.after===ids(playlist)&&process.env.SHARED_READER!=='0','Scheduled playlist changed. Stop and review the queue.')
      const byId=new Map()
@@ -727,7 +937,7 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     const recipe=state.pilot?.recipe
     const remember=scheduled&&recipe?.resumePosition&&state.pilot.session
     check(!remember||process.env.SHARED_READER!=='0'&&expected>0,'Resume requires the shared reader and a known frame rate.')
-    const position=remember?bookmark(dir,state.pilot,playlist,expected,note):null
+    const position=remember?bookmark(dir,state.pilot,playlist,expected,note,undefined,playhead):null
     const saved=position?.restore()
     const first=saved?(saved.index+(saved.frame?1:0))%playlist.length:0
     const ordered=first?playlist.slice(first).concat(playlist.slice(0,first)):playlist
@@ -755,14 +965,25 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     editable=!active&&!warm&&(!scheduled||!!recipe?.continuous&&recipe.order==='playlist'&&!recipe.limit)
     testing=test
     observeIncidents=test?null:incidents(notify)
+    if(alternate||remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')
+     engine=createEngine(note,rebuildPlayback,{incidents:playbackIncidents})
     if(alternate){
      for(const {rate=0} of state.outputs)if(!readers.has(rate)){
-      readers.set(rate,createRelay(folders.get(rate)||dir,null,note,[],expected,playlist))
+      readers.set(rate,engine.reader(folders.get(rate)||dir,null,[],expected,playlist))
      }
      relay=readers.values().next().value
-    }else if(remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')relay=createRelay(dir,state.live,note,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
+    }else if(engine)relay=engine.reader(dir,state.live,state.qualityPolicy,expected,playlist,test&&!scheduled&&!warm,saved)
     if(state.switchPlan){
-     try{updateQueue({when:'time',at:plan.at,review:review()},true)}
+     try{
+      const pending=await updateQueue({when:'time',at:plan.at,review:review()},true)
+      check(!closing&&canStart(),'Playback changed during preparation. Review it again.')
+      if(pending===false){
+       // The switch fell due during validation. No sender has started.
+       // Use the same reviewed playlist as a restart after the due time.
+       stopReaders()
+       return broadcast(test,requested,scheduled,warm,subset,canStart)
+      }
+     }
      catch(e){stopReaders();throw e}
      note('Restored scheduled switch.')
     }
@@ -772,7 +993,7 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     broadcastStartedAt=test?0:Date.now()
     publish(test,expected,active?state.outputs.slice(0,active):state.outputs)
     bus?.emit('admin','state',{at:Date.now()})
-    if(bus?.count('public'))sendGuide(audience.guide())
+    if(hasViewers())sendGuide(audience.guide())
     uncache?.()
     if(process.env.READ_AHEAD!=='0')uncache=prefetch(dir,playlist,()=>jobs.length>0)
 }
@@ -780,7 +1001,8 @@ function publish(test,expected,outputs){
     const local=readers.size?[...readers.keys()].map(rate=>({name:'Local test · '+(rate||'original'),rate})):[{name:'Local test'}]
     for(const o of test?local:outputs){
       const label=test?'local test':'destination '+(jobs.length+1)
-      jobs.push(supervise(o,dir,readers.get(o.rate||0)||relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
+      const start=engine?.publish||supervise
+      jobs.push(start(o,dir,readers.get(o.rate||0)||relay,(message,level)=>note(label+' • '+message,level),j=>{jobs=jobs.filter(x=>x!==j)},releaseIfFailed,expected))
       note('Started '+label)
     }
 }
@@ -792,7 +1014,10 @@ if(!hosted){
  if(id&&secret)twitchCreds={id,secret}
  twitchAPI=id&&secret?discoverer(id,secret):null
  pilot=autopilot({state,save,note,stop,cancel:()=>controller?.abort(),play:(test,list,canStart)=>broadcast(test,list,true,false,null,canStart),
-  clearPosition:()=>{try{fs.rmSync(dir+'/playhead.json',{force:true})}catch{note('Could not remove the inactive position file.','warning')}},
+  clearPosition:()=>{
+   playhead.cancel()
+   try{fs.rmSync(dir+'/playhead.json',{force:true})}catch{note('Could not remove the inactive position file.','warning')}
+  },
   inspect:()=>({closing,busy:busy||!!state.switchPlan,running:!!jobs.length||!!pendingStart,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
   watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:importTwitch})
 }
@@ -803,7 +1028,18 @@ function isAvailable(v){
   return true
  }catch{return false}
 }
-const editorial=hosted?null:createEditorial({dir,state,save,review,isAvailable})
+const editorial=hosted?null:createEditorial({dir,state,review,isAvailable,store:{
+ ...snapshots,
+ serialize(video,fields){
+  // Do not expose pending captions to the dashboard or other saves.
+  const update=list=>list.map(v=>v===video?{...v,...fields}:v)
+  return vault.serializeState({...state,videos:update(state.videos),shelf:update(state.shelf)})
+ },
+ publish(change){
+  invalidateState()
+  publishState(change)
+ }
+}})
 const program=hosted?null:createProgram({state,save,reset:library.reset,audience,note,isAvailable,
  runtime:()=>{
   const p=playback(),position=p.clipPosition
@@ -841,7 +1077,27 @@ const server=http.createServer(async(req,res)=>{
  const isPairSurface=u=>u==='/remote/pair'||u==='/pair.js'||u==='/icons.js'||u==='/remote.css'||u==='/mark.svg'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u==='/api/remote/claim'||u==='/api/remote/poll'
  const isLoopbackPeer=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
  const isLoopbackHost=!origin&&!hosted&&isLoopbackPeer&&['localhost','127.0.0.1'].some(h=>req.headers.host===h+':'+port)
+ let tracked=false
  try{
+  if(url==='/api/maintenance'){
+   if(!post||!serviceGate||!isLoopbackHost||req.headers.origin||req.headers['x-247']!=='1'||!serviceGate.authorized(req))return json({},404)
+   let size=0
+   const chunks=[]
+   for await(const chunk of req){
+    size+=chunk.length
+    if(size>maxPatch)return json({},413)
+    chunks.push(chunk)
+   }
+   try{
+    const outcome=serviceGate.change(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+    return json(outcome,outcome.ready?200:409)
+   }catch{return json({ready:false,reason:'Maintenance request rejected.'},400)}
+  }
+  if(serviceGate&&(post||url.startsWith('/go/'))){
+   if(serviceGate.locked)return json({error:'Finishing an update. Try again shortly.'},503)
+   tracked=true
+   serviceGate.enter()
+  }
   if(origin&&req.headers.host!==new URL(origin).host)return json({},403)
   if(!origin&&!hosted&&!isLoopbackHost){
     // Zero-trust LAN / Tailscale mode when bound to 0.0.0.0:
@@ -880,6 +1136,7 @@ const server=http.createServer(async(req,res)=>{
   const expectedOrigin=origin||(req.headers.host?(req.socket.encrypted?'https://':'http://')+req.headers.host:'http://127.0.0.1:'+port)
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&reqOrigin&&reqOrigin!==expectedOrigin)))return json({},403)
   if(!hosted||!process.env.SITE_URL||url.startsWith('/api/'))res.setHeader('X-Robots-Tag','noindex, nofollow')
+  if(isLoopbackHost&&serviceGate?.serve(req,res))return
   if(desktopRevision&&!post){
     if(url==='/'||url==='/source'){
       const location=url==='/'?'/dashboard':'https://github.com/itsanderz/247ctrl/archive/'+desktopRevision+'.tar.gz'
@@ -899,10 +1156,11 @@ const server=http.createServer(async(req,res)=>{
   if(!post&&!origin&&!desktopRevision&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css','/pseo.css','/tools-pseo.js'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
   if(!hosted&&!post&&url==='/api/desk'){
+   const variants=await versions.stats()
    const p=playback(),clip=p.playout?.[p.clipPosition-1]||(!jobs.length?state.videos[0]:null)
    const delivery=desk.view(clip)
    delivery.outputs.forEach((item,i)=>{if(youtubeOutput(state.outputs[i]))item.youtube=youtubeEvents.view(item.id)})
-   return json({...delivery,...chatState(),review:review(),variants:versions.stats(),canPrepare:!busy&&(!jobs.length||editable)&&!state.switchPlan&&!relay?.state.pending,locked:!!(busy||jobs.length||pilot.enabled()),
+   return json({...delivery,...chatState(),review:review(),variants,canPrepare:!busy&&(!jobs.length||editable)&&!state.switchPlan&&!relay?.state.pending,locked:!!(busy||jobs.length||pilot.enabled()),
     preview:clip?.name||'',watching:state.pilot?.recipe?.creator||'',channels:{twitch:state.settings.chatVotingChannel,kick:state.settings.kickChatChannel,youtube:state.settings.youtubeLiveChatId}})
   }
   if(!hosted&&!post&&url==='/api/chat')return json(chatState())
@@ -942,7 +1200,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/engine.mjs','src/maintenance.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -967,7 +1225,7 @@ const server=http.createServer(async(req,res)=>{
       version:pkg.version,
       generatedAt:new Date().toISOString(),
       runtime:{node:process.version,platform:process.platform,arch:process.arch,uptimeSec:Math.round(process.uptime())},
-      diagnostics:diagnostics(),
+      diagnostics:await diagnostics(),
       chatHubStatus,
       rotatorEnabled:Boolean(state.rotator?.enabled),
       rotatorSlotsCount:(state.rotator?.slots||[]).length,
@@ -980,20 +1238,32 @@ const server=http.createServer(async(req,res)=>{
   }
   if(!hosted&&!post&&url==='/api/report'){
     res.setHeader('Content-Disposition','attachment; filename="247-health.json"')
-    return json(diagnostics())
+    return json(await diagnostics())
   }
   if(!hosted&&!post&&url==='/api/receivers')return json(receiptsLog.view())
   if(!hosted&&!post&&url==='/api/logs'){
     res.setHeader('Content-Disposition','attachment; filename="247-activity.json"')
-    return json(events)
+    return json(await activity.snapshot())
   }
   if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
-  if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(diagnostics())
+  if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(await diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
   if(!hosted&&!post&&url==='/api/events'){bus.subscribe('admin',req,res,{at:Date.now()});return}
-  if(!hosted&&!post&&url==='/api/public/events'){bus.subscribe('public',req,res,audience.guide());return}
+  if(!hosted&&!post&&url==='/api/public/events'){
+   if(hasViewers()>=bus.maxClients)return json({},503)
+   const rail=new URLSearchParams(req.url.split('?')[1]).get('rail')==='24'
+   const g=audience.guide()
+   bus.subscribe(rail?'rail':'public',req,res,rail?watchGuide(g):g)
+   return
+  }
   if(!hosted&&!post&&url==='/api/public/guide')return json(audience.guide())
-  if(!hosted&&!post&&url==='/api/public/epg')return json(audience.epg(new URLSearchParams(req.url.split('?')[1]).get('hours')==='24'))
+  if(!hosted&&!post&&url==='/api/public/epg'){
+   if(new URLSearchParams(req.url.split('?')[1]).get('hours')==='24')return json(audience.epg(true))
+   const reply=publicSchedule()
+   reply.body??=Buffer.from(JSON.stringify(reply.schedule))
+   res.writeHead(200,{'content-type':'application/json'})
+   return res.end(reply.body)
+  }
   if(!hosted&&!post&&url==='/epg.xml'){
     const guide=audience.epg(true)
     res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','X-247-Guide-Truncated':String(guide.truncated)})
@@ -1030,7 +1300,7 @@ const server=http.createServer(async(req,res)=>{
       const geo=resolveGeoDestination(slot.url,state.settings,viewerRegion)
       const dest=geo.resolvedUrl||slot.url
       if(!dest||!/^https:\/\/[^\s]+$/i.test(dest))return json({error:'Sponsor slot has no valid HTTPS destination.'},404)
-      rotator.recordClick(slotId,geo.region)
+      await rotator.recordClick(slot,geo.region)
       res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer','X-247-Region':geo.region})
       return res.end()
     }
@@ -1046,10 +1316,15 @@ const server=http.createServer(async(req,res)=>{
     const dest=geo.resolvedUrl||targetCue.url
     if(!dest||!/^https:\/\/[^\s]+$/i.test(dest))return json({error:'Drop has no valid HTTPS destination.'},404)
     if(stored){
-      stored.clicks=(Number(stored.clicks)||0)+1
-      stored.clicksByRegion??={}
-      stored.clicksByRegion[geo.region]=(Number(stored.clicksByRegion[geo.region])||0)+1
-      save({cues:owner})
+      await edits.edit(({cues})=>{
+       const list=cues[owner]?.slice()||[]
+       const index=list.findIndex(c=>c.id===cueId&&c.url===stored.url)
+       check(index>=0,'Drop link changed. Refresh the guide.')
+       const cue=list[index],region=geo.region
+       list[index]={...cue,clicks:(Number(cue.clicks)||0)+1,
+        clicksByRegion:{...cue.clicksByRegion,[region]:(Number(cue.clicksByRegion?.[region])||0)+1}}
+       return {patch:{cues:{...cues,[owner]:list}},change:{cues:owner}}
+      })
     }
     res.writeHead(302,{Location:dest,'Referrer-Policy':'no-referrer','X-247-Region':geo.region})
     return res.end()
@@ -1076,13 +1351,14 @@ const server=http.createServer(async(req,res)=>{
     return json(await checkCoopRoster(state.settings?.coopRoster||[],twitchCreds.id,twitchCreds.secret))
   }
   if(!hosted&&!post&&url==='/api/state'){
+    const revision=req.headers['x-247-library']
+    const deltas=revision&&req.headers['x-247-delta']==='1'
+    const storage=await storageStatus(deltas&&!busy)
     const youtubeCount=state.outputs.filter(o=>/^rtmps?:\/\/(?:[\w-]+\.)*youtube\.com(?::\d+)?\//i.test(o.url||'')).length
     const hasYouTube=youtubeCount>0
     const yt=hasYouTube&&jobs.length&&!testing?youtubeLifecycleStatus(broadcastStartedAt):{warning:false,message:''}
     // The opt-in dashboard clients keep their last complete library. Other
     // callers still receive a standalone snapshot including all EPG slots.
-    const revision=req.headers['x-247-library']
-    const deltas=revision&&req.headers['x-247-delta']==='1'
     const fields=deltas?library.snapshot(revision):revision===stateRevision?{}:library.snapshot()
     // Older delta clients know only the library revision. Omit configuration
     // solely when the caller confirms it has this exact saved state as well.
@@ -1099,11 +1375,12 @@ const server=http.createServer(async(req,res)=>{
      stateRevision:deltas?stateRevision:undefined,
      alerts,alertBacklog:delivery?.count||0,webhook:!!webhook,queueChanged:canUpdate(pollCache),serverTime:Date.now(),
      queueEditable:!!(editable&&relay&&!standby&&jobs.length&&!relay.state.pending&&!busy&&relay.state.backup==='ready'),
-     review:pollCache.review??=review(),...storageStatus(deltas&&!busy),resume,armed:pilot.enabled(),
+     review:pollCache.review??=review(),...storage,resume,armed:pilot.enabled(),
      standby:standby?{active:standby.active,session:standby.session,ready:promotionReady(pollCache)}:null,
+     demo:state.demo?.ids?.length===state.videos.length&&state.demo.ids.every((id,i)=>state.videos[i].id===id)?state.demo:null,
      localOBS:!origin&&bind==='127.0.0.1',watching:state.pilot?.recipe?.creator||'',
      mode:jobs.length?(testing?'test':'broadcast'):'idle',importing,twitch,lastTwitchImport,canBrowseTwitch:!!twitchCreds,
-     liveConfigured:Boolean(state.live),relay:relay?.state,jobs,events:events.slice(0,40),logSaved,tools,
+     liveConfigured:Boolean(state.live),relay:relay?.state,jobs,events:events.slice(0,40),logSaved:activity.saved,tools,
      audience:audience.guide(),activeSponsor:rotator.currentActive(),pairedRemotes:pairing.list(),
      pendingApprovals:pairing.pendingApprovals(),requireRemoteApproval:pairing.requireApproval,
      chatVoterStatus,chatHubStatus,
@@ -1115,7 +1392,13 @@ const server=http.createServer(async(req,res)=>{
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
-  if(url==='/api/chunk'||url==='/api/upload')pollCache.storage=undefined
+  if(url==='/api/demo'){
+   if(!isLoopbackHost||bind!=='127.0.0.1'||reqOrigin!==expectedOrigin)return json({},403)
+   check(!busy,'Wait for the current transfer.')
+   await importDemo(req,res)
+   return json({ok:true})
+  }
+  if(url==='/api/chunk'||url==='/api/upload')storageCache={}
   if(state.switchPlan&&['/api/chunk','/api/upload'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/chunk'){
     check(!busy,'Wait for the active transfer.')
@@ -1170,11 +1453,12 @@ const server=http.createServer(async(req,res)=>{
     const vid=String(req.headers['x-video-id']||'').trim()
     const v=state.videos.find(x=>x.id===vid)
     check(v,'Choose an episode for these captions.')
+    const revision=v.captionRevision
     req.setEncoding('utf8')
     let raw=''
     for await(const c of req){raw+=c;check(Buffer.byteLength(raw,'utf8')<=2*1024*1024,'Caption file must be under 2 MB.')}
-    check(state.videos.includes(v),'Recording changed while uploading captions.')
-    const result=saveCaptions(dir,v,raw,save)
+    check(state.videos.includes(v)&&v.captionRevision===revision,'Recording changed while uploading captions.')
+    const result=await editorial.upload(v,raw)
     note('Loaded '+result.count+' closed-caption lines.'+(result.skipped?' Check skipped blocks.':''),result.skipped?'warning':'info')
     return json(result)
   }
@@ -1209,7 +1493,7 @@ const server=http.createServer(async(req,res)=>{
    if(d.action==='listen'&&!d.enabled)setTikTok(false)
    return json({ok:true})
   }
-  if(url==='/api/program')return json({ok:true,message:program.command(d)})
+  if(url==='/api/program')return json({ok:true,message:await program.command(d)})
   if(url==='/api/archive'){
    if(d.action==='watch'&&d.login)check(twitch&&twitchCreds&&!state.pilot?.recipe?.channel,'Configure Twitch tools and clear automatic playlist discovery first.')
    if(d.action==='watch'&&!d.login){await archive.action(d);return json({ok:true})}
@@ -1228,7 +1512,7 @@ const server=http.createServer(async(req,res)=>{
   if(state.switchPlan&&['/api/transfer','/api/move','/api/repeat','/api/twitch'].includes(url))throw Error('Cancel the scheduled switch before editing the playlist.')
   if(url==='/api/transfer'){
     check(!busy,'Wait for the active transfer.')
-    pollCache.storage=undefined
+    storageCache={}
     if(d.action==='discard'){uploads.discard();return json({ok:true})}
     if(d.action==='begin')return json(uploads.begin(d))
     check(d.action==='finish','Unknown transfer action.')
@@ -1314,7 +1598,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(url==='/api/public/rate'){
     const voter=(req.socket.remoteAddress||'local')+':'+(req.headers['user-agent']||'').slice(0,32)
-    return json(audience.rate(d.stars,voter,d.videoId))
+    return json(await audience.rate(d.stars,voter,d.videoId))
   }
   if(url==='/api/public/react'){
     return json(audience.react(d.kind))
@@ -1334,37 +1618,37 @@ const server=http.createServer(async(req,res)=>{
     return json({...aff,chatSnippet:buildChatSnippet({title:d.title,network:aff.network,isAffiliate:aff.isAffiliate,watchUrl})})
   }
   if(url==='/api/cues'){
-    const v=state.videos.find(x=>x.id===d.videoId)
-    check(v,'Choose an episode for this cue.')
-    const cue=validateCue(d,state.settings)
-    state.cues[v.id]??=[]
-    check(state.cues[v.id].length<30,'Up to 30 cues per episode.')
-    state.cues[v.id].push(cue)
-    state.cues[v.id].sort((a,b)=>a.atSec-b.atSec)
-    save({cues:v.id})
+    const {v,cue}=await edits.edit(({videos,cues,settings})=>{
+     const v=videos.find(x=>x.id===d.videoId)
+     check(v,'Choose an episode for this cue.')
+     const cue=validateCue(d,settings)
+     const list=cues[v.id]||[]
+     check(list.length<30,'Up to 30 cues per episode.')
+     const updated=[...list,cue].sort((a,b)=>a.atSec-b.atSec)
+     return {patch:{cues:{...cues,[v.id]:updated}},change:{cues:v.id},value:{v,cue}}
+    })
     note('Added '+cue.type+' cue “'+cue.title+'” to '+v.name+'.')
     return json({ok:true,cue,cues:state.cues[v.id]})
   }
   if(url==='/api/cues/delete'){
-    const list=state.cues[d.videoId]
-    let removed=null
-    if(Array.isArray(list)){
-      removed=list.find(c=>c.id===d.cueId)||null
-      state.cues[d.videoId]=list.filter(c=>c.id!==d.cueId)
-    }
-    save(removed?{cues:d.videoId}:undefined)
+    const removed=await edits.edit(({cues})=>{
+     const list=cues[d.videoId]
+     const value=Array.isArray(list)&&list.find(c=>c.id===d.cueId)
+     if(!value)return {patch:{},value:null}
+     return {patch:{cues:{...cues,[d.videoId]:list.filter(c=>c.id!==d.cueId)}},change:{cues:d.videoId},value}
+    })
     return json({ok:true,removed})
   }
   if(url==='/api/cues/restore'){
-    const v=state.videos.find(x=>x.id===d.videoId)
-    check(v,'Episode not found.')
-    const cue=validateCue(d.cue,state.settings)
-    state.cues[v.id]??=[]
-    if(!state.cues[v.id].some(c=>c.id===cue.id)){
-      state.cues[v.id].push(cue)
-      state.cues[v.id].sort((a,b)=>a.atSec-b.atSec)
-    }
-    save({cues:v.id})
+    const cue=await edits.edit(({videos,cues,settings})=>{
+     const v=videos.find(x=>x.id===d.videoId)
+     check(v,'Episode not found.')
+     const cue=validateCue(d.cue,settings),list=cues[v.id]||[]
+     if(list.some(c=>c.id===cue.id))return {patch:{},value:cue}
+     check(list.length<30,'Up to 30 cues per episode.')
+     const updated=[...list,cue].sort((a,b)=>a.atSec-b.atSec)
+     return {patch:{cues:{...cues,[v.id]:updated}},change:{cues:v.id},value:cue}
+    })
     return json({ok:true,cue})
   }
   if(url==='/api/cues/pin'){
@@ -1376,44 +1660,48 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true,activeCue:pinned})
   }
   if(url==='/api/sponsors/slot'){
-    const slot=validateSponsorSlot(d,state.settings)
-    state.rotator??=defaultRotatorState()
-    check(state.rotator.slots.length<25,'Up to 25 rotating sponsor/gear slots.')
-    state.rotator.slots.push(slot)
-    save()
+    const slot=await edits.edit(({rotator,settings})=>{
+     const slot=validateSponsorSlot(d,settings)
+     check(rotator.slots.length<25,'Up to 25 rotating sponsor/gear slots.')
+     return {patch:{rotator:{...rotator,slots:[...rotator.slots,slot]}},value:slot}
+    })
     rotator.schedule()
     note('Added rotating sponsor slot “'+slot.title+'”.')
     return json({ok:true,slot,rotator:state.rotator})
   }
   if(url==='/api/sponsors/delete'){
-    state.rotator??=defaultRotatorState()
-    const removed=state.rotator.slots.find(s=>s.id===d.id)||null
-    state.rotator.slots=state.rotator.slots.filter(s=>s.id!==d.id)
-    save()
+    const removed=await edits.edit(({rotator})=>({
+     patch:{rotator:{...rotator,slots:rotator.slots.filter(s=>s.id!==d.id)}},
+     value:rotator.slots.find(s=>s.id===d.id)||null
+    }))
     rotator.schedule()
     return json({ok:true,removed,rotator:state.rotator})
   }
   if(url==='/api/sponsors/restore'){
-    state.rotator??=defaultRotatorState()
-    const slot=validateSponsorSlot(d.slot,state.settings)
-    if(!state.rotator.slots.some(s=>s.id===slot.id))state.rotator.slots.push(slot)
-    save()
+    const slot=await edits.edit(({rotator,settings})=>{
+     const slot=validateSponsorSlot(d.slot,settings)
+     if(rotator.slots.some(s=>s.id===slot.id))return {patch:{},value:slot}
+     check(rotator.slots.length<25,'Up to 25 rotating sponsor/gear slots.')
+     return {patch:{rotator:{...rotator,slots:[...rotator.slots,slot]}},value:slot}
+    })
     rotator.schedule()
     return json({ok:true,slot,rotator:state.rotator})
   }
   if(url==='/api/sponsors/config'){
-    state.rotator??=defaultRotatorState()
-    if(typeof d.enabled==='boolean')state.rotator.enabled=d.enabled
-    if(d.intervalMinutes!==undefined)state.rotator.intervalMinutes=Math.min(60,Math.max(1,Math.round(Number(d.intervalMinutes)||10)))
-    if(d.durationSec!==undefined)state.rotator.durationSec=Math.min(180,Math.max(10,Math.round(Number(d.durationSec)||30)))
-    save()
+    await edits.edit(state=>{
+     const rotator={...state.rotator}
+     if(typeof d.enabled==='boolean')rotator.enabled=d.enabled
+     if(d.intervalMinutes!==undefined)rotator.intervalMinutes=Math.min(60,Math.max(1,Math.round(Number(d.intervalMinutes)||10)))
+     if(d.durationSec!==undefined)rotator.durationSec=Math.min(180,Math.max(10,Math.round(Number(d.durationSec)||30)))
+     return {patch:{rotator}}
+    })
     rotator.schedule()
     note('Sponsor rotator '+(state.rotator.enabled?'enabled (every '+state.rotator.intervalMinutes+' min)':'paused')+'.')
     return json({ok:true,rotator:state.rotator})
   }
   if(url==='/api/sponsors/trigger'){
     audience.pinCue(null)
-    const active=rotator.trigger(d.slotId||null,d.seconds||null)
+    const active=await rotator.trigger(d.slotId||null,d.seconds||null)
     note('Triggered sponsor lower-third: '+(active?.title||'Slot'))
     return json({ok:true,activeCue:active,rotator:state.rotator})
   }
@@ -1422,8 +1710,7 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true})
   }
   if(url==='/api/epg/blocks'){
-    state.epgBlocks=validateBlocks(d.blocks)
-    save()
+    await edits.edit(()=>({patch:{epgBlocks:validateBlocks(d.blocks)}}))
     note('Updated 24-hour EPG programming blocks.')
     return json({ok:true,epg:audience.epg()})
   }
@@ -1478,16 +1765,15 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true})
   }
   if(url==='/api/settings'){
-    const validated=validateManifest({schema:'247ctrl.channel.v1',channel:{...state.settings,...d}})
-    state.settings=validated.settings
-    save()
+    await edits.edit(({settings})=>({
+     patch:{settings:validateManifest({schema:'247ctrl.channel.v1',channel:{...settings,...d}}).settings}
+    }))
     syncChatVoter()
     return json({ok:true,settings:state.settings})
   }
   if(url==='/api/manifest'){
     const parsed=validateManifest(d)
-    state.settings=parsed.settings
-    save()
+    await edits.edit(()=>({patch:{settings:parsed.settings}}))
     syncChatVoter()
     note('Imported portable channel manifest.')
     return json({ok:true,settings:state.settings})
@@ -1498,7 +1784,7 @@ const server=http.createServer(async(req,res)=>{
     return json({ok:true,poll})
   }
   if(url==='/api/audience/close')return json(program.finish(true))
-  if(url==='/api/audience/apply')return json(program.finish())
+  if(url==='/api/audience/apply')return json(await program.finish())
   if(url==='/api/output/preset'){
     check(!jobs.length&&!busy&&!pilot.enabled(),'Stop playout and pause Autopilot before adding destinations.')
     const targetUrl=buildPresetUrl(d.platform,d.streamKey)
@@ -1595,7 +1881,7 @@ const server=http.createServer(async(req,res)=>{
    relay.cancel()
    return json({ok:true})
   }
-  if(url==='/api/queue'){updateQueue(d);return json({ok:true},202)}
+  if(url==='/api/queue'){await updateQueue(d);return json({ok:true},202)}
   if(url==='/api/promote'){
     promote(d)
     return json({ok:true})
@@ -1779,13 +2065,22 @@ const server=http.createServer(async(req,res)=>{
   }else return json({},404)
   save();return json({ok:true})
  }catch(e){if(!res.headersSent)json({error:e.code?'Could not read media or save data. Check the file and disk space.':e.message},400)}
+ finally{if(tracked)serviceGate.leave()}
 })
 server.requestTimeout=6*3600*1000
 server.listen(port,bind,async()=>{
- if(!hosted)reclaimPlaylists(dir,note)
+ if(managed&&process.parentPort){
+  // The owning Electron shell may recover an unresponsive unattended
+  // service. A manual session never grants permission to go live again.
+  setInterval(()=>serviceBeat(!!(engine&&jobs.length&&pilot?.enabled()&&state.pilot?.recipe?.continuous&&!testing&&
+    !busy&&!closing&&!standby&&!importing&&!pendingStart&&!serviceGate.locked)),2000).unref()
+ }
+ if(!hosted){reclaimPlaylists(dir,note);versions.reclaim(note)}
  if(pilot){
-  const tick=()=>{try{
-   pilot.tick()
+  const tick=()=>{let started
+  try{
+   if(serviceGate?.locked)return
+   started=pilot.tick()
    if(!closing)youtubeEvents.tick()
    if(!busy&&!state.switchPlan&&!relay?.state.pending&&state.archiveWatch?.due<=Date.now())void archiveJob(archive.tick).catch(()=>note('Archive discovery failed. Check credentials and storage.','warning'))
   }catch{stop();clearInterval(interval);note('Autopilot stopped. Check workflow and disk.','error');return}
@@ -1794,10 +2089,12 @@ server.listen(port,bind,async()=>{
     const due=dueReceiver(jobs)
     if(due)sampleReceiver(due)
    }
-  }catch{note('Receiver check unavailable. Publishing continues.','warning')}}
+  }catch{note('Receiver check unavailable. Publishing continues.','warning')}
+  return started}
   const watchIncidents=setInterval(()=>{
+   if(serviceGate?.locked)return
    if(observeIncidents&&jobs.length)observeIncidents(jobs,relay?.state)
-   if(bus.count('public'))sendGuide(audience.guide(),false,true)
+   if(hasViewers())sendGuide(audience.guide(),false,true)
    trackPlayout()
    const p=playback()
    desk.tick({jobs,testing,clip:p.playout?.[p.clipPosition-1],began:relay?.state.clip?.began,live:p.source!=='playlist',fallback:!!state.live&&relay?.state.source==='playlist'})
@@ -1805,7 +2102,8 @@ server.listen(port,bind,async()=>{
   },1000)
   watchIncidents.unref()
   interval=setInterval(tick,5000)
-  tick()
+  if(state.switchPlan)await tick()
+  else tick()
  }
  if(!hosted&&resume&&state.broadcast===true&&!pilot.enabled()){
   try{await broadcast(false);note('Resumed after restart')}catch{

@@ -121,6 +121,30 @@ test('AES-256-GCM vault seals, opens, upgrades legacy plaintext, and rejects tam
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })
 
+test('Disk serialization preserves the live library and recovers every sealed field',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-serialize-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const vault=createVault(dir,''),raw={
+  live:'synthetic-live',
+  outputs:[{url:'synthetic-output',monitor:'synthetic-monitor',name:'example'}],
+  integrations:{off:null,example:{accessToken:'synthetic-access',refreshToken:'synthetic-refresh',clientSecret:'synthetic-client'}},
+  ratings:{a:{count:1,avg:2,dist:[0,1,0,0,0]}},
+  videos:Array.from({length:10000},(_,i)=>({id:String(i),name:'Item '+i}))
+ }
+ const snapshot=structuredClone(raw)
+ const json=vault.serializeState(raw)
+ assert.equal(typeof json,'string')
+ assert.ok(!json.includes('synthetic-'))
+ assert.deepEqual(raw,snapshot)
+ assert.deepEqual(createVault(dir,'').decryptState(JSON.parse(json)),snapshot)
+ const sealed=vault.encryptState(raw)
+ sealed.videos[0].name='changed'
+ sealed.ratings.a.dist[1]=0
+ assert.deepEqual(raw,snapshot)
+ raw.videos.length=0
+ assert.equal(JSON.parse(json).videos.length,10000)
+})
+
 test('Auto-Conform matches mismatched clip profile and Zero-GPU Stinger matches Clip 1',{timeout:35000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-conform-'))
  try{
@@ -744,6 +768,170 @@ test('SAM 3.1 adapter normalizes Object Multiplex tracks & interpolates spatial 
   assert.equal(tracked.tracker,'sam3.1')
   assert.equal(tracked.keyframes[0].x,0.41)
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
+})
+
+test('A full poll preserves earlier choices and releases its history for the next poll',()=>{
+ const state={videos:[{id:'a'},{id:'b'}],ratings:{}}
+ const audience=createAudience({getState:()=>state})
+ const limit=262_144
+ audience.startPoll(['a','b'])
+ for(let i=0;i<limit;i++)audience.vote(1,'viewer'+i)
+ assert.throws(()=>audience.vote(2,'newcomer'),/poll is full/)
+ assert.equal(audience.vote(1,'viewer0').totalVotes,limit)
+ for(const i of [0,4095,4096,limit-1])audience.vote(2,'viewer'+i)
+ assert.deepEqual(audience.pollView().options.map(o=>o.votes),[limit-4,4])
+ assert.equal(audience.rate(5,'newcomer').count,1)
+ audience.closePoll()
+ audience.startPoll(['a','b'])
+ assert.equal(audience.vote(2,'viewer0').totalVotes,1)
+ assert.equal(audience.vote(1,'newcomer').totalVotes,2)
+})
+
+test('Viewer and recording IDs are separate fields, even when either contains a colon',()=>{
+ const state={videos:[{id:'a'},{id:'a:b'}],ratings:{}}
+ const audience=createAudience({getState:()=>state})
+ audience.rate(5,'b:c','a')
+ audience.rate(5,'c','a:b')
+ audience.rate(1,'b:c','a')
+ assert.deepEqual(state.ratings.a.dist,[1,0,0,0,0])
+ assert.deepEqual(state.ratings['a:b'].dist,[0,0,0,0,1])
+})
+
+test('A committed rating has a single notification owner, even when delivery fails',()=>{
+ const state={videos:[{id:'a',name:'A'}],ratings:{}}
+ const events=[]
+ const audience=createAudience({
+  getState:()=>state,
+  onRateSave:id=>events.push('save '+id),
+  onRateSaved:id=>{events.push('publish '+id);throw Error('viewer unavailable')},
+  onChange:()=>events.push('change')
+ })
+ assert.throws(()=>audience.rate(4,'viewer'),/viewer unavailable/)
+ assert.equal(audience.rate(4,'viewer').count,1)
+ assert.equal(state.ratings.a.avg,4)
+ assert.deepEqual(events,['save a','publish a'])
+})
+
+test('Queued ratings retain the original episode and serialize edits against committed votes',async()=>{
+ const state={videos:[{id:'a'},{id:'b'}],ratings:{},clipPosition:1}
+ const events=[],gate=Promise.withResolvers()
+ const audience=createAudience({
+  getState:()=>state,
+  commitRating:async(id,rec,apply)=>{
+   events.push(['write',id,rec.sum])
+   await gate.promise
+   apply()
+   assert.equal(state.ratings[id],rec)
+   assert.deepEqual(events.at(-1),['publish',id,rec.sum])
+  },
+  onRateSaved:id=>events.push(['publish',id,state.ratings[id].sum])
+ })
+ const pending=[audience.rate(4,'one'),audience.rate(3,'two'),audience.rate(5,'one'),audience.rate(5,'one')]
+ state.clipPosition=2
+ pending.push(audience.rate(2,'one'))
+ await Promise.resolve()
+ assert.deepEqual(state.ratings,{})
+ assert.deepEqual(events,[['write','a',4]])
+ gate.resolve()
+ const results=await Promise.all(pending)
+ assert.deepEqual(results.map(r=>[r.videoId,r.sum,r.count]),[['a',4,1],['a',7,2],['a',8,2],['a',8,2],['b',2,1]])
+ assert.deepEqual(state.ratings.a,{sum:8,count:2,avg:4,dist:[0,0,1,0,1]})
+ assert.equal(events.length,8)
+})
+
+test('Failed rating writes can retry and delayed notifications cannot roll back or double count',async()=>{
+ const state={videos:[{id:'a'}],ratings:{}}
+ let writes=0,late
+ const audience=createAudience({
+  getState:()=>state,
+  commitRating:async(id,rec,apply)=>{
+   writes++
+   if(writes===1){late=apply;throw Error('disk full')}
+   if(writes===3){
+    assert.notEqual(rec.dist,state.ratings.a.dist)
+    assert.deepEqual(state.ratings.a.dist,[0,0,0,1,0])
+    throw Error('write failed')
+   }
+   apply()
+   await new Promise(resolve=>setImmediate(resolve))
+  },
+  onRateSaved:()=>{
+   if(writes===2)throw Error('notification failed')
+   return Promise.reject(Error('delivery failed'))
+  }
+ })
+ await assert.rejects(audience.rate(4,'one'),/disk full/)
+ assert.deepEqual(state.ratings,{})
+ assert.throws(late,/no longer pending/)
+ await assert.rejects(audience.rate(4,'one'),/notification failed/)
+ assert.equal((await audience.rate(4,'one')).count,1)
+ await assert.rejects(audience.rate(1,'one'),/write failed/)
+ assert.deepEqual(state.ratings.a,{sum:4,count:1,avg:4,dist:[0,0,0,1,0]})
+ await assert.rejects(audience.rate(1,'one'),/delivery failed/)
+ assert.equal((await audience.rate(1,'one')).avg,1)
+ assert.equal(writes,4)
+ assert.deepEqual(state.ratings.a,{sum:1,count:1,avg:1,dist:[1,0,0,0,0]})
+})
+
+test('A stalled rating writer bounds pending requests and skips removed episodes on recovery',async()=>{
+ const state={videos:[{id:'a'},{id:'b'}],ratings:{}}
+ const gate=Promise.withResolvers()
+ const audience=createAudience({
+  getState:()=>state,
+  commitRating:async(id,rec,apply)=>{await gate.promise;apply()}
+ })
+ const first=audience.rate(5,'one','a')
+ const removed=assert.rejects(audience.rate(3,'two','b'),/no longer available/)
+ const rest=Array.from({length:30},(_,i)=>audience.rate(2,'fan'+i,'a'))
+ assert.throws(()=>audience.rate(2,'overflow','a'),/busy/)
+ state.videos.pop()
+ gate.resolve()
+ await Promise.all([first,removed,...rest])
+ assert.equal(state.ratings.b,undefined)
+ assert.equal((await audience.rate(2,'overflow','a')).count,32)
+})
+
+test('Failed new and edited ratings can be retried and survive a server restart',{timeout:20000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-rating-'))
+ const file=path.join(dir,'state.json'),base='http://127.0.0.1:33772/api/'
+ const videos=['a','b'].map(id=>({id,name:id,duration:60}))
+ fs.writeFileSync(file,JSON.stringify({videos,outputs:[]}))
+ let server
+ async function stop(){
+  if(server?.exitCode===null&&server.kill())await once(server,'exit')
+ }
+ t.after(async()=>{await stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:5})})
+ async function start(){
+  server=spawn(process.execPath,['server.js'],{stdio:['ignore','pipe','inherit'],env:{
+   ...process.env,DATA_DIR:dir,BIND:'127.0.0.1',PORT:'33772',SITE_ONLY:'0',PUBLIC_ORIGIN:'',ADMIN_DIGEST:'',
+   NO_BROWSER:'1',RESUME_BROADCAST:'0',ALERT_WEBHOOK_URL:'',MEDIA_LIBRARY_DIRS:''
+  }})
+  await once(server.stdout,'data',{signal:AbortSignal.timeout(5000)})
+ }
+ const ratings=async()=> (await (await fetch(base+'state')).json()).ratings
+ async function vote(videoId,stars,status=200){
+  const r=await fetch(base+'public/rate',{method:'POST',headers:{'X-247':'1'},body:JSON.stringify({videoId,stars})})
+  assert.equal(r.status,status)
+  await r.json()
+ }
+ await start()
+ await vote('b',2)
+ const original={b:{sum:2,count:1,avg:2,dist:[0,1,0,0,0]}}
+ // Fail publication even when each request uses a unique staging name.
+ fs.renameSync(file,file+'.backup')
+ fs.mkdirSync(file)
+ for(const {id} of videos)await vote(id,4,400)
+ assert.deepEqual(await ratings(),original)
+ assert.deepEqual(JSON.parse(fs.readFileSync(file+'.backup')).ratings,original)
+ assert.ok(!fs.readdirSync(dir).some(name=>name.startsWith('state.json.rating-')))
+ fs.rmdirSync(file)
+ fs.renameSync(file+'.backup',file)
+ for(const {id} of videos)await vote(id,4)
+ const expected={sum:4,count:1,avg:4,dist:[0,0,0,1,0]}
+ assert.deepEqual(await ratings(),{a:expected,b:expected})
+ await stop()
+ await start()
+ assert.deepEqual(await ratings(),{a:expected,b:expected})
 })
 
 test('Dashboard library deltas reconstruct missed edits and recover after a failed save',{timeout:20000},async t=>{

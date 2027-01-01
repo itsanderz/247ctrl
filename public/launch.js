@@ -4,13 +4,13 @@ launch.innerHTML=`
 <section aria-label="Channel readiness">
 <div><strong id="step"></strong><p id="why"></p></div>
 <div class="launchActions">
-<button id="sample" class="primary">Try a private demo</button>
+<button id="sample" class="primary">Play sample video</button>
 <button id="nextStep"></button>
 <a id="protect" href="#shield">Protect a live feed ↗</a>
 </div>
 </section>
 <dialog id="demoPlayer" aria-labelledby="demoLabel">
-<h2 id="demoLabel">Private rehearsal</h2><p id="demoResult" role="status"></p>
+<h2 id="demoLabel">Private preview</h2><p id="demoResult" role="status"></p>
 <video controls muted loop playsinline hidden></video>
 <div class="launchActions"><form method="dialog"><button>Done</button></form>
 <button class="primary" id="demoAdd" hidden>Add your first video</button></div></dialog>
@@ -156,7 +156,7 @@ document.querySelector('#sample').onclick=async()=>{
   if(!dialog.open)return
   video.src=URL.createObjectURL(new Blob([Uint8Array.from(atob(result.clip),c=>c.charCodeAt(0))],{type:'video/mp4'}))
   video.hidden=false
-  $('#demoResult').textContent='Your server checked the clip twice. Unmute to hear the test tone. This private demo won’t appear in your playlist.'
+  $('#demoResult').textContent='Your server checked the clip twice. Unmute to hear the test tone. This sample won’t appear in your playlist.'
   $('#demoAdd').hidden=false
   video.muted=true
   video.play().catch(()=>{})

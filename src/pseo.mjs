@@ -8,7 +8,7 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 // Comparison data, read by both the HTML pages and llms.txt.
 // Keep list prices in the vendor's currency and link the exact pages checked.
 const checked='2026-12-31'
-const localPrice='No software subscription. Budget for the host, storage, transfer and power.'
+const localPrice='All 247ctrl features are free. Budget separately for hosting, storage, data transfer and power.'
 const outputs='One program sent to up to five destinations. Each uses outbound bandwidth.'
 const encore='Encore stops a separate replay channel when the main Twitch channel is live or its status is unknown. After two offline checks an unchanged queue can resume near its saved keyframe if enabled.'
 const imports='Newly armed workflows check the latest public Twitch archive. Both automatic and manual imports allow up to 100 GB per authorized recording, subject to free space.'
@@ -184,7 +184,7 @@ export const COMPARISONS=[
    ['Monthly cost',localPrice,'Start $49 with 35 GB. Start+ $99 with 75 GB. Pro+ $169 with 150 GB.'],
    ['Concurrent programs','One running program per instance. Start separate instances for simultaneous independent shows.','Start includes one HD stream, Start+ four HD or one 4K, and Pro+ eight HD or two 4K.'],
    ['Video preparation','Check compatibility and use local FFmpeg conversion for mismatched clips.','Video converter and scheduled playlists on the listed plans.'],
-   ['Trial','Use Try private demo for a local sample or Test privately with your own playlist.','Seven days for one HD stream with 20 GB, up to 15 files and a watermark.']
+   ['Trial','The full app is free with no time limit. Choose Play sample video or use Test privately for your playlist.','Seven days for one HD stream with 20 GB, up to 15 files and a watermark.']
   ],
   faqs:[['Do five 247ctrl outputs equal five independent shows?','The five outputs can carry the same program. For five different schedules, compare the total resources of separate instances with a plan that covers five simultaneous programs.']],
   sources:[['Gyre plans and trial limits','https://gyre.pro/pricing']]
@@ -248,7 +248,7 @@ export const SELF_HOST_GUIDES=[
    'Click Deploy on Railway below to instantiate 247ctrl directly from GitHub with Dockerfile + deploy/railway.json.',
    'Attach a persistent volume mounted to /data so your encrypted vault, playlist, and EPG survive restarts.',
    'Set PUBLIC_ORIGIN and ADMIN_DIGEST (or use private networking / Tailscale) before adding Twitch or YouTube stream keys.',
-   'Open Mission Control and select Try private demo for a sample clip. Add your stream key when you’re ready to go live.'
+   'Open Mission Control and select Play sample video. Add your stream key when you’re ready to go live.'
   ]
  },
  {
@@ -290,7 +290,7 @@ export const SELF_HOST_GUIDES=[
    'Launch an Ubuntu 24.04 Cloud Compute instance in the region closest to your Twitch/YouTube ingest.',
    'Run curl -fsSL https://raw.githubusercontent.com/itsanderz/247ctrl/main/install.sh | bash',
    'Verify FFmpeg, yt-dlp, and disk space with node bin/247.mjs doctor.',
-   'Preview your playlist privately. Add your stream key when you’re ready to go live.'
+   'Try your videos in this browser. Nothing is uploaded or broadcast.'
   ]
  },
  {
@@ -329,7 +329,7 @@ export const SELF_HOST_GUIDES=[
   steps:[
    'Clone the repository or download the source tarball from /source.',
    'Run docker compose up -d --build --wait (includes Node 22, FFmpeg, ffprobe, and yt-dlp pre-installed).',
-   'Open http://127.0.0.1:3247/dashboard and select Try private demo to play a sample clip.'
+   'Open http://127.0.0.1:3247/dashboard and select Play sample video.'
   ]
  }
 ]
@@ -527,23 +527,23 @@ export const FREE_TOOLS=[
  {
   slug:'amazon-disclosure-checker',
   path:'/tools/amazon-disclosure-checker',
-  badge:'Free Compliance Linter',
+  badge:'Free checker',
   title:'Amazon Associates & FTC Livestream Disclosure Checker',
-  desc:'Test your Twitch & YouTube affiliate drop copy for Amazon Associates TOS ban traps, preview 9-region Geo OneLink URLs, and copy FTC-compliant #ad chat commands.'
+  desc:'Review your chat message, preview regional links and copy a suggested disclosure.'
  },
  {
   slug:'obs-safe-zone-preview',
   path:'/tools/obs-safe-zone-preview',
   badge:'Free OBS Tool',
   title:'Twitch & YouTube OBS Overlay Safe-Zone Visualizer',
-  desc:'Preview exact Twitch hover-bar and YouTube bottom seek-bar occlusion zones at 1080p, 1440p, and 4K, and copy your safe-zone OBS Browser Source URL.'
+  desc:'Check where player controls might cover your video on Twitch and YouTube.'
  },
  {
   slug:'obs-countdown',
   path:'/tools/obs-countdown',
   badge:'Free OBS Overlay',
   title:'Free Transparent OBS Countdown Timer Builder',
-  desc:'Design and download a zero-login, offline HTML countdown overlay for OBS Studio in seconds.'
+  desc:'Make a countdown timer for OBS Studio that works offline.'
  },
  {
   slug:'channel',
@@ -606,9 +606,9 @@ function wrapPage({title,desc,body,crumbs,faqs,extraType,extraFields,script='',p
     +`<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="247ctrl"><meta name="twitter:card" content="summary_large_image">`
     +`<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>`
     +(script?`<script defer src="${script}"></script>`:'')
-   const header=`<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><nav class="pNav" aria-label="Explore"><a href="/compare">Compare</a><a href="/self-host">Self-host</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Fixes</a><a href="/docs">Docs</a></nav><div class="row"><a class="button small primary" href="/deploy">Compare hosts</a></div></div></header>`
-   const footer=`<footer class="wrap pFoot"><div><a href="/">247ctrl</a><a href="/compare">Comparisons</a><a href="/self-host">Self-hosting guides</a><a href="/use-cases">Use Cases</a><a href="/tools">Free Tools</a><a href="/fix">Troubleshooting</a><a href="/community">Updates &amp; Bugs</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI 3.1</a></div><div><a href="${SUPPORT_LINKS.coffee}" target="_blank" rel="noopener">Buy Me a Coffee ↗</a><a href="${SUPPORT_LINKS.twitch}" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="${REPO}" target="_blank" rel="noopener">GitHub ↗</a></div></footer>`
-   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Open source · AGPL-3.0</span><h2>Ready to own your 24/7 Twitch &amp; YouTube channel?</h2><p>Preview your playlist privately. Add your stream key when you’re ready to go live.</p></div><div class="pCtaBtns"><a class="button primary" href="/#launch-wizard">Set up your channel →</a><a class="button" href="/deploy">Compare server options ↗</a><a class="button" href="/setup/assistant">Set up with AI</a></div></section></main>${footer}</body></html>`
+   const header=`<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><nav class="pNav" aria-label="Explore"><a href="/compare">Compare</a><a href="/self-host">Self-host</a><a href="/use-cases">Channel ideas</a><a href="/tools">Free tools</a><a href="/fix">Fixes</a><a href="/docs">Docs</a></nav><div class="row"><a class="button small primary" href="/deploy">Compare servers</a></div></div></header>`
+   const footer=`<footer class="wrap pFoot"><div><a href="/">247ctrl</a><a href="/guides">Guides</a><a href="/compare">Comparisons</a><a href="/self-host">Self-hosting guides</a><a href="/use-cases">Channel ideas</a><a href="/tools">Free tools</a><a href="/fix">Troubleshooting</a><a href="/community">Community &amp; feedback</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI 3.1</a></div><div><a href="${SUPPORT_LINKS.coffee}" target="_blank" rel="noopener">Buy Me a Coffee ↗</a><a href="${SUPPORT_LINKS.twitch}" target="_blank" rel="noopener">Twitch (draebob) ↗</a><a href="${REPO}" target="_blank" rel="noopener">GitHub ↗</a></div></footer>`
+   return `<!doctype html><html lang="en"><head>${meta}</head><body class="pBody">${header}<main class="wrap pMain">${breadcrumbHtml(crumbs)}${body}${faqHtml(faqs)}<section class="pCta"><div><span class="eyebrow">Free and open source · AGPL-3.0</span><h2>Ready to start your channel?</h2><p>Try your videos in this browser. Nothing is uploaded or broadcast.</p></div><div class="pCtaBtns"><a class="button primary" href="/#heroStation">Try in browser</a><a class="button" href="/#launch-wizard">Set up your channel →</a><a class="button" href="/deploy">Compare server options ↗</a><a class="button" href="/setup/assistant">Set up with AI</a></div></section></main>${footer}</body></html>`
   }
  }
 }
@@ -658,11 +658,11 @@ export function buildPseoPages(){
   desc:'Step-by-step guides for running 247ctrl on Hetzner, Railway, DigitalOcean, Hostinger, Vultr, Render, Coolify, and Docker.',
   crumbs:[['Home','/'],['Self-Host Guides','/self-host']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">Deploy Anywhere · Zero Lock-In</div><h1>Self-Host 247ctrl on Any Cloud or VPS.</h1><p class="pLead">247ctrl software is free forever (AGPL-3.0) with zero npm dependencies. Pick your preferred hosting provider below for traffic estimates, server requirements and setup instructions.</p>
-  <div class="pCmdBox"><span>Universal 1-line Linux / macOS installer:</span><code>${esc(ONE_LINE_INSTALL)}</code><a href="/install.sh" target="_blank" rel="noopener">Inspect script ↗</a></div>
+  body:`<div class="eyebrow">Server setup</div><h1>Run 247ctrl on your own server</h1><p class="pLead">Every 247ctrl feature is free and open source. If you rent a server, you pay the provider directly. Choose a provider for traffic estimates, server requirements and setup instructions.</p>
+  <div class="pCmdBox"><span>Install from a terminal on Linux or macOS</span><code>${esc(ONE_LINE_INSTALL)}</code><a href="/install.sh" target="_blank" rel="noopener">View installer script ↗</a></div>
   <div class="pGrid">${SELF_HOST_GUIDES.map(g=>{
    const p=byId[g.providerId]
-   return `<a class="pCard" href="/self-host/${g.slug}"><span class="pTag">${esc(p?.badge||'Self-Host')}</span><h3>${esc(g.title)}</h3><p>${esc(p?.highlight||g.recommended)}</p><em>Read deploy guide →</em></a>`
+   return `<a class="pCard" href="/self-host/${g.slug}"><span class="pTag">${esc(p?.badge||'Self-Host')}</span><h2>${esc(g.title)}</h2><p>${esc(p?.highlight||g.recommended)}</p><em>Read setup guide →</em></a>`
   }).join('')}</div>`
  }))
 
@@ -674,7 +674,7 @@ export function buildPseoPages(){
    ['Are my Twitch and YouTube stream keys safe on a self-hosted server?','Yes. 247ctrl encrypts every stream key at rest with AES-256-GCM (data/.vault.key, mode 0600) and never prints keys in logs, manifests, /watch, or MCP diagnostics.']
   ]
   const relAttr=p?.isAffiliate?'noopener noreferrer sponsored':'noopener noreferrer'
-  const deployHref=p?.deployUrl||'/deploy'
+  const deployHref=p?.deployUrl?.startsWith('#')?'/deploy'+p.deployUrl:p?.deployUrl||'/deploy'
   const isExt=/^https:\/\//.test(deployHref)
   pages.push(wrapPage({
    path:'/self-host/'+g.slug,
@@ -684,11 +684,11 @@ export function buildPseoPages(){
    faqs,
    extraType:'HowTo',
    extraFields:{step:g.steps.map((text,i)=>({'@type':'HowToStep',position:i+1,text}))},
-   body:`<div class="eyebrow">Self-Host Playbook · ${esc(p?.badge||'Cloud')}</div><h1>${esc(g.title)}</h1><p class="pLead">${esc(g.desc)}</p>
-   <div class="pCalloutGrid"><div class="pBox good"><strong>Recommended instance</strong><p>${esc(g.recommended)}</p></div><div class="pBox"><strong>24/7 Egress &amp; bandwidth math</strong><p>${esc(g.egressNote)}</p></div></div>
-   <div class="pActionStrip"><a class="button primary" href="${esc(deployHref)}"${isExt?` target="_blank" rel="${relAttr}"`:''}>${esc(p?.cta||'Open Deploy Hub')} ↗</a><a class="button" href="/tools/bandwidth-calculator">Verify bandwidth math</a><a class="button" href="/deploy">All 7 Cloud Providers</a>${p?.isAffiliate&&p?.disclosure?`<span class="pAffPill">${esc(p.disclosure)}</span>`:''}</div>
+   body:`<div class="eyebrow">Server setup · ${esc(p?.badge||'Cloud')}</div><h1>${esc(g.title)}</h1><p class="pLead">${esc(g.desc)}</p>
+   <div class="pCalloutGrid"><div class="pBox good"><strong>Recommended server</strong><p>${esc(g.recommended)}</p></div><div class="pBox"><strong>Monthly data use</strong><p>${esc(g.egressNote)}</p></div></div>
+   <div class="pActionStrip"><a class="button primary" href="${esc(deployHref)}"${isExt?` target="_blank" rel="${relAttr}"`:''}>${esc(p?.cta||'Server setup')} ↗</a><a class="button" href="/tools/bandwidth-calculator">Estimate data use</a><a class="button" href="/deploy">Compare providers</a>${p?.isAffiliate&&p?.disclosure?`<span class="pAffPill">${esc(p.disclosure)}</span>`:''}</div>
    <section class="pSection"><h2>Step-by-step setup</h2><ol class="pSteps">${g.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>
-   <div class="pCmdBox"><span>1-line installer (Ubuntu / Debian / macOS):</span><code>${esc(ONE_LINE_INSTALL)}</code><a href="/install.sh" target="_blank" rel="noopener">Audit script ↗</a></div>
+   <div class="pCmdBox"><span>1-line installer (Ubuntu / Debian / macOS):</span><code>${esc(ONE_LINE_INSTALL)}</code><a href="/install.sh" target="_blank" rel="noopener">View installer script ↗</a></div>
    <section class="pSection"><h2>Other hosting guides</h2><div class="pGrid">${SELF_HOST_GUIDES.filter(x=>x.slug!==g.slug).slice(0,3).map(o=>`<a class="pCard" href="/self-host/${o.slug}"><h3>${esc(o.title)}</h3><em>Read guide →</em></a>`).join('')}</div></section>`
   }))
  }
@@ -700,8 +700,8 @@ export function buildPseoPages(){
   desc:'Blueprints for running 24/7 Lo-Fi radio, podcast reruns, gaming VOD marathons, IRL failover shields, Amazon live shopping drops, and Co-Op creator networks.',
   crumbs:[['Home','/'],['Use Cases','/use-cases']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">Creator Playbooks · Twitch &amp; YouTube</div><h1>Built for Every 24/7 Broadcast Format.</h1><p class="pLead">Exact bitrate profiles, 24-hour EPG block blueprints, platform disclosure rules, and affiliate monetization strategies for every creator niche.</p>
-  <div class="pGrid">${USE_CASES.map(u=>`<a class="pCard" href="/use-cases/${u.slug}"><span class="pTag">${esc(u.tag)}</span><h3>${esc(u.title)}</h3><p>${esc(u.desc)}</p><em>Open playbook →</em></a>`).join('')}</div>`
+  body:`<div class="eyebrow">Twitch and YouTube</div><h1>Ideas for your channel</h1><p class="pLead">Pick a format to explore sample schedules, video settings and ways to tell viewers when they’re watching a replay.</p>
+  <div class="pGrid">${USE_CASES.map(u=>`<a class="pCard" href="/use-cases/${u.slug}"><span class="pTag">${esc(u.tag)}</span><h2>${esc(u.title)}</h2><p>${esc(u.desc)}</p><em>Read guide →</em></a>`).join('')}</div>`
  }))
 
  // SPOKES: /use-cases/:slug
@@ -713,22 +713,22 @@ export function buildPseoPages(){
    crumbs:[['Home','/'],['Use Cases','/use-cases'],[u.tag,'/use-cases/'+u.slug]],
    faqs:u.faqs,
    extraType:'TechArticle',
-   body:`<div class="eyebrow">Creator Playbook · ${esc(u.tag)}</div><h1>${esc(u.title)}</h1><p class="pLead">${esc(u.desc)}</p>
-   <div class="pCalloutGrid"><div class="pBox"><strong>Recommended video &amp; audio profile</strong><p>${esc(u.profile)}</p></div><div class="pBox"><strong>24-hour EPG programming tip</strong><p>${esc(u.epgTip)}</p></div><div class="pBox good"><strong>Monetization &amp; sponsor angle</strong><p>${esc(u.monetization)}</p></div></div>
-   <section class="pSection"><h2>Launch blueprint</h2><ol class="pSteps">${u.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>
-   <div class="pCross"><span>Free tools for this format:</span><a href="/tools/bandwidth-calculator">Bandwidth calculator →</a><a href="/tools/amazon-disclosure-checker">Amazon #ad linter →</a><a href="/tools/obs-safe-zone-preview">Twitch &amp; YouTube OBS safe zones →</a></div>`
+   body:`<div class="eyebrow">Channel ideas · ${esc(u.tag)}</div><h1>${esc(u.title)}</h1><p class="pLead">${esc(u.desc)}</p>
+   <div class="pCalloutGrid"><div class="pBox"><strong>Picture and sound settings</strong><p>${esc(u.profile)}</p></div><div class="pBox"><strong>Planning your schedule</strong><p>${esc(u.epgTip)}</p></div><div class="pBox good"><strong>Sponsorship ideas</strong><p>${esc(u.monetization)}</p></div></div>
+   <section class="pSection"><h2>How to get started</h2><ol class="pSteps">${u.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>
+   <div class="pCross"><span>Free tools for this format:</span><a href="/tools/bandwidth-calculator">Bandwidth calculator →</a><a href="/tools/amazon-disclosure-checker">Check affiliate disclosures →</a><a href="/tools/obs-safe-zone-preview">Twitch &amp; YouTube OBS safe zones →</a></div>`
   }))
  }
 
  // HUB 4: /fix
  pages.push(wrapPage({
   path:'/fix',
-  title:'24/7 Twitch & YouTube Streaming Troubleshooting Guides',
+  title:'24/7 Twitch & YouTube Streaming Troubleshootings',
   desc:'Fix YouTube’s 12-hour archive limit, frozen OBS video frames, Twitch rerun compliance, FFmpeg concat codec mismatches, and 24/7 stream disconnects.',
   crumbs:[['Home','/'],['Troubleshooting','/fix']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">Engineering Fixes · Real Root Causes</div><h1>Fix Every 24/7 Streaming Failure Mode.</h1><p class="pLead">Concise, engineering-backed guides to solving the exact failures that break DIY FFmpeg scripts and brittle 24/7 loops.</p>
-  <div class="pGrid">${FIX_GUIDES.map(f=>`<a class="pCard" href="/fix/${f.slug}"><h3>${esc(f.title)}</h3><p>${esc(f.desc)}</p><em>Read fix →</em></a>`).join('')}</div>`
+  body:`<div class="eyebrow">Troubleshooting</div><h1>Get your stream back on track</h1><p class="pLead">Choose the problem you’re seeing to find out what may be causing it and what to try first.</p>
+  <div class="pGrid">${FIX_GUIDES.map(f=>`<a class="pCard" href="/fix/${f.slug}"><h2>${esc(f.title)}</h2><p>${esc(f.desc)}</p><em>Read fix →</em></a>`).join('')}</div>`
  }))
 
  // SPOKES: /fix/:slug
@@ -741,10 +741,10 @@ export function buildPseoPages(){
    faqs:f.faqs,
    extraType:'HowTo',
    extraFields:{step:f.fixes.map((text,i)=>({'@type':'HowToStep',position:i+1,text}))},
-   body:`<div class="eyebrow">Troubleshooting Guide</div><h1>${esc(f.title)}</h1><p class="pLead">${esc(f.desc)}</p>
-   <div class="pBox"><strong>Root cause</strong><p>${esc(f.cause)}</p></div>
-   <section class="pSection"><h2>How to fix it permanently</h2><ol class="pSteps">${f.fixes.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>
-   <div class="pCross"><span>Also helpful:</span><a href="/community#known-bugs">Active known issues &amp; workarounds →</a><a href="/docs#shield-rehearsal">Rehearse Shield privately →</a></div>`
+   body:`<div class="eyebrow">Troubleshooting</div><h1>${esc(f.title)}</h1><p class="pLead">${esc(f.desc)}</p>
+   <div class="pBox"><strong>Why it happens</strong><p>${esc(f.cause)}</p></div>
+   <section class="pSection"><h2>What to try</h2><ol class="pSteps">${f.fixes.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></section>
+   <div class="pCross"><span>Also helpful:</span><a href="/community#known-bugs">Known issues and workarounds →</a><a href="/docs#shield-rehearsal">Test your backup →</a></div>`
   }))
  }
 
@@ -755,8 +755,8 @@ export function buildPseoPages(){
   desc:'Free browser tools for 24/7 streamers: Bandwidth & Egress Calculator, Amazon Associates FTC Disclosure Checker, OBS Safe-Zone Visualizer, Transparent OBS Countdown, and Static Channel Builder.',
   crumbs:[['Home','/'],['Free Tools','/tools']],
   extraType:'CollectionPage',
-  body:`<div class="eyebrow">100% Free · Zero Login · Runs in Your Browser</div><h1>Free Creator Micro-Tools.</h1><p class="pLead">Built for Twitch and YouTube broadcasters. Every tool runs locally in your browser with zero accounts, zero watermarks, and zero tracking.</p>
-  <div class="pGrid">${FREE_TOOLS.map(t=>`<a class="pCard" href="${t.path}"><span class="pTag">${esc(t.badge)}</span><h3>${esc(t.title)}</h3><p>${esc(t.desc)}</p><em>Open tool →</em></a>`).join('')}</div>`
+  body:`<div class="eyebrow">No account needed</div><h1>Free tools for streamers</h1><p class="pLead">Plan your stream, check your layout or make a countdown. These tools run right in your browser.</p>
+  <div class="pGrid">${FREE_TOOLS.map(t=>`<a class="pCard" href="${t.path}"><span class="pTag">${esc(t.badge)}</span><h2>${esc(t.title)}</h2><p>${esc(t.desc)}</p><em>Open tool →</em></a>`).join('')}</div>`
  }))
 
  // FREE INTERACTIVE MICRO-TOOL 1: /tools/bandwidth-calculator
@@ -774,7 +774,7 @@ export function buildPseoPages(){
    ['How are storage and traffic calculated?','Add the audio and video bitrates in Mbps. Multiply by 0.45 and the library hours for decimal GB. For 30 days of continuous traffic, multiply the combined rate by 0.324 and the destination count for decimal TB.'],
    ['What belongs in the cost comparison?','Compare the same number of programs, destinations, hours and active storage. Include taxes and add-ons on both sides. The annual estimate repeats the monthly amounts twelve times. It excludes one-time purchases unless you spread them across your monthly costs.']
   ],
-  body:`<div class="eyebrow">Free tool · Calculated in your browser</div><h1>24/7 stream cost calculator</h1><p class="pLead">Size a library and an uplink for one continuous program. Enter your own monthly costs to compare self-hosting with a managed plan.</p>
+  body:`<div class="eyebrow">Free tool · Calculated in your browser</div><h1>24/7 stream cost calculator</h1><p class="pLead">Estimate how much storage and upload speed you need for one nonstop stream. Enter your own monthly costs to compare self-hosting with a managed plan.</p>
   <section class="toolPanel" id="bwTool" aria-label="Channel size and cost">
    <div class="toolInputs">
     <label><span>Library length <strong id="bwHoursOut">120 hrs</strong></span><input type="range" id="bwHours" min="1" max="600" step="1" value="120"></label>
@@ -818,7 +818,7 @@ export function buildPseoPages(){
    ['Why can saying "use my link to support the stream at no extra cost" violate Amazon Associates rules?','Amazon Associates Operating Agreement prohibits incentivizing clicks or framing affiliate links as donations/tips. Use neutral language like "Check current price on Amazon" alongside a proximate #ad or (Paid link) badge and the statutory statement.'],
    ['What statutory notice does Amazon Associates require?','Amazon requires the exact statement: "As an Amazon Associate I earn from qualifying purchases." clearly visible on the page or channel panel alongside proximate link-level disclosure.']
   ],
-  body:`<div class="eyebrow">Free Compliance Tool · Zero Data Sent</div><h1>Amazon Associates &amp; FTC Livestream Disclosure Checker.</h1><p class="pLead">Audit your stream drop text or Twitch/YouTube chat command for Amazon Associates ban traps, auto-inject your US + regional OneLink tags, and generate compliant copy in one click.</p>
+  body:`<div class="eyebrow">Free tool · Runs in your browser</div><h1>Check your Amazon affiliate message</h1><p class="pLead">Check a chat message for common wording issues and preview your regional links. Review the suggested wording before sharing it.</p>
   <section class="toolPanel" id="affTool">
    <div class="toolFormGrid">
     <label>Product title<input id="afTitle" value="Shure SM7B Dynamic Microphone" maxlength="80"></label>
@@ -826,15 +826,15 @@ export function buildPseoPages(){
     <label>Your US Amazon Associate tag<input id="afTag" value="mychannel-20" maxlength="40"></label>
     <label>Optional regional tags (UK, DE, CA, JP)<input id="afGeo" value="UK=mychannel-21, DE=mychannelde-21, CA=mychannel-20" maxlength="160"></label>
    </div>
-   <label class="fullField">Your stream callout / chat message text<textarea id="afNote" rows="2">Check out my mic to support the stream at no extra cost!</textarea></label>
+   <label class="fullField">Your chat message<textarea id="afNote" rows="2">Check out my mic to support the stream at no extra cost!</textarea></label>
    <div id="afVerdict" class="tVerdict" role="status" aria-live="polite"></div>
    <div class="tOutputBox">
-    <strong>FTC &amp; Amazon-compliant chat snippet</strong>
+    <strong>Suggested chat message</strong>
     <code id="afSnippet"></code>
-    <button type="button" class="button small primary" id="afCopyBtn">Copy compliant snippet</button>
+    <button type="button" class="button small primary" id="afCopyBtn">Copy message</button>
    </div>
    <div class="tOutputBox">
-    <strong>Localized Geo-Aware OneLink previews</strong>
+    <strong>Regional link previews</strong>
     <div id="afRegions" class="tRegionList"></div>
    </div>
   </section>`
@@ -852,7 +852,7 @@ export function buildPseoPages(){
   faqs:[
    ['Why do OBS QR codes fail to scan on YouTube and Twitch?','YouTube’s bottom seek bar and bottom-right fullscreen icons (96px tall) and Twitch’s hover controls (84px tall) often overlap lower-third graphics placed flush against the bottom edge. Using 247ctrl’s ?safe=youtube or ?safe=both preset lifts your overlays cleanly above player chrome.']
   ],
-  body:`<div class="eyebrow">Free OBS Tool · Twitch &amp; YouTube Ready</div><h1>Twitch &amp; YouTube OBS Safe-Zone Visualizer.</h1><p class="pLead">See exactly where Twitch hover controls and YouTube seek bars sit on your canvas, test 4K scaling + top-center live CC, and copy your ready-to-paste 247ctrl OBS Browser Source URL.</p>
+  body:`<div class="eyebrow">Free tool · OBS Studio</div><h1>Check your OBS layout</h1><p class="pLead">Preview where Twitch and YouTube controls may cover your video. Adjust the size and caption placement before copying the link into OBS.</p>
   <section class="toolPanel" id="safeTool">
    <div class="toolControls">
     <div class="segBar" role="group" aria-label="Platform safe zone">
@@ -886,5 +886,5 @@ export function buildPseoLlmsSummary(root=''){
  const useLines=USE_CASES.map(u=>`- [${u.title}](${root}/use-cases/${u.slug}): ${u.tag}`).join('\n')
  const toolLines=FREE_TOOLS.map(t=>`- [${t.title}](${root}${t.path}): ${t.badge}`).join('\n')
  const fixLines=FIX_GUIDES.map(f=>`- [${f.title}](${root}/fix/${f.slug})`).join('\n')
- return `\n## Comparisons (247ctrl vs Alternatives)\n\n${compLines}\n\n## Self-Hosting Guides\n\n${hostLines}\n\n## Free Creator Tools\n\n${toolLines}\n\n## Creator Use-Case Playbooks\n\n${useLines}\n\n## Troubleshooting Guides\n\n${fixLines}\n`
+ return `\n## Comparisons (247ctrl vs Alternatives)\n\n${compLines}\n\n## Self-Hosting Guides\n\n${hostLines}\n\n## Free Creator Tools\n\n${toolLines}\n\n## Creator Use-Case Playbooks\n\n${useLines}\n\n## Troubleshootings\n\n${fixLines}\n`
 }

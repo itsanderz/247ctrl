@@ -9,7 +9,12 @@ for(const file of ['src/stinger.mjs','src/twitch.js','package.json','public/dash
  if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Server setup ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
  files[file]=text
 }
-const blob=execFileSync('python3',['-c','import sys,lzma,base64;print(base64.b85encode(lzma.compress(sys.stdin.buffer.read(),preset=9)).decode())'],{input:JSON.stringify(files),encoding:'utf8'}).trim()
+// The embedded files fit in a 1 MiB dictionary. The default preset 9
+// reserves hundreds of MiB of encoder memory even for a tiny payload.
+const compress=`import sys,lzma,base64
+options={"id":lzma.FILTER_LZMA2,"preset":9,"dict_size":1<<20}
+print(base64.b85encode(lzma.compress(sys.stdin.buffer.read(),filters=[options])).decode())`
+const blob=execFileSync('python3',['-c',compress],{input:JSON.stringify(files),encoding:'utf8'}).trim()
 // Ubuntu orders cloud-final after multi-user. Enable the installer through
 // cloud-init.target so interrupted installs can retry without an ordering cycle.
 const script=`#!/bin/bash

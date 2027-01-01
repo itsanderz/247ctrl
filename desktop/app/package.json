@@ -1,21 +1,26 @@
 {
   "name": "247ctrl-desktop",
-  "version": "0.9.6",
+  "version": "0.12.0",
   "productName": "247ctrl",
   "author": "247ctrl",
-  "description": "Private setup and tray controls for your 24/7 channel",
+  "description": "Preview your videos and run a 24/7 channel on your computer",
+  "homepage": "https://github.com/itsanderz/247ctrl",
   "license": "AGPL-3.0-only",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "package": "electron-builder --publish never",
     "prepackage": "node prepare.cjs",
-    "smoke": "electron smoke.cjs"
+    "prepackage:windows": "node prepare.cjs",
+    "package:windows": "node compact.cjs",
+    "smoke": "node smoke.cjs",
+    "signed": "node signed.cjs"
   },
   "dependencies": {
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@electron/notarize": "2.5.0",
     "electron": "45.8.3",
     "electron-builder": "26.18.0"
   },
@@ -28,8 +33,9 @@
       "*.js",
       "*.png",
       "!prepare.cjs",
+      "!compact.cjs",
       "!smoke.cjs",
-      "signed-channel.json",
+      "!signed-channel.json",
       "!signed.cjs",
       "!policy.test.cjs"
     ],
@@ -39,20 +45,21 @@
         "to": "runtime"
       }
     ],
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "itsanderz",
-        "repo": "247ctrl"
-      }
-    ],
+    "publish": null,
     "win": {
       "target": "nsis",
-      "verifyUpdateCodeSignature": true
+      "verifyUpdateCodeSignature": true,
+      "icon": "icon.png",
+      "artifactName": "247ctrl-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
-      "perMachine": false
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": true,
+      "shortcutName": "247ctrl"
     },
     "mac": {
       "target": [
@@ -60,14 +67,28 @@
         "zip"
       ],
       "hardenedRuntime": true,
-      "category": "public.app-category.video"
+      "category": "public.app-category.video",
+      "artifactName": "247ctrl-${version}-${arch}.${ext}",
+      "icon": "icon.png"
     },
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb"
       ],
+      "artifactName": "247ctrl-${version}-${arch}.${ext}",
+      "executableName": "247ctrl",
+      "maintainer": "247ctrl contributors <itsanderz@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "Terminal": "false"
+        }
+      },
       "category": "AudioVideo",
       "icon": "icon.png"
+    },
+    "deb": {
+      "packageName": "247ctrl"
     }
   }
 }

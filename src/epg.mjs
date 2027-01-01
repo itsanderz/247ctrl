@@ -6,6 +6,18 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 
 const maxSlots=80
+// Draft projections move with wall time even if the playlist is untouched.
+// Keep this separate from the minutes remaining in the current recording.
+export function guideTransition(last,g,scheduleChanged,clockTick,time=Date.now()){
+ const now=g.nowPlaying
+ const current={mode:g.mode,live:g.liveSource,id:now?.id,elapsed:now?.elapsedSec,
+  cue:g.activeCue?.id,minutes:Math.ceil((now?.remainingMs||0)/60000),
+  encore:g.encoreLive,minute:Math.floor(time/60000)}
+ const changed=scheduleChanged||!last||last.mode!==current.mode||last.live!==current.live||
+  last.id!==current.id||last.elapsed>current.elapsed||last.minute!==current.minute
+ const emit=changed||!clockTick||current.cue!==last.cue||current.minutes!==last.minutes||current.encore!==last.encore
+ return {current,changed,emit}
+}
 let ranker
 // The draft guide never reads beyond the first 80 positions when starting
 // at the beginning. Stream scores in batches, keeping clip objects in JS.
