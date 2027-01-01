@@ -99,6 +99,7 @@ fb95c7fb7f9f724f960fa05f94d273c782ffff964dd449bd180e892d1cf00059  src/audience.m
 dedcaa9af9302b94a89c0e0f18f23036cba40230bc75f13640e828c59debe948  src/manifest.mjs
 e019fe1ecf7cd1be074c26d4a4cc09c5c970175e71174bc5c4a52424c4d7688b  src/qr.mjs
 030379b35a4d34c9b5e11e448db9464ccf917ae7a6af566f604e986cbc99b9af  src/epg.mjs
+ef553fab53d6c51f8eca640b403f6527101d30cd69884a5f8405e1cffc7f7215  src/crash.cjs
 52f0cc76c3cb2183fb9df7989a94f7585dd530852ba15ef26e57244e1fd3c879  src/cues.mjs
 65496946e0a87b8f99def2dbcde58b983d56df31978cef73bb0bd16b72ea8ab1  src/hotspots.mjs
 a2e8ee3a5e0c2f0c963f3a9d366e0fbd8e2ecbd5c5dc69a30ecebf17742e2f48  src/pairing.mjs
@@ -112,7 +113,7 @@ fdceb5454965a5d6576844a6359502c468b9f6e5b7f65167302527e2736e3ea8  public/remote.
 bce5025ee4ab87591ea9e48ddaa3ff61b4525ade420f1a59d0903447aa9fbe68  public/state.js
 c740b4abce26d9dde8cde8f0f54d2a27173f9a002c46450fec66ea05ac821939  public/remote.css
 e14cec833ca61e4fc9207e49a13bcf9cffb5fcd1d871c5ec442d20f6ca2b0d5b  public/pair.js
-322314739e1d47d5db2e207e2896c4659db9a741625183b61fe2372003cb27ff  public/channel-mode.js
+82333f835625b68621745868c16d9a394a5b1a6012d2c52ca3d030480cd6ed62  public/channel-mode.js
 cc7afb53d26c4f7dbca6823d8ebfda162c7b3841a62bb6f0362942db072b327c  public/channel-mode.css
 93a2886a8097f5c0f65b235607aad19883a38d8b151e3e18512accc11cf38e9d  src/workflow.mjs
 0041c9088803655212d09a4df19af2e52702271cc36c496e4575de17705716f1  src/youtube-events.mjs
@@ -130,10 +131,10 @@ e826ef72b82500b5001942bfd6ac4df21dc302fda72f38072973c3de578b2288  public/workflo
 1345cc20113dffe39fa2b4ea40d253ce444456c2357d93a642f504e5111f905e  src/continuity.mjs
 4f273d3505e423f4f5d01fd934ef67a1a2432207cba092781a77a5d449747010  src/links.mjs
 cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
-589ff546dbef68cde516896de35110240b6019ef051d67944ed7200a6e78675f  server.js
+aab2270cbab5474a4aa83b33e2d5560fdc460ba0005a31761c91b503106d6b4f  server.js
 e2f0d925ebcb435a37a96725942accf839eabeb2221f56a795c28c0711e74d99  src/playlists.mjs
 775a03f82147f648c16e07a3d25e62e0ea746271e309873e6ad9b5657aff2b75  src/relay.js
-dd96c31e3a8b11fcb22603e0421324b229a242e55992b0fb3d03b8b01de1980b  src/engine.mjs
+27762e13f4e5545f43fcd564b18eaf67a9fe8d0a60f362d7ff32f2b13be62d0a  src/engine.mjs
 d7867c19419e6dc06922ea8ed934b1187bb80c6dfbf2ff292fd452b44659c410  src/incident-context.mjs
 d358821ede0915bcc8ee64ab9542b332adf6aa5db860c7be9f6c9f0908cd1546  src/playout.mjs
 1a86821a028f097e3a85c0dfe7ee692b2e1283a9facd8b533d6de5ecb213b83f  src/assistant.mjs
@@ -164,7 +165,7 @@ while read -r digest asset; do
  if [[ -f $asset ]] && printf '%s  %s\n' "$digest" "$asset" | sha256sum --check --status; then
   continue
  fi
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/055c9faaaaf07afd9c0290a2893df2b0aaf8acbc/$asset" -o "$asset.tmp"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/5a0889b051bfee4c88214eed1ef013049f3e4198/$asset" -o "$asset.tmp"
  printf '%s  %s\n' "$digest" "$asset.tmp" | sha256sum --check --quiet
  mv -f "$asset.tmp" "$asset"
 done <<<"$manifest"
