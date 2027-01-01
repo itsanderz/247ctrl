@@ -9,7 +9,7 @@ export function observer(token,alert,clock=Date.now){
  let last=clock(),value=null,status='waiting',sent='waiting',pending=false
  async function check(){
   const age=clock()-last
-  status=age>150000?'missing':!value?'waiting':value.sending<value.outputs?'interrupted':value.outputs?'sending':'idle'
+  status=age>150000?'missing':!value?'waiting':value.sending<value.outputs?'interrupted':value.fallback?'fallback':value.outputs?'sending':'idle'
   if(pending||sent===status)return
   pending=true
   const update=status
@@ -20,14 +20,15 @@ export function observer(token,alert,clock=Date.now){
   const key=Buffer.from(req.headers.authorization||'')
   if(key.length!==expected.length||!timingSafeEqual(key,expected))return end(403)
   if(req.url!=='/heartbeat')return end(404)
-  if(req.method==='GET')return end(['missing','interrupted','waiting'].includes(status)?503:200,JSON.stringify({status,ageMs:clock()-last}))
+  if(req.method==='GET')return end(['missing','interrupted','waiting','fallback'].includes(status)?503:200,JSON.stringify({status,ageMs:clock()-last}))
   if(req.method!=='POST')return end(405)
   try{
    let body=''
    for await(const b of req){body+=b;if(body.length>128)return end(413)}
-   const {sending,outputs}=JSON.parse(body)
+   const {sending,outputs,fallback=false}=JSON.parse(body)
+   if(typeof fallback!=='boolean'||fallback&&!outputs)return end(400)
    if(!Number.isInteger(sending)||!Number.isInteger(outputs)||sending<0||sending>outputs||outputs>5)return end(400)
-   last=clock();value={sending,outputs}
+   last=clock();value={sending,outputs,fallback}
    void check()
    end(204)
   }catch{end(400)}

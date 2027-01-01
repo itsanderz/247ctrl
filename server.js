@@ -31,7 +31,8 @@ import {validateCue} from './cues.mjs'
 import {analyzeAffiliateCue,buildChatSnippet,detectViewerRegion,resolveGeoDestination,AMAZON_STOREFRONTS} from './affiliate.mjs'
 import {defaultRotatorState,validateSponsorSlot,exportBrandReportCsv,createSponsorRotator} from './rotator.mjs'
 import {SUPPORT_LINKS,getHostingProviders,ONE_LINE_INSTALL} from './providers.mjs'
-import {parseCaptions,toWebVtt} from './captions.mjs'
+import {parseCaptions,MAX_VTT_BYTES} from './captions.mjs'
+import {createEditorial,saveCaptions,stationIdentity} from './editorial.mjs'
 import {trackHotspot} from './hotspots.mjs'
 import {createRemotePairing} from './pairing.mjs'
 import http from 'node:http'
@@ -71,7 +72,7 @@ function authorized(header=''){
 }
 const credentials={clientId:process.env.TWITCH_CLIENT_ID,broadcasterId:process.env.TWITCH_BROADCASTER_ID,accessToken:process.env.TWITCH_USER_ACCESS_TOKEN}
 const services=createServices({config:serviceEnvironment(process.env),credentials})
-const heartbeat=process.env.HEARTBEAT_URL?{url:process.env.HEARTBEAT_URL,token:process.env.HEARTBEAT_TOKEN}:null
+const heartbeat=process.env.HEARTBEAT_URL?{url:process.env.HEARTBEAT_URL,token:process.env.HEARTBEAT_TOKEN,fallbackSeconds:Number(process.env.HEARTBEAT_FALLBACK_SECONDS)}:null
 delete process.env.TWITCH_USER_ACCESS_TOKEN
 delete process.env.HEARTBEAT_URL
 delete process.env.HEARTBEAT_TOKEN
@@ -88,6 +89,9 @@ state.settings.amazonGeoTags??={}
 state.ratings??={}
 state.cues??={}
 state.epgBlocks??=DEFAULT_BLOCKS
+// Keep station identity stable across renames and restarts, independent of
+// private host names and secrets. An existing DVR mapping can be retained.
+const stationId=hosted?null:stationIdentity(dir,process.env.XMLTV_CHANNEL_ID)
 state.rotator??=defaultRotatorState()
 const pairing=hosted?null:createRemotePairing({dir,vault})
 const library=libraryChanges(state)
@@ -108,6 +112,7 @@ const rotator=hosted?null:createSponsorRotator({
 const audience=hosted?null:createAudience({
  getState:()=>({
   channelName:state.settings?.channelName,
+  epgId:stationId,
   mainChannelUrl:state.settings?.mainChannelUrl,
   disclosure:state.settings?.disclosure,
   settings:state.settings,
@@ -236,6 +241,13 @@ function purgeTrash(id){
  trashClips.delete(id)
  fs.rmSync(rec.trashPath,{force:true})
  if(rec.vttTrashPath)fs.rmSync(rec.vttTrashPath,{force:true})
+ if(rec.sourceTrashPath)fs.rmSync(rec.sourceTrashPath,{force:true})
+}
+function captionFile(v,ext='.vtt'){
+ if(!v?.hasCaptions||v.quarantined||!/^[-\w]+$/.test(v.id))return
+ const file=dir+'/'+v.id+ext
+ const info=fs.lstatSync(file,{throwIfNoEntry:false})
+ if(info?.isFile()&&info.nlink===1&&info.size<=(ext==='.vtt'?MAX_VTT_BYTES:2*1024*1024))return file
 }
 const installed=tool=>(process.env.PATH||'').split(path.delimiter).some(d=>{
  if(!d)return false
@@ -603,7 +615,7 @@ function diagnostics(){
 // Bind the dashboard review to this process and the exact private routing configuration.
 const reviewKey=randomUUID()
 function review(){
- return createHmac('sha256',reviewKey).update(JSON.stringify([snapshot(),state.outputs,resume,runId,currentQueue,state.programs,Object.values(state.youtubeEvents||{}).map(e=>[e.video,e.start,e.end,e.privacy,e.bound,e.paused])])).digest('hex')
+ return createHmac('sha256',reviewKey).update(JSON.stringify([snapshot(),state.outputs,resume,runId,currentQueue,state.programs,state.programAutomation?.blocks===true,Object.values(state.youtubeEvents||{}).map(e=>[e.video,e.start,e.end,e.privacy,e.bound,e.paused])])).digest('hex')
 }
 function diskFree(){
  try{const disk=fs.statfsSync(dir);return disk.bavail*disk.bsize}catch{return null}
@@ -784,13 +796,21 @@ if(!hosted){
   inspect:()=>({closing,busy:busy||!!state.switchPlan,running:!!jobs.length||!!pendingStart,ready:tools,shared:process.env.SHARED_READER!=='0',get free(){return diskFree()}}),
   watch:twitchAPI?login=>twitchAPI(login,true):null,discover:twitch?twitchAPI:null,ingest:importTwitch})
 }
-const program=hosted?null:createProgram({state,save,reset:library.reset,audience,note,
+function isAvailable(v){
+ try{
+  identity(dir,v)
+  for(const rate of readers.keys())if(rate&&!versions.find(v,rate))return false
+  return true
+ }catch{return false}
+}
+const editorial=hosted?null:createEditorial({dir,state,save,review,isAvailable})
+const program=hosted?null:createProgram({state,save,reset:library.reset,audience,note,isAvailable,
  runtime:()=>{
   const p=playback(),position=p.clipPosition
   const extra=state.videos.at(-1)
   const offer=extra?.archiveId&&[...readers.keys()].every(rate=>!rate||versions.find(extra,rate))&&activeList.length>=2&&activeList.length+1===state.videos.length&&activeList.every((v,i)=>v.id===state.videos[i].id)?extra:null
   return {position,offer,current:p.playout?.[position-1],occurrence:relay?.state.clip?.began,remaining:p.remainingMs,
-   running:!!jobs.length,armed:pilot.enabled(),editable:!!(jobs.length&&editable&&relay&&!standby&&relay.state.backup==='ready'&&p.source==='playlist'),
+   running:!!jobs.length,testing:!!testing,armed:pilot.enabled(),editable:!!(jobs.length&&editable&&relay&&!standby&&relay.state.backup==='ready'&&p.source==='playlist'),
    locked:busy||!!state.switchPlan||!!relay?.state.pending,changed:canUpdate(pollCache),review:pollCache.review??=review()}
  },
  switchAtEnd:list=>updateQueue({review:review(),when:'end'},false,list)})
@@ -868,7 +888,17 @@ const server=http.createServer(async(req,res)=>{
     preview:clip?.name||'',watching:state.pilot?.recipe?.creator||'',channels:{twitch:state.settings.chatVotingChannel,kick:state.settings.kickChatChannel,youtube:state.settings.youtubeLiveChatId}})
   }
   if(!hosted&&!post&&url==='/api/chat')return json(chatState())
-  if(!hosted&&!post&&url==='/api/program')return json(program.view())
+  if(!hosted&&!post&&url==='/api/program')return json(program.view(new URLSearchParams(req.url.split('?')[1]).get('status')==='1'))
+  if(!hosted&&!post&&url.startsWith('/api/editorial/draft/')){
+   const draft=editorial.text(url.split('/').at(-1))
+   res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'})
+   return res.end(draft)
+  }
+  if(!hosted&&!post&&url.startsWith('/api/editorial/media/')){
+   const v=[...state.videos,...state.shelf].find(x=>x.id===url.split('/').at(-1)&&!x.quarantined)
+   check(v,'Recording unavailable.')
+   return sendFile(res,identity(dir,v).path,req)
+  }
   if(!hosted&&!post&&url==='/api/archive')return json({...archive.view(),busy,roots:libraryLabels(),twitch:!!twitchCreds&&twitch})
   if(!hosted&&!post&&url.startsWith('/api/archive/media/'))return sendFile(res,archive.media(url.split('/').at(-1)),req)
   if(!hosted&&!post&&url==='/api/workflow')return json(pilot.view())
@@ -894,7 +924,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','variety.mjs','archive.mjs','program.mjs','operations.mjs','channel-services.mjs','youtube-events.mjs','renditions.mjs','watch-channel.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','variety.mjs','archive.mjs','archive-media.mjs','whisper-setup.mjs','archive-search.mjs','editorial.mjs','scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','program.mjs','operations.mjs','channel-services.mjs','youtube-events.mjs','renditions.mjs','watch-channel.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -945,24 +975,25 @@ const server=http.createServer(async(req,res)=>{
   if(!hosted&&!post&&url==='/api/events'){bus.subscribe('admin',req,res,{at:Date.now()});return}
   if(!hosted&&!post&&url==='/api/public/events'){bus.subscribe('public',req,res,audience.guide());return}
   if(!hosted&&!post&&url==='/api/public/guide')return json(audience.guide())
-  if(!hosted&&!post&&url==='/api/public/epg')return json(audience.epg())
+  if(!hosted&&!post&&url==='/api/public/epg')return json(audience.epg(new URLSearchParams(req.url.split('?')[1]).get('hours')==='24'))
   if(!hosted&&!post&&url==='/epg.xml'){
-    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8'})
-    return res.end(renderXmltv(audience.epg()))
+    const guide=audience.epg(true)
+    res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','X-247-Guide-Truncated':String(guide.truncated)})
+    return res.end(renderXmltv(guide))
   }
   if(!hosted&&!post&&url.startsWith('/captions/')&&url.endsWith('.vtt')){
     const vid=decodeURIComponent(url.slice(10,-4))
     const v=state.videos.find(x=>x.id===vid)
-    const vttPath=dir+'/'+vid+'.vtt'
-    if(!v||!fs.existsSync(vttPath))return json({error:'Captions not found.'},404)
+    const vttPath=captionFile(v)
+    if(!vttPath)return json({error:'Captions not found.'},404)
     res.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8'})
     return res.end(fs.readFileSync(vttPath))
   }
   if(!hosted&&!post&&url.startsWith('/api/public/captions/')){
     const vid=decodeURIComponent(url.slice(21))
     const v=state.videos.find(x=>x.id===vid)
-    const vttPath=dir+'/'+vid+'.vtt'
-    if(!v||!fs.existsSync(vttPath))return json({videoId:vid,cues:[]})
+    const vttPath=captionFile(v)
+    if(!vttPath)return json({videoId:vid,cues:[]})
     try{return json({videoId:vid,vttUrl:'/captions/'+encodeURIComponent(vid)+'.vtt',cues:parseCaptions(fs.readFileSync(vttPath,'utf8'))})}
     catch{return json({videoId:vid,cues:[]})}
   }
@@ -1124,17 +1155,14 @@ const server=http.createServer(async(req,res)=>{
     req.setEncoding('utf8')
     let raw=''
     for await(const c of req){raw+=c;check(Buffer.byteLength(raw,'utf8')<=2*1024*1024,'Caption file must be under 2 MB.')}
-    const cues=parseCaptions(raw)
-    const vtt=toWebVtt(cues)
-    fs.writeFileSync(dir+'/'+v.id+'.vtt',vtt,{mode:0o600})
-    v.hasCaptions=true
-    v.captionCount=cues.length
-    save({videos:[v]})
-    note('Loaded '+cues.length+' closed-caption lines for '+v.name+'.')
-    return json({ok:true,videoId:v.id,count:cues.length,vttUrl:'/captions/'+encodeURIComponent(v.id)+'.vtt'})
+    check(state.videos.includes(v),'Recording changed while uploading captions.')
+    const result=saveCaptions(dir,v,raw,save)
+    note('Loaded '+result.count+' closed-caption lines.'+(result.skipped?' Check skipped blocks.':''),result.skipped?'warning':'info')
+    return json(result)
   }
-  req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=(url==='/api/archive'||url==='/api/program'||url==='/api/youtube'?256*1024:4096),'Request too large')}
+  req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=(url==='/api/archive'||url==='/api/editorial'||url==='/api/program'||url==='/api/youtube'?256*1024:4096),'Request too large')}
   const d=JSON.parse(body||'{}')
+  if(url==='/api/editorial')return json(await editorial.action(d))
   if(url==='/api/chat'){
    if(d.action==='reply'){
     check(d.session===chatSession,'Refresh chat before replying.')
@@ -1656,12 +1684,21 @@ const server=http.createServer(async(req,res)=>{
     try{fs.linkSync(dir+'/'+v.id+'.mp4',path)}
     catch{throw Error('This storage does not support sharing the clip. Check file access and hard link support.')}
     state.videos.push({...v,id})
-    try{save({videos:[state.videos.at(-1)],order:{id,index:state.videos.length-1}})}catch(e){state.videos.pop();fs.rmSync(path,{force:true});throw e}
+    const copied=[]
+    try{
+     for(const ext of ['.vtt','.caption-source']){
+      const original=captionFile(v,ext),target=dir+'/'+id+ext
+      if(ext==='.vtt'&&v.hasCaptions)check(original,'Check the recording captions before repeating it.')
+      if(original){fs.copyFileSync(original,target,fs.constants.COPYFILE_EXCL);copied.push(target)}
+     }
+     save({videos:[state.videos.at(-1)],order:{id,index:state.videos.length-1}})
+    }catch(e){state.videos.pop();for(const file of [path,...copied])fs.rmSync(file,{force:true});throw e}
     note('Repeat added to queue.')
     return json({ok:true})
   }
   else if(url==='/api/remove'&&i>=0){
-    check(!state.programs.some(p=>p.ids.includes(d.id)),'Remove this entry from saved playlists first.')
+    check(!state.programs.some(p=>p.ids.includes(d.id)||p.fit?.pool.includes(d.id)),'Remove this entry from saved playlists first.')
+    editorial.forget(d.id)
     const [removed]=state.videos.splice(i,1)
     const original=removed.archiveId&&archive.find(removed.archiveId)
     if(original?.approved===removed.id)delete original.approved
@@ -1672,15 +1709,19 @@ const server=http.createServer(async(req,res)=>{
     if(d.soft===true&&fs.existsSync(mp4)){
       const trashPath=dir+'/.trash-'+removed.id+'.mp4'
       const vttTrashPath=fs.existsSync(vtt)?dir+'/.trash-'+removed.id+'.vtt':''
+      const source=dir+'/'+removed.id+'.caption-source'
+      const sourceTrashPath=fs.existsSync(source)?dir+'/.trash-'+removed.id+'.caption-source':''
       fs.renameSync(mp4,trashPath)
       if(vttTrashPath)fs.renameSync(vtt,vttTrashPath)
+      if(sourceTrashPath)fs.renameSync(source,sourceTrashPath)
       const timer=setTimeout(()=>purgeTrash(removed.id),30000)
       timer.unref?.()
-      trashClips.set(removed.id,{video:removed,index:i,cues,trashPath,vttTrashPath,timer})
+      trashClips.set(removed.id,{video:removed,index:i,cues,trashPath,vttTrashPath,sourceTrashPath,timer})
       return json({ok:true,undoId:removed.id,name:removed.name})
     }
     fs.rmSync(mp4,{force:true})
     fs.rmSync(vtt,{force:true})
+    fs.rmSync(dir+'/'+removed.id+'.caption-source',{force:true})
   }
   else if(url==='/api/restore'){
     const rec=trashClips.get(d.id)
@@ -1689,6 +1730,7 @@ const server=http.createServer(async(req,res)=>{
     trashClips.delete(d.id)
     fs.renameSync(rec.trashPath,dir+'/'+rec.video.id+'.mp4')
     if(rec.vttTrashPath&&fs.existsSync(rec.vttTrashPath))fs.renameSync(rec.vttTrashPath,dir+'/'+rec.video.id+'.vtt')
+    if(rec.sourceTrashPath&&fs.existsSync(rec.sourceTrashPath))fs.renameSync(rec.sourceTrashPath,dir+'/'+rec.video.id+'.caption-source')
     const idx=Math.min(rec.index,state.videos.length)
     state.videos.splice(idx,0,rec.video)
     const original=rec.video.archiveId&&archive.find(rec.video.archiveId)
@@ -1740,7 +1782,7 @@ server.listen(port,bind,async()=>{
    if(bus.count('public'))sendGuide(audience.guide(),false,true)
    trackPlayout()
    const p=playback()
-   desk.tick({jobs,testing,clip:p.playout?.[p.clipPosition-1],began:relay?.state.clip?.began,live:p.source!=='playlist'})
+   desk.tick({jobs,testing,clip:p.playout?.[p.clipPosition-1],began:relay?.state.clip?.began,live:p.source!=='playlist',fallback:!!state.live&&relay?.state.source==='playlist'})
    try{program.tick()}catch{program.clear();note('Session automation paused. Review the playlist and media.','warning')}
   },1000)
   watchIncidents.unref()
@@ -1763,4 +1805,4 @@ server.listen(port,bind,async()=>{
   opener.on('error',()=>console.log('Open '+url));opener.unref()
  }
 })
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{closing=true;clearInterval(interval);tikTok?.stop();chatHub?.stop();rotator?.stop();bus?.close();controller?.abort();stop();server.close();server.closeAllConnections()})
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{closing=true;clearInterval(interval);void editorial?.shutdown().catch(()=>{});tikTok?.stop();chatHub?.stop();rotator?.stop();bus?.close();controller?.abort();stop();server.close();server.closeAllConnections()})

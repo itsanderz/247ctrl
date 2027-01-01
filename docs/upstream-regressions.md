@@ -2,6 +2,30 @@
 
 Reviewed 31 December 2026. This is a targeted review of issues and pull requests in the projects referenced during the comparison research. Status labels reflect the review date. A similar symptom can have a different cause in 247ctrl. The tests below exercise our own code and use synthetic inputs.
 
+## Archive search and excerpt matching
+
+- **whisper.cpp** merged [SRT hours #36](https://github.com/ggml-org/whisper.cpp/pull/36) and closed [decimal separator #81](https://github.com/ggml-org/whisper.cpp/pull/81) without merging. [Speech across silence #1108](https://github.com/ggml-org/whisper.cpp/issues/1108) closed. [Word timing #4046](https://github.com/ggml-org/whisper.cpp/issues/4046) and [CLI JSON changes #4068](https://github.com/ggml-org/whisper.cpp/pull/4068) remain open. Our [transcription tests](../archive-media.test.mjs) convert comma and point timestamps to WebVTT. Search returns cue boundaries. We do not infer word times or verify recognition accuracy.
+- **SQLite** documents [trigram substring matching](https://www.sqlite.org/fts5.html#the_trigram_tokenizer). Our [search tests](../archive-search.test.mjs) find a phrase across three adjacent cues, reject a phrase spanning a long pause and compare results with a plain scan. Other fixtures catch stale results after a same-size replacement and text lost under our old 5,000-cue and 260-character limits. Older files may need fresh captions.
+- **FFmpeg** compares [video signatures](https://ffmpeg.org/ffmpeg-filters.html#signature) when [both inputs finish](https://github.com/FFmpeg/FFmpeg/blob/c6fb622a103b2fa29f2b8535a23d11b9c5da9ca0/libavfilter/vf_signature.c#L637-L681). We observed a successful exit without a verdict with the longer input first. The [native test](../archive-media.test.mjs) puts an eight-second excerpt first and checks its two-second offset in an eleven-second recording. Missing or weak evidence returns `unknown`. A negative result cannot establish that footage is unique.
+
+Run `node --test archive-media.test.mjs archive-search.test.mjs`. The native comparison skips if the filter is absent. Set `TEST_WHISPER_MODEL` to an existing local English model to exercise generated speech with FFmpeg's `flite` and either its [whisper filter](https://ffmpeg.org/ffmpeg-filters.html#whisper) or `whisper-cli`. The default transcription tests simulate both engines.
+
+The [installer tests](../whisper-setup.test.mjs) cover consent, HTTPS redirects, interrupted downloads, verification, concurrent file creation and detection of a changed model. Set `TEST_WHISPER_MODEL` to the [official Tiny English file](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) to exercise installation of the full artifact offline. We also reproduced an empty result with the [standalone CLI](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) reading audio from stdin. Explicit SRT output recovered the transcript.
+
+## Scheduled blocks and guide coverage
+
+An earlier fit left 3,299.999999 seconds unused when two recordings lasting 3,600.000001 and 3,599.999999 seconds filled the two-hour slot exactly. [Fractional fit tests](../scheduling.test.mjs) cover this case, comparison against exhaustive search and larger pools. The solver has a bounded refinement step. It cannot guarantee an optimal fit for every large fractional pool.
+
+[Persistent scheduling tests](../program-persistence.test.mjs) exercise UTC rollback, missed starts, blocked output, failed writes and restoration without votes. The [private API tests](../editorial.test.mjs) restart the server twice and verify that enabling or disabling a schedule never starts playback.
+
+- **Tunarr** closed [clumped repeats #2642](https://github.com/chrisbenincasa/tunarr/issues/2642) with [merged #2683](https://github.com/chrisbenincasa/tunarr/pull/2683). [Merged #2756](https://github.com/chrisbenincasa/tunarr/pull/2756) addresses duplicate episodes after reruns run out. Our [block tests](../scheduling.test.mjs) compare 162 fits with exhaustive search, grouping alternate cuts by known source or identical digest and reserving required episodes. These checks apply within a fitted block. Ordinary playlists still allow repeats.
+- Tunarr's [daylight saving report #1445](https://github.com/chrisbenincasa/tunarr/issues/1445) remains open. Our weekly schedule uses UTC. The same tests cover spillover from the preceding week and delayed starts across midnight. A start 59,999 ms late can run once. At 60,000 ms it is skipped.
+- Tunarr's [XMLTV corruption report #2707](https://github.com/chrisbenincasa/tunarr/issues/2707) remains open after [merged file replacement #2708](https://github.com/chrisbenincasa/tunarr/pull/2708). We render in memory. Our [guide tests](../upstream-schedule.test.mjs) check a separate limit. With 30-second clips the 80-entry preview reports 40 minutes of coverage. The expanded guide covers a day unless it hits 4,096 entries. A refresh keeps the station ID and the current programme's original start.
+
+## Early completion and fallback
+
+YouTube exposes [broadcast end time](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts) separately from [stream status](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams). [Simulated platform replies](../archive-media.test.mjs) end the event early while the local publisher advances. A repeat waits until both sides are idle. A manual stop stays distinct. The loopback heartbeat test opts into `HEARTBEAT_FALLBACK_SECONDS` and checks prolonged backup, an interrupted output and Stop. The observer receives only counts by default. Neither check establishes what viewers received.
+
 ## Further platform checks
 
 | Platform evidence | How to reproduce and what we protect |

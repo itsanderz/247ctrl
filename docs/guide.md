@@ -157,13 +157,39 @@ Under **Workflow files**, **Export JSON** saves the recipe including any Twitch 
 
 **Twitch archives** can watch one authorized login every 15 minutes while the server runs. It remembers the initial page and checks for newly created public recordings after the creator goes offline. It checks the latest 20 results and remembers up to 2,000 discoveries. A recording outside the page may still exist. Retry failures manually or supply your own copy. Stop watching to prevent further imports. In-progress work can finish. Direct Autopilot discovery is a separate path that adds recordings to the playlist. Clear its login before using inbox discovery.
 
+## Find a moment and build a block
+
+Open **Archive → Plan**. Search for a title, game, date or phrase in an approved recording. Choose a caption result to preview the moment. A phrase can cross adjacent cues. Check the coverage line before drawing conclusions from an empty search. Older uploads may have lost text under previous caption limits. Upload the original again if you still have it.
+
+For example, search for a town name in a collection of council meetings. Check the relevant moments, use the matching recordings as your pool, then remove any meetings that are outside the scope of the show. Each selection includes the whole approved recording. To air a short excerpt, prepare and approve the cut separately in Review.
+
+Choose **Download Tiny English** to set up transcription. Confirm the 77.7 MB download from Hugging Face once. The server verifies the file and enables **Transcribe locally** without restarting. Your recordings stay on the host. If you already use a custom model, keep it. For offline setup, place the official `ggml-tiny.en.bin` in the station data directory and choose **Check again**. An FFmpeg build with the Whisper filter or `whisper-cli` on PATH is required.
+
+**Transcribe locally** creates a private draft. Read the full draft, check names and numbers, then publish or dismiss it. Publication replaces that recording's captions. Viewers can read them while the recording is on the playlist. A draft disappears on server restart. If the recording or captions change, run transcription again. For corrections, upload a checked SRT or VTT file up to 2 MiB. Check any skipped blocks.
+
+**Find a reused excerpt** compares the pictures in two approved recordings. Use a 3–120 second excerpt and a reference up to four hours long. Inspect both sides of a possible match. Edits and short sequences can prevent a match. The comparison never hides, deletes or merges media.
+
+1. Choose 1–200 eligible recordings and a budget of 1–1,440 whole minutes. Optionally pin a first show. Related cuts and copies with shared source identifiers count once per pass.
+2. For a recurring show, set a UTC start and weekdays. **Use time until next block** takes the shortest upcoming interval across the selected weekdays when another saved block starts within 24 hours. Choose **Refit at each start using this pool** to favor less recently aired material each time. Leave it off to keep a fixed running order.
+3. Choose **Preview block**. Check excluded recordings, unused time and overlaps in the seven-day preview. If time remains, inspect suggested shorter recordings and choose **Add and refit** to include one in the eligible pool. Check the revised order before saving. The planner can rearrange selections, but it never cuts a show or inserts unapproved media. Some pools cannot cover every second. The playlist loops until a successful switch.
+4. Choose **Save to Playlists**. Saving never starts playback. Loading a rotating playlist by hand uses the saved order. Scheduled starts recalculate from the saved pool, keeping the first show if one was required. Each rotating pass is limited by its budget and the next scheduled start. If the required show no longer fits, that start is skipped.
+
+The week is a forecast of first passes using current availability. Check it again when media changes. A running show finishes before a switch. The public guide follows the committed queue. It does not advertise tentative blocks.
+
 ## Saved playlists and votes
 
 Save different orders in **Archive → Playlists**. The lists share media. Loading one while stopped changes the saved order. Other approved recordings stay in the picker. Remove a recording from saved lists before deleting it. An editable running playlist switches only at a successful clip boundary.
 
-Assign weekdays and UTC times, then enable scheduled blocks for this session. Blocks request the next clip boundary after the start time. The current episode finishes first. An operator can cancel a pending switch. Disable automation to edit the schedule. Stop and restart clear session automation. Blocks missed while stopped are skipped.
+After saving a recurring playlist, open **Archive → Playlists** and select **Switch at scheduled blocks**. Choose how long to keep the rule.
+
+- **Enable for this session** runs scheduled blocks only during the current editable playback. Stop and restart clear this choice.
+- Select **Remember scheduled blocks across restarts**, then **Remember schedule** to save the rule. You can do this while stopped. The schedule waits for a separately started editable rehearsal or broadcast, including one resumed by an existing playback policy. Saving the schedule never starts playback or changes your destinations.
+
+The remembered schedule shows the next requested UTC start and explains any delay. Stop ends playback and leaves a remembered rule waiting. When playback returns, only future UTC starts are considered. Each start requests the next clip boundary so a long episode can delay the switch. You can cancel a pending switch. **Turn off automation** removes the remembered rule and unlocks playlist edits without deleting your saved playlists. Voting always ends with the session.
 
 Automatic votes offer two eligible recordings from the playing list, excluding the current recording, duplicate media and recent plays within the cooldown. Game votes require two distinct game labels other than the current game. The cooldown filters vote choices, not the fallback schedule. Short clips, missing choices, ties and empty polls retain the order. Use Channel tools to close a poll without applying it. Live inputs, limited runs and Weekly variety do not support binding live edits.
+
+A pending edit or a delay of at least a minute skips the affected scheduled start. Check Activity for the reason. Later starts stay scheduled. Invalid automation settings leave the previous policy in place.
 
 ## Delivery and chat
 

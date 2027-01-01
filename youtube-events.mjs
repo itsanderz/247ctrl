@@ -60,17 +60,30 @@ export function createEvents({state,save,services,note,clock=Date.now,runtime}){
    Date.parse(item.snippet?.scheduledEndTime)!==e.end||item.snippet?.title!==e.title||
    item.contentDetails?.enableAutoStart===true
   const paused=!!(e.paused||changed&&!ended(status))
-  if(e.status===status&&e.bound===!!bound&&!!e.paused===paused)return e
-  return store(id,{...e,status,bound:!!bound,paused})
+  // On a late poll use YouTube's actual finish time. Keep the observation
+  // through a restart, even if the next response omits that field.
+  const actualEnd=Date.parse(item.snippet?.actualEndTime)
+  const endedEarly=status==='complete'&&!e.operatorEnded&&(!!e.endedEarly||
+   (Number.isFinite(actualEnd)?actualEnd:clock())<e.end)
+  if(e.status===status&&e.bound===!!bound&&!!e.paused===paused&&!!e.endedEarly===endedEarly)return e
+  const updated=store(id,{...e,status,bound:!!bound,paused,endedEarly})
+  if(endedEarly&&!e.endedEarly)note('YouTube event ended early. Check the event in Delivery.','warning')
+  else if(status==='complete'&&e.status!==status&&e.repeat&&running(id))
+   note('YouTube event ended. Stop sending to this destination before the next repeat can be scheduled.','warning')
+  return updated
  }
  async function bind(id,e){
   const item=await api('liveBroadcasts/bind',{part,id:e.video,streamId:e.stream},'POST',undefined,()=>!running(id)&&event(id)===e)
   check(item.id===e.video&&item.contentDetails?.boundStreamId===e.stream,'Binding unconfirmed. Refresh before retrying.')
   return store(id,{...e,bound:true,status:item.status?.lifeCycleStatus||'ready'})
  }
- async function schedule(o,plan){
+ async function schedule(o,plan,previous){
   const id=o.id
   const source=await stream(o)
+  if(previous&&(running(id)||source.status?.streamStatus==='active')){
+   if(!previous.waitingForIdle)store(id,{...previous,waitingForIdle:true})
+   return
+  }
   check(!running(id)&&source.status?.streamStatus!=='active','Stop sending to this stream before scheduling.')
   const e=store(id,{...plan,stream:source.id,status:'creating',bound:false,video:null})
   // A lost response can still mean the event exists. Never repeat an insert
@@ -94,7 +107,7 @@ export function createEvents({state,save,services,note,clock=Date.now,runtime}){
    const step=e.repeat*day
    const advance=Math.max(1,Math.floor((now-e.start)/step)+1)*step
    const {title,description,start,end,repeat,privacy,kids}=e
-   return schedule(output(id),{title,description,repeat,privacy,kids,start:start+advance,end:end+advance})
+   return schedule(output(id),{title,description,repeat,privacy,kids,start:start+advance,end:end+advance},e)
   }
   if(!e.bound)return
   const transition=(broadcastStatus,guard)=>api('liveBroadcasts/transition',{id:e.video,part,broadcastStatus},'POST',undefined,guard)
@@ -144,7 +157,7 @@ export function createEvents({state,save,services,note,clock=Date.now,runtime}){
    if(d.action==='end'){
     check(e.status==='live','Only a live event can be ended.')
     await api('liveBroadcasts/transition',{part,id:e.video,broadcastStatus:'complete'},'POST')
-    store(id,{...e,status:'ending',repeat:0})
+    store(id,{...e,status:'ending',repeat:0,operatorEnded:true})
     return
    }
    check(upcoming(e.status)&&!running(id),'Only upcoming events can be edited while stopped.')
@@ -178,8 +191,18 @@ export function createEvents({state,save,services,note,clock=Date.now,runtime}){
  }
  function view(id){
   const e=event(id)
-  const {stream,...safe}=e||{}
-  return {connected:services.youtube,pending:pending.has(id),event:e?safe:null,problem:problems.get(id)}
+  const {stream,waitingForIdle,operatorEnded,...safe}=e||{}
+  const job=runtime().testing?null:running(id)
+  const sending=!!job&&advancing(job,clock())
+  const endedEarly=!!e?.endedEarly
+  const repeatBlocked=!!(e?.status==='complete'&&e.repeat&&!e.paused&&(job||waitingForIdle))
+  const warnings=[]
+  if(endedEarly)warnings.push('YouTube ended this event before its scheduled finish.')
+  if(e&&ended(e.status)&&sending)warnings.push('The local publisher is still sending to this destination.')
+  if(repeatBlocked)warnings.push(job?'Stop sending before the next repeat can be scheduled.':'Waiting for YouTube to report an idle stream before scheduling the next repeat.')
+  if(problems.has(id))warnings.push(problems.get(id))
+  return {connected:services.youtube,pending:pending.has(id),event:e?safe:null,
+   sending,endedEarly,repeatBlocked,problem:warnings.join(' ')||undefined}
  }
  return {command,tick,view,managed:id=>!!event(id)||pending.has(id)}
 }

@@ -13,7 +13,7 @@ import {request as httpsRequest} from 'node:https'
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
-const kernels=['bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
+const kernels=['archive-media.mjs','whisper-setup.mjs','archive-search.mjs','editorial.mjs','scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
 const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
 // Windows' system bash.exe is a WSL launcher, which may have no running VM.
 const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
@@ -285,8 +285,14 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  execFileSync(process.execPath,['--input-type=module','-e',`
   import {qrSvg} from './qr.mjs'
   import {buildEpg} from './epg.mjs'
+  import {fitSchedule} from './scheduling.mjs'
+  import {searchArchive} from './archive-search.mjs'
   import assert from 'node:assert/strict'
   assert.match(qrSvg('local'),/<svg/)
+  const pool=[{id:'a',name:'Show',duration:60}]
+  assert.deepEqual(fitSchedule(pool,{seconds:60}).ids,['a'])
+  const hits=await searchArchive({dir:'.',videos:pool,query:'show'})
+  assert.equal(hits.results[0].id,'a')
   const videos=Array.from({length:5000},(_,i)=>({id:i,duration:60}))
   const blocks=[{startHour:0,endHour:24,rule:'top-rated'}]
   assert.equal(buildEpg({videos,blocks,ratings:{4999:{avg:5},4998:{avg:4}}}).slots[1].videoId,4998)

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Scheduled blocks can be remembered across restarts. The station waits for eligible playback, skips missed starts and keeps voting session-only. Turn off automation to remove the saved rule.
+- The C++ planner refines fractional fits. Size a block to the next saved start, inspect shorter recordings to fill gaps and see weekday-specific limits on rotating blocks.
+- Archive can download and verify Whisper Tiny English after confirmation or recognize an offline copy. Setup shows progress, cancellation and retry without restarting the server.
+
+- Archive → Plan searches titles and time-coded captions, previews matches and fits approved recordings into a fixed or rotating block. Review the next seven days in UTC before saving. Playback and session automation stay under separate controls.
+- Optional local Whisper transcription creates a private draft. FFmpeg can compare an excerpt with a longer recording. Neither tool changes your playlist. Caption imports now keep long cues and report malformed blocks. Watch and OBS refresh when captions change during a show.
+- Scheduled starts report late and blocked switches without dropping later blocks. Rejected settings preserve the previous automation. Delivery flags early YouTube endings and blocked repeats. Heartbeat monitoring can alert on prolonged backup playback.
+- XMLTV keeps a per-station ID, the current show's actual start and a longer forecast. Set `XMLTV_CHANNEL_ID=247ctrl.local` to retain the old DVR mapping. The Streamloop comparison now directs readers to check storage pricing at checkout.
+
 - Channel and Studio share a collapsible sidebar, phone drawer and workspace search. Uploads show progress, completed actions show confirmations and reduced motion is respected.
 - Archive keeps the playhead and unfinished edits while switching views. Failed tab loads offer a retry and leaving the editor silences the preview.
 - Studio keeps upload controls in view, supports dropping MP4s and flags stalled or unconfirmed output. Phone pairing rolls back failed settings and clears expired invitations.

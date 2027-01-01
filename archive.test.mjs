@@ -159,6 +159,42 @@ test('guide, cues, default ratings and EPG follow the committed recording withou
  assert.equal(viewer.epg().slots[0].live,false)
 })
 
+test('watch and OBS refresh replaced captions on the same recording even if the count is unchanged',async()=>{
+ const clip={id:'a',duration:30,hasCaptions:true,captionCount:1}
+ const viewer=createAudience({getState:()=>({videos:[clip]})})
+ const now=()=>viewer.guide().nowPlaying
+ const node=()=>({children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},
+  addEventListener(){},setAttribute(){}})
+ const dom={},$=id=>dom[id]??=node()
+ const pending=[]
+ const source=fs.readFileSync('public/watch.js','utf8')
+ const ensure=runInNewContext(source.slice(source.indexOf('let loadedCaptionVid='),source.indexOf('function sampleHotspot('))+'\nensureCaptions',{
+  $,document:{createElement:node,createTextNode:text=>text},ico:node,fmtSec:String,ccEnabled:true,performance:{now:()=>0},
+  fetch:()=>new Promise(resolve=>pending.push(text=>resolve({ok:true,json:()=>({cues:[{startSec:0,endSec:10,text}]})})))
+ })
+ const first=ensure(now())
+ pending.shift()('Original')
+ await first
+ const live=()=>$('ccLiveBar').children.at(-1)
+ const transcript=()=>$('txList').children[0]?.children[1].textContent
+ assert.equal(live(),'Original')
+ assert.equal(transcript(),'Original')
+ await ensure(now())
+ assert.equal(pending.length,0)
+ clip.captionRevision='second'
+ const slow=ensure(now())
+ assert.equal(live(),undefined)
+ assert.equal(transcript(),undefined)
+ clip.captionRevision='third'
+ const fresh=ensure(now())
+ pending.pop()('Correction')
+ await fresh
+ pending.shift()('Outdated')
+ await slow
+ assert.equal(live(),'Correction')
+ assert.equal(transcript(),'Correction')
+})
+
 test('air date is optional, validated and editable from the private dashboard',{timeout:20000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-air-date-'))
  const file=path.join(dir,'state.json')

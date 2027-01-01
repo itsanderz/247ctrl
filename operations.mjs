@@ -14,6 +14,8 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
  let history=[],saved=true,reading=false,messages=[],muted=new Set(),serial=0,latest=new Map()
  let next=0,pulse=heartbeat?'Waiting':'Off',pending=false,metadata='Manual',last='',retry=0,syncing=false
  const enabled=heartbeat&&/^https:\/\//.test(heartbeat.url)&&heartbeat.token?.length>=24
+ const fallbackMs=Number.isSafeInteger(heartbeat?.fallbackSeconds)&&heartbeat.fallbackSeconds>0?heartbeat.fallbackSeconds*1000:0
+ let fallbackSince=null,reportedFallback=false
  if(heartbeat&&!enabled)pulse='Check HTTPS address and token'
  try{
   if(fs.existsSync(file))history=JSON.parse(fs.readFileSync(file,'utf8')).slice(0,1500)
@@ -75,7 +77,7 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
    ...(confirmed&&info.awaiting?{afterMs:at-info.awaiting}:{})})
   if(confirmed)info.awaiting=0
  }
- function tick({jobs,testing,clip,began,live},now=Date.now()){
+ function tick({jobs,testing,clip,began,live,fallback},now=Date.now()){
   const active=testing?[]:jobs.filter(j=>j.status!=='stopping')
   for(const [job,info] of latest)if(!active.includes(job)){
    record({at:now,slot:info.slot,status:'Stopped'})
@@ -98,11 +100,17 @@ export function createDesk({dir,state,save,credentials,heartbeat,request=fetch})
     latest.set(job,info)
    }
   }
-  if(enabled&&!pending&&now>=next){
+  // A replay-only channel and private tests never report a live-source loss.
+  // Send just the threshold crossing, never a source address or clip identity.
+  if(!fallbackMs||!active.length||fallback!==true)fallbackSince=null
+  else if(fallbackSince===null||now<fallbackSince)fallbackSince=now
+  const prolonged=fallbackSince!==null&&now-fallbackSince>=fallbackMs
+  if(enabled&&!pending&&(now>=next||prolonged!==reportedFallback)){
+   reportedFallback=prolonged
    pending=true;next=now+60000
    request(heartbeat.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:{Authorization:'Bearer '+heartbeat.token,'Content-Type':'application/json'},
-    body:JSON.stringify({outputs:active.length,sending})}).then(r=>{pulse=r.ok?'Acknowledged':'Rejected'},()=>{pulse='Unreachable'}).finally(()=>{pending=false})
+    body:JSON.stringify({outputs:active.length,sending,...(prolonged?{fallback:true}:{})})}).then(r=>{pulse=r.ok?'Acknowledged':'Rejected'},()=>{pulse='Unreachable'}).finally(()=>{pending=false})
   }
   const o=state.outputs.find(x=>x.sync&&twitch(x))
   const job=o&&active.find(j=>j.outputId===o.id)

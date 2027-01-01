@@ -32,7 +32,7 @@ document.querySelectorAll('[data-rate]').forEach(btn=>{
 
 let activeHotspot=null,hotspotStartedAt=0,currentCue=null,selectedRegion=localStorage.getItem('247_store_region')||''
 let ccEnabled=isOverlay?(params.get('cc')==='1'):(localStorage.getItem('247_cc')!=='0')
-let loadedCaptionVid='',captionCues=[],captionElapsedBase=0,captionSyncedAt=0
+let loadedCaptionVid='',loadedCaptionRevision='',captionCues=[],captionElapsedBase=0,captionSyncedAt=0
 let captionIndex=0,captionTime=0,paintedCaption,captionRequest=0
 
 function updateCcToggle(){
@@ -105,20 +105,29 @@ function renderTranscript(chapters=[]){
 $('txSearch')?.addEventListener('input',()=>renderTranscript(latestChapters))
 let latestChapters=[]
 
+function clearCaptions(){
+ captionIndex=0;captionCues=[];paintedCaption=null
+ $('ccLiveBar').hidden=true
+ $('ccLiveBar').replaceChildren()
+ $('txList').replaceChildren()
+}
+
 async function ensureCaptions(nowPlaying){
  const vid=nowPlaying?.id||''
+ const revision=nowPlaying?.captionRevision||''
  const hasCaps=Boolean(nowPlaying?.hasCaptions)
  $('ccToggle').hidden=!hasCaps
  if(!vid||!hasCaps){
   captionRequest++
-  loadedCaptionVid='';captionCues=[];paintedCaption=null;$('ccLiveBar').hidden=true
+  loadedCaptionVid=loadedCaptionRevision=''
+  clearCaptions()
   renderTranscript(latestChapters);return
  }
  updateCcToggle()
- if(loadedCaptionVid===vid){paintCaption();return}
+ if(loadedCaptionVid===vid&&loadedCaptionRevision===revision){paintCaption();return}
  const request=++captionRequest
- loadedCaptionVid=vid
- captionIndex=0;captionCues=[];paintedCaption=null;$('ccLiveBar').hidden=true
+ loadedCaptionVid=vid;loadedCaptionRevision=revision
+ clearCaptions()
  try{
   const r=await fetch('/api/public/captions/'+encodeURIComponent(vid))
   if(!r.ok)throw Error()
@@ -395,10 +404,12 @@ function renderEpg(epg){
  $('epgCard').hidden=!epg?.slots?.length
  rail.replaceChildren()
  if(!epg?.slots?.length){
-  const empty=document.createElement('p');empty.className='tvSub';empty.textContent='Add clips to project a 24-hour TV schedule.'
+  const empty=document.createElement('p');empty.className='tvSub';empty.textContent='Add clips to preview the schedule.'
   rail.append(empty);return
  }
- for(const s of epg.slots.slice(0,24)){
+ const visible=epg.slots.slice(0,24)
+ $('epgCoverage').textContent='Showing '+visible.length+' projected slots through '+new Date(visible.at(-1).endMs).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})+'.'
+ for(const s of visible){
   const el=document.createElement('div')
   el.className='epgSlot'+(s.live?' now':'')
   el.style.setProperty('--accent',s.accent||'#b398ff')

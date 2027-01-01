@@ -948,7 +948,7 @@
    if(!r.ok)throw Error(d.error||'Caption upload failed')
    if(videoId===editingVideoId){
     $('cmCcStatus').textContent='Captions · '+d.count+(d.count===1?' line':' lines')
-    $('cmCueMsg').textContent='Captions saved for the TV guide and OBS overlay.'
+    $('cmCueMsg').textContent=d.skipped?'Captions saved. Check the original file. '+d.skipped+' invalid blocks were skipped.':'Captions saved for the TV guide and OBS overlay.'
    }
    await sync()
   }catch(err){if(videoId===editingVideoId)$('cmCueMsg').textContent=err.message}

@@ -10,6 +10,24 @@ import {advancing,bookmark,playoutGate} from './playout.mjs'
 const blocks=[{id:'all',name:'News & film',startHour:0,endHour:24,rule:'playlist'}]
 const videos=[{id:'a',name:'A',duration:60},{id:'b',name:'B',duration:8},{id:'c',name:'C',duration:60}]
 
+test('bounded guide discloses coverage, XMLTV keeps its station and first start through a refresh',()=>{
+ const opts={videos:[{id:'short',name:'Short',duration:30}],committed:true,channelId:'station-7',now:0}
+ const brief=buildEpg(opts)
+ assert.equal(brief.throughMs,2400000)
+ assert.equal(brief.truncated,true)
+ const full=buildEpg({...opts,expanded:true})
+ assert.equal(full.slots.length,2880)
+ assert.equal(full.truncated,false)
+ const renamed=buildEpg({...opts,now:10000,remainingMs:20000,channelName:'New name'})
+ const xml=renderXmltv(renamed)
+ assert.match(xml,/<channel id="station-7">/)
+ assert.match(xml,/start="19700101000000 \+0000" stop="19700101000030 \+0000" channel="station-7"/)
+ assert.doesNotMatch(renderXmltv({...renamed,channelId:'another'}),/station-7/)
+ const tiny=buildEpg({...opts,expanded:true,videos:[{...opts.videos[0],duration:1}]})
+ assert.equal(tiny.slots.length,4096)
+ assert.equal(tiny.truncated,true)
+})
+
 test('a short bumper and a partial first second retain their real time in the preview and committed schedule',()=>{
  for(const committed of [false,true]){
   const {slots}=buildEpg({videos,blocks,now:0,committed,remainingMs:500})

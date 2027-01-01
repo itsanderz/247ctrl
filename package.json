@@ -10,9 +10,9 @@
   "scripts": {
     "build:docs": "node docs/build.mjs",
     "build:deploy": "node deploy/build.mjs",
-    "build:wasm": "node bin/build-queue.mjs && node bin/build-qr.mjs && node bin/build-rank.mjs",
+    "build:wasm": "node bin/build-queue.mjs && node bin/build-qr.mjs && node bin/build-rank.mjs && node bin/build-fit.mjs",
     "start": "node server.js",
-    "test": "node docs/build.mjs --check && node --test reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js deploy/failures.test.mjs deploy/major-release.test.mjs deploy/stream.test.mjs desktop/app/policy.test.cjs mcp.test.mjs assistant.test.mjs archive.test.mjs archive-workflow.test.mjs channel-services.test.mjs cleanup.test.mjs comparisons.test.mjs guide-playout.test.mjs output-diagnostics.test.mjs playout.test.mjs upstream-media.test.mjs upstream-outputs.test.mjs upstream-schedule.test.mjs qr.test.mjs",
+    "test": "node docs/build.mjs --check && node --test --test-concurrency=6 reliability.test.mjs intake.test.mjs continuity.test.mjs workflow.test.mjs v1-features.test.mjs test.js deploy/cloud.test.js deploy/failures.test.mjs deploy/major-release.test.mjs deploy/stream.test.mjs desktop/app/policy.test.cjs mcp.test.mjs assistant.test.mjs archive.test.mjs archive-media.test.mjs archive-search.test.mjs editorial.test.mjs scheduling.test.mjs program-persistence.test.mjs whisper-setup.test.mjs archive-workflow.test.mjs channel-services.test.mjs cleanup.test.mjs comparisons.test.mjs guide-playout.test.mjs output-diagnostics.test.mjs playout.test.mjs upstream-media.test.mjs upstream-outputs.test.mjs upstream-schedule.test.mjs qr.test.mjs",
     "test:failures": "node --test deploy/cloud.test.js deploy/failures.test.mjs deploy/major-release.test.mjs deploy/stream.test.mjs upstream-outputs.test.mjs continuity.test.mjs",
     "test:major": "node deploy/major-release.mjs",
     "mcp:check": "node mcp.mjs --check",

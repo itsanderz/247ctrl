@@ -200,10 +200,11 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
   }
  }
 
- function epg(){
+ function epg(expanded=false){
   const s=getState()
   return buildEpg({
    channelName:s.channelName||'247ctrl Channel',
+   channelId:s.epgId,expanded,
    videos:playbackList(s),
    committed:s.playout!=null,
    onAir:s.mode==='broadcast',
@@ -270,6 +271,7 @@ export function createAudience({getState,getRotatorCue,onChange,onRateSave}){
     elapsedSec:s.remainingMs!=null&&Number(nowClip.duration||0)>0?+Math.max(0,Number(nowClip.duration)-(s.remainingMs/1000)).toFixed(1):0,
     hasCaptions:Boolean(nowClip.hasCaptions),
     captionCount:Number(nowClip.captionCount||0),
+    ...(nowClip.hasCaptions&&nowClip.captionRevision?{captionRevision:nowClip.captionRevision}:{}),
     rating:nowRating,
     chapters:(s.cues?.[nowClip.id]||[]).filter(c=>c.type==='chapter')
    }:null,

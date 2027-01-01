@@ -3,6 +3,7 @@
 // Top-Rated Fan Favorites) with 24-hour local-timezone timelines.
 import {validAirDate} from './platforms.mjs'
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 
 const maxSlots=80
 let ranker
@@ -54,10 +55,10 @@ export function validateBlocks(blocks){
  }).sort((a,b)=>a.startHour-b.startHour)
 }
 
-function orderForRule(videos,rule,ratings={},cuesByVideo={},startIdx=0){
+function orderForRule(videos,rule,ratings={},cuesByVideo={},startIdx=0,expanded=false){
  if(rule==='recent')return videos.slice().reverse()
  if(rule==='top-rated'){
-  if(!startIdx&&videos.length>=1024)return ratedPrefix(videos,ratings)
+  if(!expanded&&!startIdx&&videos.length>=1024)return ratedPrefix(videos,ratings)
   return videos.map(video=>({video,rating:ratings[video.id]}))
    .sort((a,b)=>(b.rating?.avg||0)-(a.rating?.avg||0)||(b.rating?.count||0)-(a.rating?.count||0))
    .map(row=>row.video)
@@ -76,6 +77,8 @@ function blockForHour(blocks,hour){
 // Project a 24-hour continuous EPG schedule starting from current playback position.
 export function buildEpg({
  channelName='247ctrl Channel',
+ channelId,
+ expanded=false,
  videos=[],
  blocks=DEFAULT_BLOCKS,
  ratings={},
@@ -89,7 +92,7 @@ export function buildEpg({
 }={}){
  const activeBlocks=blocks?.length?blocks:DEFAULT_BLOCKS
  if(!videos.length){
-  return {channelName,generatedAt:now,blocks:activeBlocks,slots:[]}
+  return {channelName,channelId,generatedAt:now,throughMs:now,truncated:false,blocks:activeBlocks,slots:[]}
  }
  const startIdx=Math.max(0,(clipPosition||1)-1)%videos.length
  const slots=[]
@@ -99,7 +102,10 @@ export function buildEpg({
  let cursor=now,elapsedMs=0
  let step=0
 
- while(cursor<endHorizon&&slots.length<maxSlots){
+ // Polls keep the bounded ranked prefix. A requested day or XMLTV feed
+ // also covers short-form channels, with a hard cap for tiny clips.
+ const limit=expanded?4096:maxSlots
+ while(cursor<endHorizon&&slots.length<limit){
   const hour=new Date(cursor).getHours()
   const block=blockForHour(activeBlocks,hour)
   let video
@@ -107,7 +113,7 @@ export function buildEpg({
    // Daypart rules are draft projections. They cannot reorder a running queue.
    video=videos[(startIdx+step)%videos.length]
   }else{
-   if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo,startIdx))
+   if(!orders.has(block.rule))orders.set(block.rule,orderForRule(videos,block.rule,ratings,cuesByVideo,startIdx,expanded))
    const ordered=orders.get(block.rule)
    video=ordered[(startIdx+step)%ordered.length]
   }
@@ -145,7 +151,10 @@ export function buildEpg({
   cursor=endMs
   step++
  }
- return {channelName,generatedAt:now,blocks:activeBlocks,slots}
+ const firstDuration=Number(videos[startIdx].duration)
+ const firstStartMs=committed&&Number.isFinite(remainingMs)&&remainingMs>=0&&remainingMs<firstDuration*1000
+  ?now-Math.round(firstDuration*1000-remainingMs):now
+ return {channelName,channelId,generatedAt:now,firstStartMs,throughMs:cursor,truncated:cursor<endHorizon,blocks:activeBlocks,slots}
 }
 
 // XML 1.0 disallows most control characters, lone surrogates and U+FFFE/F.
@@ -159,14 +168,15 @@ function xmltvDate(ms){
 
 // Industry-standard XMLTV export consumable by Plex, Jellyfin, Kodi, VLC & IPTV clients.
 export function renderXmltv(epg){
- const id='247ctrl.local'
+ const id=/^[A-Za-z0-9_.-]{1,100}$/.test(epg.channelId||'')?epg.channelId:
+  createHash('sha256').update(String(epg.channelName)).digest('hex').slice(0,20)+'.247ctrl.local'
  const lines=[
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<tv generator-info-name="247ctrl">',
   `  <channel id="${id}"><display-name>${xmlEsc(epg.channelName).trim()||'247ctrl Channel'}</display-name></channel>`
  ]
  for(const s of epg.slots){
-  const start=xmltvDate(s.startMs),stop=xmltvDate(s.endMs)
+  const start=xmltvDate(s.index===0&&epg.firstStartMs!=null?epg.firstStartMs:s.startMs),stop=xmltvDate(s.endMs)
   if(start===stop)continue // XMLTV has whole-second precision.
   const original=validAirDate(s.airDate)?s.airDate.replaceAll('-',''):''
   const descParts=[`Block: ${s.blockName}`]

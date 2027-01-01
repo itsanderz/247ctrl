@@ -128,8 +128,9 @@ def review(page, base, clip, mobile, screens):
     click('#cmAirForm button')
     expect(loc('#cmAirMsg')).to_contain_text('saved')
     loc('#cmCcFile').set_input_files(dict(name='test.vtt', mimeType='text/vtt',
-        buffer=b'WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nFirst scene\n'))
-    expect(loc('#cmCcStatus')).to_contain_text('1 line')
+        buffer=(b'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nThe historic river\n\n'
+                b'00:00:02.000 --> 00:00:03.000\ncrossing opens today.\n')))
+    expect(loc('#cmCcStatus')).to_contain_text('2 lines')
     click('#cmCueDetails summary')
     page.select_option('#cmCueType', 'chapter')
     fill('#cmCueTitle', 'Opening')
@@ -179,6 +180,47 @@ def review(page, base, clip, mobile, screens):
     expect(archive_button('Load')).to_be_visible()
     screenshot('playlists')
     dismiss()
+
+    print(label, 'archive planner', flush=True)
+    order = page.request.get(base + '/api/program').json()['order']
+    archive_button('Plan').click()
+    plan = loc('#archive .arPlan')
+    # A phrase spanning two cues should jump to the start of the first cue.
+    plan.get_by_placeholder('Search the archive').fill('river crossing')
+    archive_button('Search').click()
+    plan.locator('.arList button').filter(has_text='river crossing').click()
+    expect(plan.get_by_label('Selected recording', exact=True)).to_have_value(order[0])
+    expect(plan.locator('video')).to_have_attribute('src', f'/api/editorial/media/{order[0]}#t=1')
+    archive_button('Use as first show').click()
+    expect(plan.get_by_label('First show', exact=True)).to_have_value(order[0])
+    plan.get_by_label('Block name', exact=True).fill('River report')
+    plan.get_by_label('Minutes', exact=True).fill('1')
+    plan.locator('input[type=time]').fill('19:00')
+    plan.get_by_label('Refit at each start', exact=False).check()
+    archive_button('Preview block').click()
+    expect(plan.locator('.arSlot.arNew')).to_have_count(7)
+    expect(archive_button('Save to Playlists')).to_be_enabled()
+    screenshot('plan')
+    archive_button('Save to Playlists').click()
+    expect(loc('#archive').get_by_text('Rotating pool', exact=False)).to_be_visible()
+    saved = page.request.get(base + '/api/program').json()
+    block = next(p for p in saved['programs'] if p['name'] == 'River report')
+    assert block['fit']['required'] == block['ids'][0] == order[0]
+    assert block['time'] == '19:00' and block['fit']['seconds'] == 60
+    assert saved['order'] == order and not saved.get('policy') and not saved['running']
+    loc('#archive').get_by_label('Switch at scheduled blocks').check()
+    loc('#archive').get_by_label('Remember scheduled blocks across restarts').check()
+    archive_button('Remember schedule').click()
+    expect(archive_button('Turn off automation')).to_be_visible()
+    expect(loc('#archive')).to_contain_text('Next scheduled block · River report')
+    armed = page.request.get(base + '/api/program?status=1').json()
+    assert armed['persist'] and not armed['running'] and not armed['policy']
+    dismiss()
+    screenshot('remember-schedule')
+    archive_button('Turn off automation').click()
+    expect(archive_button('Enable for this session')).to_be_visible()
+    assert not page.request.get(base + '/api/program').json()['persist']
+
     archive_button('Delivery').click()
     expect(archive_button('Save destination')).to_be_visible()
     screenshot('delivery')

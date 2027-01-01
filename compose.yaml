@@ -21,6 +21,9 @@ services:
       - TIKTOK_REPLY_ACTION
       - HEARTBEAT_URL
       - HEARTBEAT_TOKEN
+      - HEARTBEAT_FALLBACK_SECONDS
+      - XMLTV_CHANNEL_ID
+      - WHISPER_MODEL
     ports: ["127.0.0.1:3247:3247"]
     volumes: ["media:/app/data"]
     healthcheck:

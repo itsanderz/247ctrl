@@ -197,11 +197,11 @@ export const COMPARISONS=[
   when247:'You want a compatible local playlist to change when the current clip ends and you have enough disk and outbound capacity.',
   rows:[
    ['Monthly cost',localPrice,'$14 for one 1080p30 stream to one destination. Extra destinations cost $6 each at that setting, up to five total.'],
-   ['Storage',disk,'The library is unlimited. A 1080p stream includes 25 GB in rotation, with up to 500 GB more at $0.25 per GB monthly.'],
+   ['Storage',disk,'The active playlist has a separate storage allowance. Check the current calculator for your resolution and library size.'],
    ['Editing on air',edits,'Review pending changes and publish the playlist while live. Resolution and frame-rate changes require a restart.'],
    ['Failed edit','If the replacement reader fails to prepare, the current reader continues. Check the saved queue before restarting.','Use Retry publish to submit the draft again.']
   ],
-  faqs:[['What does a 100 GB active playlist on two destinations cost?','At 1080p30 Streamloop lists $14 for the program, $6 for the second destination and $18.75 for 75 additional GB. That totals $38.75 monthly before discounts or other charges.']],
+  faqs:[['How do I compare a 100 GB active playlist on two destinations?','Select the resolution and frame rate, add the second destination and confirm the extra playlist storage at checkout. Compare the total with your own disk and outbound transfer costs.']],
   sources:[['Streamloop pricing','https://streamloop.app/pricing'],['Live playlist editing','https://streamloop.app/docs/build-and-schedule-your-playlist']]
  },
  {

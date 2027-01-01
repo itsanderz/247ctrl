@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {fork,spawn,execFileSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
+import {createConnection} from 'node:net'
 import {setTimeout as pause} from 'node:timers/promises'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -920,7 +921,8 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  await api('drop',{id:firstId})
  await api('output',{name:'standby',url:standbyURL})
  fs.writeFileSync(dir+'/mtx.yml','rtsp: false\nrtmpAddress: 127.0.0.1:33255\nhls: false\nwebrtc: false\nsrt: false\nmoq: false\npaths:\n  all_others:\n')
- child(process.env.MEDIAMTX,[dir+'/mtx.yml'])
+ const receiverServer=child(process.env.MEDIAMTX,[dir+'/mtx.yml'])
+ receiverServer.stdout.resume()
  const send=()=>ff('-re','-stream_loop','-1','-i',dir+'/white.mp4','-c','copy','-f','flv',live)
  await api('live',{url:live})
  await assert.rejects(api('quality',{policy:['invalid']}))
@@ -928,7 +930,15 @@ test('publisher recovery and live source loss',{timeout:125000},async t=>{
  assert.deepEqual((await api('state')).qualityPolicy,['observe'])
  await api('quality',{policy:[]})
  // Shield can rehearse without opening a destination.
- await pause(500)
+ // Wait for the actual listener. A one-shot publisher cannot recover if it
+ // races the receiver on a busy test host.
+ for(let attempt=0;;attempt++){
+  assert.equal(receiverServer.exitCode,null,'Local receiver exited before accepting input')
+  const socket=createConnection(33255,'127.0.0.1')
+  try{await once(socket,'connect');break}
+  catch(error){if(attempt>=99)throw error;await pause(50)}
+  finally{socket.destroy()}
+ }
  const testFeed=send()
  await pause(450)
  await api('start',{test:true,review:(await api('state')).review})

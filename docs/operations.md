@@ -18,7 +18,33 @@ Keep tokens in the private process environment. Restart the server after changes
 
 Use a dedicated YouTube reusable ingest key for each managed output. Do not share that key with a second encoder or another scheduled event. Matching uses the authenticated account’s stream catalog. A changed binding or conflicting settings in Studio require review. Event details and management state persist locally across restarts. Management can resume during the scheduled window. Detach to stop automation. Live chat configuration remains independent of the event schedule.
 
+## Local archive tools
+
+**Archive → Plan** reads approved playlist and shelf entries. Search runs in a worker with an in-memory SQLite FTS5 index and a plain substring fallback. The index is discarded after a minute of inactivity. A query returns up to 40 results and scans at most 12,000 recordings, 32 MiB of normalized captions and 250,000 cues. Check the coverage counts. Search excludes the review inbox. A matching pool uses the displayed results only.
+
+In **Archive → Plan**, the server detects the local engine and model. Choose **Download Tiny English** to request the [official English model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin). Only a confirmed request downloads it. The server checks all 77,704,715 bytes against the pinned SHA-256 before installing `ggml-tiny.en.bin` in the private station directory. Installation requires free space and hard link support. Cancel or retry from the same panel. To install offline, copy the verified model there and choose **Check again**. Existing files are never replaced.
+
+For another model or language, set `WHISPER_MODEL` to an absolute path to a local whisper.cpp model file readable by the server and restart it. This operator-managed override takes priority and disables the built-in download. Supply a compatible FFmpeg build with the `whisper` filter for recordings up to four hours, or put `whisper-cli` on PATH for recordings up to 15 minutes. The CLI path buffers mono audio in memory. In Docker, supply a compatible engine in the image and persist the station data volume. For a custom model, mount the file read-only and use its absolute path inside the container. Check for `signature` in `ffmpeg -filters` for visual comparisons. Run one analysis at a time and monitor CPU during playback.
+
+The private data directory holds the latest original caption text in `<id>.caption-source` and normalized viewer captions in `<id>.vtt`. Include both in protected backups. A replacement supersedes the previous pair. Recovering text truncated by an older release requires the original file.
+
+## Remembered schedules
+
+Persist the station data directory. The scheduler stores the opt-in and last processed UTC interval in `state.json`. It records each occurrence before requesting a switch. If the write fails, it skips the start and records a storage warning. Backward clock corrections cannot replay a recorded request. A crash between the write and the handoff may skip a start. Interrupted votes and pending automatic requests are never replayed.
+
+A saved schedule controls the order of eligible playback. It does not enable Autopilot or `RESUME_BROADCAST`. Check the waiting reason in **Archive → Playlists**. To rehearse recovery, enable **Remember schedule** while stopped, restart the host, check that the station is still idle, then start private playback. Turn off automation to remove the saved preference.
+
+The C++ planner uses whole microseconds, groups related recordings and rounds conservatively. Small fractional pools and common duration units can be solved exactly. Larger pools have a fixed search budget so irregular durations may leave avoidable gaps. A rotating pass respects the time between scheduled UTC starts. Playout waits for the current clip to finish and may run behind the forecast.
+
+## Guide identity and coverage
+
+Back up `guide.id` with the station data. Each fresh station generates its own XMLTV ID. To preserve an existing DVR mapping, set `XMLTV_CHANNEL_ID=247ctrl.local` before upgrading. Give each separate channel a distinct ID. A custom ID accepts 1–100 letters, digits, periods, underscores or hyphens.
+
+`/api/public/epg` returns a preview capped at 80 entries. Request `/api/public/epg?hours=24` or `/epg.xml` for up to 4,096 entries. A very short loop can hit the cap before 24 hours. Check `throughMs` and `truncated` in JSON or the `X-247-Guide-Truncated` XML response header.
+
 ## Independent heartbeat
+
+Update the observer first. To distinguish sustained playlist fallback from the expected live feed, set `HEARTBEAT_FALLBACK_SECONDS` on the sender to a positive whole number of seconds, for example `120`. While sending with a live source configured, a prolonged fallback sets a boolean flag. The observer reports `fallback` and HTTP 503. Interrupted delivery takes priority. Leave the variable unset for count-only monitoring.
 
 Run `node watch-channel.mjs` on a different machine with an independent network path. It listens on loopback port 3248 by default. Put only its `/heartbeat` route behind an HTTPS proxy. Set a random shared `HEARTBEAT_TOKEN` of at least 24 characters on both machines. Set `HEARTBEAT_URL` to that HTTPS route on the playout host. Optional `ALERT_URL` on the observer accepts HTTPS JSON POSTs with status and ageMs. The observer prints transitions locally and retries failed alerts. Keep all credentials out of logs.
 

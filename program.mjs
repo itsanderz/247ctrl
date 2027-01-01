@@ -1,17 +1,44 @@
 import {randomUUID} from 'node:crypto'
+import {blockStarts,cappedFit,fitSchedule,refitSchedule} from './scheduling.mjs'
 
 const check=(ok,message)=>{if(!ok)throw Error(message)}
-const day=86400000
+const minute=60000,week=7*86400000
 const names=list=>list.map(v=>v.id)
-export function createProgram({state,save,reset,runtime,switchAtEnd,audience,note}){
+export function createProgram({state,save,reset,runtime,switchAtEnd,audience,note,isAvailable=()=>true}){
  state.programs??=[]
  state.shelf??=[]
  const catalog=()=>[...state.videos,...state.shelf]
  let policy=null,occurrence='',ballot=null,blockAt=0
  function replace(key,value){
   const old=state[key]
-  state[key]=value
-  try{save()}catch(e){state[key]=old;throw e}
+  if(value===undefined)delete state[key]
+  else state[key]=value
+  try{save()}catch(e){
+   if(old===undefined)delete state[key]
+   else state[key]=old
+   throw e
+  }
+ }
+ // Remember only consent to run scheduled blocks and the last processed
+ // interval. Votes, in-flight switches and permission to broadcast are separate.
+ const persisted=()=>state.programAutomation?.blocks===true
+ function validSchedule(){
+  return state.programs.some(p=>p?.time)&&state.programs.every(p=>p&&(!p.time||
+   typeof p.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)&&
+   Array.isArray(p.days)&&p.days.length&&p.days.every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&
+   Array.isArray(p.ids)&&p.ids.length&&p.ids.every(id=>typeof id==='string'&&id)))
+ }
+ function waiting(r,now=Date.now()){
+  if(!persisted())return ''
+  const {version,through}=state.programAutomation
+  if(version!==1||!Number.isSafeInteger(through)||through<0||!validSchedule())
+   return 'Check the saved schedule. Turn off automation before editing it.'
+  if(!r.running)return 'Waiting for playback. Start an editable playlist separately.'
+  if(!r.editable||!r.current)return 'Waiting for an editable playlist with playback progress.'
+  if(r.locked)return 'Waiting for a pending change to finish.'
+  if(r.changed)return 'Resolve the draft playlist changes to resume scheduled blocks.'
+  if(through>now)return 'Waiting for the clock to pass the last saved schedule position. Check the host clock.'
+  return ''
  }
  function select(ids){
   const videos=new Map(catalog().map(v=>[v.id,v]))
@@ -22,6 +49,14 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
    check(v.profile===(state.videos[0]||state.shelf[0])?.profile,'The recording does not match the current channel format.')
    return v
   })
+ }
+ function validateFit({pool,seconds,required=''},ids){
+  check(Array.isArray(pool)&&pool.length>0&&pool.length<=200,'Choose 1–200 recordings for automatic fill.')
+  const records=select(pool)
+  check(records.every(v=>isAvailable(v)&&Number.isFinite(v.duration)&&v.duration>0),'Check the recordings in the fill pool and preview again.')
+  const fit=fitSchedule(records,{seconds,required})
+  check(fit.ids.length===ids.length&&fit.ids.every((id,i)=>id===ids[i]),'The proposed fill has changed. Preview it again before saving.')
+  return {pool:pool.slice(),seconds,required}
  }
  function commit(list){
   const old=state.videos,shelf=state.shelf,used=new Set(names(list))
@@ -74,7 +109,7 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   const r=runtime()
   check(d.review===r.review,'Playback changed. Refresh the archive.')
   if(d.action==='offer'){
-   check(r.offer&&d.id===r.offer.id&&r.current&&r.editable&&!r.locked&&!audience.active&&!policy,'This vote requires a running editable playlist, one new approval and no other changes or polls.')
+   check(r.offer&&d.id===r.offer.id&&r.current&&r.editable&&!r.locked&&!audience.active&&!policy&&!persisted(),'This vote requires a running editable playlist, one new approval and no other changes or polls.')
    check(!r.offer.encoder||!r.current.encoder||r.current.encoder===r.offer.encoder,'Encoder settings differ. Prepare the active show and replay with matching settings before voting.')
    check(r.remaining>=12000,'Try again near the beginning of a longer clip.')
    const other=state.videos[r.position%(state.videos.length-1)]
@@ -84,26 +119,42 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
    return 'Vote open. A clear winner will be requested at the next boundary.'
   }
   if(d.action==='automation'){
-   clear()
+   check(['blocks','vote','games','persist'].every(key=>d[key]===undefined||typeof d[key]==='boolean'),'Choose the automation options again.')
+   if(d.persist)check(d.blocks&&validSchedule(),'Save a recurring block and select scheduled blocks before enabling persistence.')
    if(d.blocks||d.vote){
-    check(r.running&&r.editable&&!r.changed&&!r.locked,'Start an editable playlist and finish draft edits first.')
+    check(!r.locked&&(r.running?r.editable&&!r.changed:d.persist&&!d.vote),'Start an editable playlist and finish draft edits first.')
     check(Number.isInteger(d.seconds)&&d.seconds>=10&&d.seconds<=3600&&Number.isInteger(d.cooldown)&&d.cooldown>=0&&d.cooldown<=168,'Choose 10–3600 seconds and 0–168 hours.')
+    check(!persisted()||d.persist,'Turn off saved automation before enabling session-only rules.')
+   }
+   // A rejected replacement must leave the active policy and its ballot intact.
+   const now=Date.now()
+   if(d.persist){
+    const through=persisted()?Math.max(state.programAutomation.through,now):now
+    check(Number.isSafeInteger(through),'Turn off the invalid saved automation before enabling it again.')
+    replace('programAutomation',{version:1,blocks:true,through})
+   }else if(state.programAutomation!=null)replace('programAutomation')
+   clear()
+   if(r.running&&(d.blocks||d.vote)){
     policy={blocks:!!d.blocks,vote:!!d.vote,games:!!d.games,seconds:d.seconds,cooldown:d.cooldown}
-    blockAt=Date.now()
+    blockAt=d.persist?state.programAutomation.through:now
    }
    return
   }
-  check(!policy,'Turn off session automation before changing shows.')
+  check(!policy&&!persisted(),'Turn off automation before changing shows.')
   const found=state.programs.find(p=>p.id===d.id)
   if(d.action==='save'){
    const name=String(d.name||'').trim().slice(0,80)
    check(name&&(!d.id||found),'Enter a playlist name or refresh the list.')
    const list=select(d.ids)
-   const days=d.days||[]
-   check(Array.isArray(days)&&days.length<=7&&days.every(x=>Number.isInteger(x)&&x>=0&&x<=6),'Choose weekdays.')
-   check(!d.time||days.length&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time),'Set weekdays and a UTC start time.')
+   const days=d.days??[]
+   check(Array.isArray(days)&&days.length<=7&&new Set(days).size===days.length&&days.every(x=>Number.isInteger(x)&&x>=0&&x<=6),'Choose weekdays.')
+   check(!d.time||typeof d.time==='string'&&days.length&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time),'Set weekdays and a UTC start time.')
    check(!d.time||!state.programs.some(p=>p!==found&&p.time===d.time&&p.days.some(x=>days.includes(x))),'Another block already starts at that time.')
-   const entry={id:found?.id||randomUUID(),name,ids:names(list),time:d.time||'',days}
+   const entry={id:found?.id||randomUUID(),name,ids:names(list),time:d.time||'',days:days.slice()}
+   if(d.fit!=null){
+    check(entry.time,'Automatic fill needs weekdays and a UTC start time.')
+    entry.fit=validateFit(d.fit,entry.ids)
+   }
    replace('programs',[...state.programs.filter(p=>p!==found),entry])
    return
   }
@@ -112,29 +163,78 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
   if(d.action==='load')return apply(select(found.ids))
   throw Error('Unknown playlist action.')
  }
- function tick(now=Date.now()){
-  if(!policy&&!ballot)return
-  const r=runtime()
-  if(!r.running){if(policy)clear();return}
-  if(ballot&&(ballot.review!==r.review||ballot.position!==r.position||ballot.occurrence!==r.occurrence||!r.editable||r.changed&&!(ballot.offer&&r.offer))){finish(true);return}
-  if(ballot?.offer&&now>=ballot.closes){note(finish(r.locked).message);return}
-  if(!policy)return
-  if(policy.blocks){
-   const prev=blockAt
-   blockAt=now
-   const start=Math.floor(now/day)*day
-   for(const p of state.programs){
-    if(!p.time)continue
-    const [h,m]=p.time.split(':').map(Number)
-    const at=start+(h*60+m)*60000
-    if(at>prev&&at<=now&&now-at<60000&&p.days.includes(new Date(at).getUTCDay())){
-     if(ballot)finish(true)
-     apply(select(p.ids))
-     note('Scheduled playlist requested for the next clip boundary.')
-     return
-    }
+ function dueBlocks(now,r){
+  // Monotonic high-water mark by UTC occurrence, including across clock corrections.
+  const prev=blockAt
+  if(now<=prev)return false
+  blockAt=now
+  if(Math.floor(prev/minute)===Math.floor(now/minute))return false
+  // Bound work after a long sleep. Every complete week has the same number of starts.
+  const weeks=Math.max(0,Math.floor((now-prev-minute)/week))
+  const due=blockStarts(state.programs,prev+weeks*week+1,now+1)
+  // Each note is a synchronous activity-log write. Summarize older missed
+  // starts after long outages, retaining recent timestamps and every count.
+  const older=Math.max(0,due.length-20)
+  const missed=(weeks?weeks*state.programs.reduce((n,p)=>n+(p.time?new Set(p.days).size:0),0):0)+older
+  // Write before dispatch so a crash or a backwards clock cannot repeat a
+  // request. A failed write skips this batch and leaves later starts eligible.
+  if(persisted()&&(missed||due.length)){
+   try{replace('programAutomation',{...state.programAutomation,through:now})}
+   catch{
+    note('Skipped scheduled starts because progress could not be saved. Check storage.','warning')
+    return true
    }
   }
+  if(missed)note('Skipped '+missed+' scheduled starts during a long pause. Check the UTC schedule.','warning')
+  let handled=false
+  for(const {at,program} of due.slice(older)){
+   const label='Scheduled block '+new Date(at).toISOString().slice(0,16).replace('T',' ')+' UTC'
+   const skip=reason=>note(label+' skipped. '+reason,'warning')
+   if(now-at>=minute){skip('At least a minute late. Check the server clock and schedule.');continue}
+   if(handled){skip('Another block starts at this time. Choose distinct start times.');continue}
+   handled=true
+   if(r.locked){skip('A pending change blocked the switch. Let it finish or review it before loading this block.');continue}
+   if(!r.editable||r.changed){skip('Return to editable playback and resolve draft changes.');continue}
+   if(persisted()&&!r.current){skip('Waiting for confirmed playback progress.');continue}
+   let list,plan
+   if(program.fit){
+    try{
+     // A pool can regain an unavailable, longer recording between starts.
+     // No supported fit budget runs past the following UTC day.
+     const next=blockStarts(state.programs,at+1,at+86400000+1)[0]?.at
+     plan=refitSchedule(cappedFit(program.fit,at,next),catalog(),isAvailable)
+    }
+    catch{skip('Check the required recording, playback format and time until the next start.');continue}
+    if(!plan.ids.length){skip('No available recording fits. Review the fill pool and duration.');continue}
+   }
+   try{list=select(plan?.ids??program.ids)}
+   catch{skip('Check for unavailable recordings or a different channel format.');continue}
+   if(ballot)finish(true)
+   try{apply(list)}
+   catch{skip('Check file access, storage and encoder settings before loading this block.');continue}
+   const changed=plan&&(plan.ids.length!==program.ids.length||plan.ids.some((id,i)=>id!==program.ids[i]))
+   note(label+' requested for the next clip boundary.'+(plan?
+    (changed?' Fill changed.':' Fill unchanged.')+' '+plan.ids.length+' recording'+(plan.ids.length===1?'':'s')+', '+plan.remaining+' seconds unfilled.':''))
+  }
+  return handled
+ }
+ function tick(now=Date.now()){
+  if(!policy&&!ballot&&!persisted())return
+  const r=runtime()
+  if(!r.running){if(policy)clear();return}
+  if(!policy&&persisted()&&!waiting(r,now)){
+   // Offline starts are never a backlog. Resume only from the first usable
+   // playback tick, also honoring any later watermark after a clock rollback.
+   blockAt=Math.max(now,state.programAutomation.through)
+   policy={blocks:true,vote:false,games:false,seconds:60,cooldown:0}
+   note('Saved block automation resumed. Only future UTC starts will be considered.')
+  }
+  const stale=ballot&&(ballot.review!==r.review||ballot.position!==r.position||ballot.occurrence!==r.occurrence||!r.editable||r.changed&&!(ballot.offer&&r.offer))
+  if(stale)finish(true)
+  if(ballot?.offer&&now>=ballot.closes){note(finish(r.locked).message);return}
+  if(!policy)return
+  if(policy.blocks&&dueBlocks(now,r))return
+  if(stale)return
   if(ballot?.closes&&now>=ballot.closes&&(r.locked||!r.current)){finish(true);note('Vote closed during a pending change. Schedule unchanged.');return}
   if(!policy.vote||!r.current||r.locked||r.changed||!r.editable)return
   if(ballot?.closes&&now>=ballot.closes){note(finish().message);return}
@@ -146,9 +246,16 @@ export function createProgram({state,save,reset,runtime,switchAtEnd,audience,not
    audience.deadline(ballot.closes)
   }catch{note('No eligible vote this clip. Keeping the scheduled order.')}
  }
- function view(){
+ function view(compact=false){
   const r=runtime()
-  return {programs:state.programs,offer:r.editable&&r.offer?.id,policy,closes:ballot?.closes,review:r.review,running:r.running,editable:r.editable,changed:r.changed,
+  const status={policy,persist:persisted(),testing:!!(r.running&&r.testing),waiting:waiting(r),closes:ballot?.closes,review:r.review,running:r.running,editable:r.editable,changed:r.changed}
+  if((status.persist||policy?.blocks)&&validSchedule()){
+   const now=Date.now()
+   const first=blockStarts(state.programs,now+1,now+week+1)[0]
+   if(first)status.next={name:first.program.name,at:first.at}
+  }
+  if(compact)return status
+  return {...status,programs:state.programs,offer:r.editable&&r.offer?.id,
    clips:catalog().map(({id,name,duration,game})=>({id,name,duration,game})),order:names(state.videos)}
  }
  return {view,command,tick,clear,commit,open,finish}

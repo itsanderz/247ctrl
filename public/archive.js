@@ -22,19 +22,19 @@
  const link=(text,href)=>Object.assign(el('a',text,'arLink'),{href})
  const pauseMedia=()=>root.querySelectorAll('video').forEach(v=>v.pause())
  const drafts=new Map()
- let busy=false,tab='Review',selected,showHidden=false,record,program
+ let busy=false,tab='Review',selected,showHidden=false,record,program,analysisTimer,setupTimer,programTimer
  const menu=el('div',null,'arTabs'),status=el('p',null,'arStatus'),content=el('div')
  menu.setAttribute('role','group');menu.setAttribute('aria-label','Archive views')
  status.setAttribute('role','status')
  root.append(menu,status,content)
- for(const [name,glyph] of [['Review','archive'],['Playlists','playlist'],['Delivery','signal'],['Chat','message']]){
+ for(const [name,glyph] of [['Review','archive'],['Plan','search'],['Playlists','playlist'],['Delivery','signal'],['Chat','message']]){
   const btn=button(name,()=>openTab(name))
   btn.dataset.tab=name;btn.prepend(icon(glyph))
   menu.append(btn)
  }
  async function openTab(name){
   if(name===tab&&content.childElementCount)return
-  pauseMedia();clearTimeout(chatTimer)
+  pauseMedia();clearTimeout(chatTimer);clearTimeout(analysisTimer);clearTimeout(setupTimer);clearTimeout(programTimer)
   tab=name
   content.replaceChildren()
   tell('Loading '+name.toLowerCase()+'…')
@@ -57,6 +57,7 @@
  async function refresh(){
   for(const btn of menu.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===tab))
   if(tab==='Review'){record=await api('archive');review()}
+  if(tab==='Plan')planner(await api('program'))
   if(tab==='Playlists'){program=await api('program');playlists()}
   if(tab==='Delivery')await delivery()
   if(tab==='Chat')await chat()
@@ -281,9 +282,326 @@
   }
   return view
  }
+ function modelPanel(onStatus=()=>{}){
+  const card=el('div',null,'arSetup'),message=sub('Checking local transcription…')
+  const status=el('strong','Whisper'),controls=box(),progress=el('progress')
+  progress.hidden=true
+  progress.setAttribute('aria-label','Whisper model download')
+  status.setAttribute('role','status')
+  card.append(status,message,progress,controls)
+  let revision=0
+  async function update(action='capabilities'){
+   const current=++revision
+   clearTimeout(setupTimer)
+   try{
+    const c=await api('editorial',{action,confirm:action==='installWhisper'})
+    if(!card.isConnected||current!==revision)return
+    const s=c.setup,fetching=s.phase==='downloading',checking=s.phase==='verifying'
+    onStatus(c)
+    controls.replaceChildren()
+    controls.hidden=false
+    progress.hidden=!fetching&&!checking
+    status.textContent=c.whisper?'Local transcription ready':fetching?'Downloading Whisper':checking?'Checking the model':s.phase==='failed'?'Setup interrupted':'Set up local transcription'
+    message.textContent=s.message||''
+    if(c.whisper){
+     const model=s.model==='verified'?'Tiny English':'Custom model'
+     message.textContent=model+' · '+s.engine+' · '+(s.engine==='whisper-cli'?'15 minutes':'4 hours')+' per recording. Drafts stay private until published.'
+     controls.hidden=true
+    }else if(fetching||checking){
+     if(fetching&&s.total){
+      progress.max=s.total;progress.value=s.bytes
+      message.textContent=(s.bytes/1e6).toFixed(1)+' of '+(s.total/1e6).toFixed(1)+' MB · Saved on this host'
+     }else progress.removeAttribute('value')
+     controls.append(button('Cancel setup',()=>update('cancelWhisper')))
+     setupTimer=setTimeout(()=>{if(card.isConnected&&location.hash==='#archive')update()},900)
+    }else{
+     if(s.canInstall){
+      const install=button(s.phase==='failed'?'Retry download':'Download Tiny English',async()=>{
+       if(confirm('Download the 77.7 MB Tiny English model from Hugging Face to this host? The server will verify the file. No recordings are uploaded.'))await update('installWhisper')
+      },'primary')
+      controls.append(install)
+      if(s.phase!=='failed')message.textContent='77.7 MB from Hugging Face. Recordings stay on this host. For offline setup, place ggml-tiny.en.bin in the data directory and check again.'
+     }
+     controls.append(button('Check again',()=>update()))
+     if(!s.engine&&s.model!=='invalid')message.textContent='Install FFmpeg with the whisper filter or put whisper-cli on the server PATH. Restart the server, then check again.'
+    }
+   }catch(error){
+    if(!card.isConnected||current!==revision)return
+    status.textContent='Check Whisper setup'
+    message.textContent=error.message
+    progress.hidden=true;controls.hidden=false
+    controls.replaceChildren(button('Check again',()=>update()))
+   }
+  }
+  void update()
+  return card
+ }
+ function planner(p){
+  if(!p.clips.length){
+   content.replaceChildren(panel('Plan from your archive',sub('Approve a recording in Review or add a video before searching and scheduling.'),box(button('Review recordings',()=>openTab('Review')),link('Add a video','#playlist')),modelPanel()))
+   return
+  }
+  const call=(action,data={})=>api('editorial',{action,...data})
+  const byId=new Map(p.clips.map(v=>[v.id,v]))
+  const clock=n=>new Date(n).toISOString().slice(11,n%60000?19:16)
+  const stamp=t=>{
+   const us=Math.round(t*1e6),whole=Math.floor(us/1e6),fraction=us%1e6
+   return [Math.floor(whole/3600),Math.floor(whole/60)%60,whole%60].map(n=>String(n).padStart(2,'0')).join(':')+
+    (fraction?'.'+String(fraction).padStart(6,'0').replace(/0+$/,''):'')
+  }
+  const select=(label,blank='')=>{
+   const node=el('select')
+   node.setAttribute('aria-label',label)
+   if(blank)node.add(new Option(blank,''))
+   for(const v of p.clips)node.add(new Option(v.name,v.id))
+   return node
+  }
+  const workspace=el('div',null,'arLayout arPlan')
+  const query=input('','search'),results=el('div',null,'arList'),summary=sub('Find titles, dates, games and spoken phrases in approved recordings.')
+  query.placeholder='Search the archive';query.maxLength=160
+  const find=button('Search',search,'primary')
+  find.prepend(icon('search'))
+  query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find.click()}}
+  const clip=select('Selected recording'),other=select('Reference recording','Choose a reference')
+  const player=el('video'),info=sub(''),analysis=el('div'),compare=el('details')
+  player.controls=true;player.preload='metadata';player.playsInline=true
+  const transcription=button('Transcribe locally',()=>analyze('transcribe'))
+  const match=button('Compare videos',()=>analyze('match'))
+  transcription.disabled=match.disabled=true
+  const compareHelp=sub('Compare two approved videos. Choose an excerpt of 3–120 seconds and a reference up to four hours.')
+  const support=modelPanel(c=>{
+   transcription.disabled=!c.whisper;match.disabled=!c.signature
+   if(!c.signature)compareHelp.textContent='Install an FFmpeg build with the signature filter to compare recordings.'
+  })
+  compare.append(el('summary','Find a reused excerpt'),compareHelp,field('Reference recording',other),match)
+  const library=panel('Search recordings',box(field('Phrase or title',query),find),summary,results,field('Selected recording',clip),player,info,
+   box(button('Use as first show',()=>{required.value=clip.value;include(clip.value);invalidate();required.focus()}),transcription),support,compare,analysis)
+  function preview(id,sec=0){
+   clip.value=id
+   const v=byId.get(id)
+   if(!v)return
+   player.pause()
+   player.src='/api/editorial/media/'+encodeURIComponent(id)+'#t='+Math.max(0,sec)
+   info.textContent=stamp(sec)+' / '+stamp(v.duration||0)+' · '+(v.game||'Approved recording')
+  }
+  clip.onchange=()=>preview(clip.value)
+  let hits=[]
+  async function search(){
+   summary.textContent='Searching the approved library…'
+   results.replaceChildren()
+   const data=await call('search',{query:query.value})
+   if(!library.isConnected)return
+   const c=data.coverage
+   hits=[...new Set(data.results.map(hit=>hit.id))].filter(id=>byId.has(id))
+   summary.textContent=data.results.length+(data.more?'+':'')+(data.results.length===1&&!data.more?' result':' results')+' · '+(data.engine==='fts5'?'SQLite':'Plain search')+' · '+c.captioned+' of '+c.videos+' captioned'+
+    (data.partial?' · Partial coverage. '+c.missing+' missing, '+c.uncertain+' uncertain, '+c.skipped+' skipped blocks, '+(c.limited||0)+' outside the search limit.':'')
+   if(hits.length)results.append(button('Use '+hits.length+' matching recording'+(hits.length===1?'':'s')+' as pool',()=>{pool=new Set(hits);required.value='';showPool();invalidate()}))
+   for(const hit of data.results){
+    const b=button('',()=>preview(hit.id,hit.startSec))
+    b.append(el('strong',hit.name+' · '+(hit.kind==='caption'?stamp(hit.startSec):'Title or details')),el('span',hit.text))
+    results.append(b)
+   }
+   if(!hits.length)results.append(sub('No matching recordings. Try a shorter phrase or add captions.'))
+  }
+  async function analyze(action){
+   const response=await call(action,{id:clip.value,other:other.value})
+   renderJob(response.job)
+  }
+  function renderJob(job){
+   clearTimeout(analysisTimer)
+   analysis.replaceChildren()
+   if(!job||!analysis.isConnected)return
+   const title=job.ids.map(id=>byId.get(id)?.name||'Unavailable').join(' · ')
+   const done=job.status==='ready',trans=job.kind==='transcribe'
+   const clear=button(job.status==='running'?'Cancel analysis':'Dismiss',async()=>{
+    if(done&&trans&&!confirm('Discard the unpublished transcript?'))return
+    await call('discard',{job:job.id});renderJob(null)
+   })
+   analysis.append(el('strong',title))
+   if(job.status==='running'){
+    analysis.append(sub(trans?'Transcribing on this host…':'Comparing pictures on this host…'))
+    analysisTimer=setTimeout(async()=>{
+     if(!analysis.isConnected||location.hash!=='#archive')return
+     try{const data=await call('status');if(analysis.isConnected)renderJob(data.job)}
+     catch{analysis.replaceChildren(button('Refresh analysis',async()=>renderJob((await call('status')).job)))}
+    },1500)
+   }else if(!done)analysis.append(sub(job.message))
+   else if(trans){
+    const warning=job.result.skipped?'Skipped '+job.result.skipped+' malformed blocks. Review the full draft. ':''
+    analysis.append(sub(job.result.count+' draft cues · Private until published. '+warning+job.result.sample))
+    const full=link('Read full draft','/api/editorial/draft/'+job.id)
+    full.target='_blank';full.rel='noopener'
+    analysis.append(box(full,button('Publish captions',async()=>{
+     if(!confirm(warning+'Replace captions for '+title+' with this machine transcript? Viewers will be able to read it when this recording is on the playlist.'))return
+     const saved=await call('publish',{job:job.id,confirm:true})
+     renderJob(null);tell('Captions saved. '+(saved.skipped?saved.skipped+' malformed blocks skipped. ':'')+'Search again to see the new text.')
+    },'primary')))
+   }else{
+    const r=job.result
+    analysis.append(sub(r.status==='match'?'Possible match · '+r.frames+' frames · reference offset '+Number(r.offsetSec).toFixed(2)+' s. Verify both videos.':
+     r.status==='different'?'No matching sequence detected. Short or edited material can be missed.':'No verdict. Check the recordings manually.'))
+    if(r.status==='match')analysis.append(box(button('View excerpt',()=>preview(job.ids[0],Math.max(0,-r.offsetSec))),button('View reference',()=>preview(job.ids[1],Math.max(0,r.offsetSec)))))
+   }
+   analysis.append(box(clear))
+  }
+
+  let pool=new Set(p.clips.slice(0,200).map(v=>v.id)),generation=0
+  const name=input('Archive selection'),minutes=input('30','number'),required=select('First show','Best fit'),time=input('','time')
+  minutes.min=1;minutes.max=1440;name.maxLength=80
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>check(day,true))
+  const dayBox=box(...days),rotate=check('Refit at each start using this pool')
+  const choices=el('details'),poolLabel=el('summary'),items=el('div',null,'arScroll'),filter=input('','search')
+  const draft=el('div'),week=el('div',null,'arScroll'),weekTitle=el('h3','Next seven days · UTC')
+  const selectedDays=()=>time.value?days.flatMap((d,i)=>checked(d)?[i]:[]):[]
+  const nextHint=sub('')
+  const useWindow=button('Use time until next block',()=>{
+   minutes.value=String(nextWindow())
+   invalidate()
+   minutes.focus()
+  })
+  // A single budget must work on every selected weekday, including a Sunday wrap.
+  function nextWindow(){
+   if(!time.value)return 0
+   const minute=(day,t)=>day*1440+Number(t.slice(0,2))*60+Number(t.slice(3))
+   let shortest=Infinity
+   for(const day of selectedDays()){
+    const start=minute(day,time.value)
+    for(const block of p.programs){
+     if(!block.time)continue
+     for(const d of block.days){
+      const distance=(minute(d,block.time)-start+10080)%10080
+      if(distance<shortest)shortest=distance
+     }
+    }
+   }
+   return shortest
+  }
+  const previewButton=button('Preview block',fit,'primary')
+  previewButton.prepend(icon('calendar'))
+  const form=panel('Build a block',sub('Fit one pass of approved shows within a time budget. Related cuts and exact copies count once.'),
+   box(field('Block name',name),field('Minutes',minutes)),field('First show',required),choices,
+   field('Recurring start in UTC (optional)',time),dayBox,nextHint,useWindow,rotate,box(previewButton),draft,
+   weekTitle,sub('First passes at requested times. Sessions switch after the current clip. A playlist loops until switched.'),week)
+  function invalidate(){
+   generation++
+   draft.replaceChildren()
+   dayBox.hidden=rotate.hidden=!time.value
+   const windowMinutes=nextWindow()
+   nextHint.hidden=!time.value||windowMinutes>1440
+   useWindow.hidden=nextHint.hidden||!windowMinutes||minutes.valueAsNumber===windowMinutes
+   nextHint.textContent=windowMinutes?'Shortest interval to the next saved start · '+windowMinutes+' min':'A saved block already starts at this time.'
+   if(!time.value)rotate.firstChild.checked=false
+   if(weekTitle.dataset.draft)paintWeek(savedWeek)
+  }
+  function include(id){
+   if(pool.has(id))return
+   if(pool.size>=200){required.value='';throw Error('Remove a recording first. The pool can hold 200 recordings.')}
+   pool.add(id);showPool()
+  }
+  function showPool(){
+   poolLabel.textContent='Eligible pool · '+pool.size+' of '+p.clips.length
+   items.replaceChildren()
+   const q=filter.value.toLowerCase()
+   for(const v of p.clips.filter(x=>x.name.toLowerCase().includes(q)).slice(0,200)){
+    const choice=check(v.name+' · '+duration(v.duration),pool.has(v.id))
+    choice.onchange=()=>{
+     if(checked(choice)){
+      if(pool.size>=200){choice.firstChild.checked=false;tell('Choose up to 200 recordings.');return}
+      pool.add(v.id)
+     }else{pool.delete(v.id);if(required.value===v.id)required.value=''}
+     poolLabel.textContent='Eligible pool · '+pool.size+' of '+p.clips.length
+     invalidate()
+    }
+    items.append(choice)
+   }
+  }
+  choices.append(poolLabel,sub('Only select recordings cleared for this block. Filter to see up to 200 at a time.'),
+   box(button('First 200',()=>{pool=new Set(p.clips.slice(0,200).map(v=>v.id));required.value='';showPool();invalidate()}),
+    button('Clear pool',()=>{pool.clear();required.value='';showPool();invalidate()})),
+   field('Filter by title',filter),items)
+  filter.oninput=showPool
+  for(const node of [name,minutes,time,dayBox,rotate])node.oninput=invalidate
+  required.onchange=()=>run(()=>{invalidate();if(required.value)include(required.value)})
+  let savedWeek=[]
+  function paintWeek(rows,proposed=false){
+   weekTitle.dataset.draft=proposed?'yes':''
+   weekTitle.textContent=(proposed?'Proposed week':'Next seven days')+' · UTC'
+   week.replaceChildren()
+   if(!rows.length)week.append(sub('No recurring starts this week. Set a start and select weekdays to preview a schedule.'))
+   for(const r of rows){
+    const date=new Date(r.at).toISOString().slice(5,10)
+    const row=el('div',null,'arSlot')
+    if(r.id==='draft')row.classList.add('arNew')
+    const endDate=new Date(r.end).toISOString().slice(5,10)
+    row.append(el('time',date+' · '+clock(r.at)+'–'+(endDate===date?'':endDate+' ')+clock(r.end)),el('strong',r.id==='draft'?name.value:r.name))
+    if(r.missing||r.conflict)row.append(el('span',r.missing?'Unavailable':'Overlap'))
+    week.append(row)
+   }
+  }
+  async function fit(){
+   invalidate()
+   const revision=generation,seconds=minutes.valueAsNumber*60
+   const schedule={time:time.value,days:selectedDays()}
+   if(!minutes.checkValidity()||!Number.isInteger(seconds)||seconds<60||!name.value.trim())throw Error('Enter a block name and 1–1440 whole minutes.')
+   const request={seconds,required:required.value,pool:[...pool],review:p.review,rotate:checked(rotate),...schedule}
+   const data=await call('fit',request)
+   if(generation!==revision)return
+   paintWeek(data.week,!!schedule.time)
+   const list=el('div',null,'arScroll')
+   draft.append(el('strong',data.ids.length+(data.ids.length===1?' show':' shows')+' · '+stamp(data.duration)+' filled · '+(data.remaining?Number(data.remaining.toFixed(6))+' s left':'Exact fit')))
+   if(data.pool.length!==pool.size)draft.append(sub((pool.size-data.pool.length)+' unavailable recordings left out of this pool.'))
+   const suggest=()=>{
+    if(!data.suggestions?.length)return
+    draft.append(el('strong','Shorter recordings outside this pool'),sub('Choose a recording to add it to the pool and recalculate the whole block.'))
+    for(const id of data.suggestions){
+     const v=byId.get(id)
+     if(!v)continue
+     draft.append(box(el('span',v.name+' · '+stamp(v.duration)),button('Inspect',()=>preview(id)),button('Add and refit',async()=>{
+      if(revision!==generation)return
+      pool=new Set(data.pool)
+      include(id)
+      await fit()
+     })))
+    }
+   }
+   if(!data.ids.length){draft.append(sub('Nothing fits. Add shorter recordings or increase the budget.'));suggest();return}
+   let cursor=0
+   for(const id of data.ids){
+    const v=byId.get(id)
+    list.append(box(el('span',stamp(cursor)+' · '+v.name),button('Inspect',()=>preview(id))))
+    cursor+=v.duration
+   }
+   draft.append(list)
+   if(data.remaining>0){
+    draft.append(sub('The playlist can repeat before the next block. No padding will be added.'))
+    suggest()
+   }
+   const unavailable=data.week.some(r=>r.id==='draft'&&r.missing)
+   const conflict=data.week.some(r=>r.id==='draft'&&r.conflict)
+   if(unavailable)draft.append(sub('A scheduled start has no usable fit. Check the first show and the next start.'))
+   if(conflict)draft.append(sub('This first pass overlaps another start. Adjust the time or length before saving.'))
+   const rotating=checked(rotate)
+   if(rotating)draft.append(sub('Each start refits from this pool of '+data.pool.length+', favoring less recently aired material. The next start can shorten the budget. A required first show stays fixed.'))
+   const save=button('Save to Playlists',async()=>{
+    if(revision!==generation)return
+    await api('program',{action:'save',name:name.value.trim(),ids:data.ids,review:p.review,...schedule,
+     ...(rotating?{fit:{pool:data.pool,required:request.required,seconds}}:{})})
+    await openTab('Playlists')
+    tell('Playlist saved. Enable scheduled blocks separately to run them.')
+   },'primary')
+   save.disabled=conflict||unavailable||!!p.policy||p.persist
+   if(p.policy||p.persist)draft.append(sub('Turn off automation in Playlists before saving changes.'))
+   draft.append(box(save))
+  }
+  workspace.append(library,form);content.replaceChildren(workspace)
+  preview(clip.value);showPool();invalidate()
+  call('week').then(data=>{savedWeek=data.week;if(!weekTitle.dataset.draft)paintWeek(savedWeek)}).catch(()=>week.append(sub('Schedule unavailable. Reopen Plan.')))
+  call('status').then(data=>{if(analysis.isConnected)renderJob(data.job)}).catch(()=>{})
+ }
  function playlists(){
   const p=program
-  if(!p.clips.length&&!p.programs.length&&!p.policy){
+  const enabled=!!(p.policy||p.persist)
+  if(!p.clips.length&&!p.programs.length&&!enabled){
    const empty=panel('Build your first playlist',sub('Add a video to your channel or approve a replay in Review. Then save a play order or schedule a recurring block.'),box(link('Add a video','#playlist'),button('Review recordings',()=>openTab('Review'))))
    empty.classList.add('arEmpty');empty.prepend(icon('playlist'))
    content.replaceChildren(empty)
@@ -296,9 +614,10 @@
    else window.dashboardNotice?.(action==='save'?'Playlist saved':action==='load'?'Playlist loaded':action==='remove'?'Saved playlist deleted':'Settings saved')
   }
   const saved=panel('Saved playlists',sub('Reuse approved recordings without duplicating media. Loading a list replaces the saved order. During playback it waits for the current clip to finish.'))
-  if(p.offer&&!p.policy)saved.append(button('Vote on the new approval',()=>cmd('offer',{id:p.offer})))
+  if(p.offer&&!enabled)saved.append(button('Vote on the new approval',()=>cmd('offer',{id:p.offer})))
   const edit=panel('New playlist')
   function compose(item,focus=false){
+   if(item?.fit&&!confirm('Saving a manual edit will replace the rotating rule with this fixed playlist. Continue?'))return
    const name=input(item?.name),time=input(item?.time,'time')
    name.maxLength=80
    const order=(item?.ids||p.order).slice()
@@ -315,7 +634,7 @@
     picker.disabled=add.disabled=!picker.options.length
     if(picker.disabled)picker.add(new Option('All recordings added',''))
     clear.disabled=!order.length
-    save.disabled=!order.length||!!p.policy
+    save.disabled=!order.length||enabled
     for(const [i,id] of order.entries()){
      const up=button('Up',()=>{[order[i-1],order[i]]=[id,order[i-1]];update()});up.disabled=!i
      queue.append(box(el('span',(i+1)+'. '+(byId.get(id)?.name||'Unavailable')),up,button('Remove',()=>{order.splice(i,1);update()})))
@@ -324,30 +643,89 @@
    update()
    edit.replaceChildren(el('h2',item?'Edit playlist':'New playlist'),field('Name',name),box(field('Start block at UTC (optional)',time)),box(...days),queue,
     box(field('Approved recording',picker),add),box(clear,save))
-   if(p.policy)edit.append(sub('Turn off session automation to save changes.'))
+   if(enabled)edit.append(sub('Turn off automation to save changes.'))
    if(focus)name.focus()
   }
-  for(const item of p.programs)saved.append(box(el('span',item.name+' · '+item.ids.length+' clips'+(item.time?' · '+item.time+' UTC':'')),
-   button('Edit',()=>compose(item,true)),button('Load',()=>{if(confirm('Replace this playlist with '+item.name+'?'))return cmd('load',{id:item.id})}),
-   button('Delete list',()=>{if(confirm('Delete just this saved list?'))return cmd('remove',{id:item.id})})))
-  saved.append(button('New playlist',()=>compose(null,true)))
-  compose()
-  const blocks=check('Switch at scheduled blocks',p.policy?.blocks),vote=check('Run a viewer vote each clip',p.policy?.vote),games=check('Vote by game or series',p.policy?.games)
-  const seconds=input(p.policy?.seconds||60,'number'),cooldown=input(p.policy?.cooldown||0,'number')
-  if(p.closes)saved.append(sub('Vote closes at '+new Date(p.closes).toLocaleTimeString()+'. Close or apply early in Channel tools.'))
-  const enable=button(p.policy?'Turn off automation':'Enable for this session',()=>cmd('automation',p.policy?{}:{blocks:checked(blocks),vote:checked(vote),games:checked(games),seconds:seconds.valueAsNumber,cooldown:cooldown.valueAsNumber}))
-  const updateAutomation=()=>{
-   enable.disabled=!p.policy&&!checked(blocks)&&!checked(vote)
-   for(const node of [blocks.firstChild,vote.firstChild,seconds,cooldown])node.disabled=!!p.policy
-   games.firstChild.disabled=!!p.policy||!checked(vote)
+  for(const item of p.programs){
+   const row=box(el('span',item.name+' · '+item.ids.length+(item.ids.length===1?' clip':' clips')+(item.time?' · '+item.time+' UTC':'')+(item.fit?' · Rotating pool of '+item.fit.pool.length:'')))
+   if(!enabled)row.append(button('Edit',()=>compose(item,true)),button('Load',()=>{if(confirm('Replace this playlist with '+item.name+'?'))return cmd('load',{id:item.id})}),
+    button('Delete list',()=>{if(confirm('Delete just this saved list?'))return cmd('remove',{id:item.id})}))
+   saved.append(row)
   }
-  blocks.onchange=vote.onchange=updateAutomation
+  if(!enabled)saved.append(button('New playlist',()=>compose(null,true)))
+  if(enabled){
+   edit.replaceChildren(el('h2',p.persist?'Remembered schedule':'Session automation'),sub('Turn off automation to edit, load or remove playlists. Your saved blocks and current playback will stay in place.'))
+  }else compose()
+  const scheduled=p.programs.some(item=>item.time&&item.days?.length)
+  const blocks=check('Switch at scheduled blocks',p.persist||p.policy?.blocks)
+  const persist=check('Remember scheduled blocks across restarts',p.persist)
+  const vote=check('Run a viewer vote each clip',p.policy?.vote),games=check('Vote by game or series',p.policy?.games)
+  const seconds=input(p.policy?.seconds||60,'number'),cooldown=input(p.policy?.cooldown||0,'number')
+  const voteFields=box(field('Vote length (seconds)',seconds),field('Replay cooldown (hours)',cooldown))
+  const detail=sub(''),hint=sub('')
+  const enable=button('',()=>cmd('automation',enabled?{}:{blocks:checked(blocks),persist:checked(persist),vote:checked(vote),games:checked(games),seconds:seconds.valueAsNumber,cooldown:cooldown.valueAsNumber}),enabled?'':'primary')
+  const updateAutomation=()=>{
+   if(!checked(blocks))persist.firstChild.checked=false
+   const remember=checked(persist)
+   persist.hidden=!checked(blocks)
+   detail.hidden=!checked(blocks)
+   detail.textContent=remember?'Stop pauses the schedule. The next editable rehearsal or broadcast uses it again. Missed starts are skipped.':
+    'Switch after the current clip finishes. Stop or restart clears this setting unless you remember the schedule.'
+   blocks.firstChild.disabled=enabled||!scheduled
+   persist.firstChild.disabled=enabled
+   vote.firstChild.disabled=enabled||!p.running
+   games.hidden=voteFields.hidden=!checked(vote)
+   for(const node of [games.firstChild,seconds,cooldown])node.disabled=enabled
+   enable.textContent=enabled?'Turn off automation':remember?'Remember schedule':'Enable for this session'
+   const canRun=p.running&&p.editable&&!p.changed
+   enable.disabled=!enabled&&(!checked(blocks)&&!checked(vote)||!canRun&&(p.running||!remember))
+   hint.textContent=enabled?p.waiting||(p.persist?'Schedule saved. ':'')+(p.testing?'Private rehearsal active.':'Automation active.'):
+    !scheduled?'Save a playlist with a recurring UTC start to use scheduled blocks.':
+    !p.running?'While stopped, choose scheduled blocks and remember the schedule. Votes require playback.':
+    !canRun?'Use an editable playlist and resolve draft changes before enabling automation.':
+    checked(vote)?'Votes apply to this session only. Ties keep the running order.':''
+   hint.hidden=!hint.textContent
+  }
+  blocks.onchange=vote.onchange=persist.onchange=updateAutomation
   updateAutomation()
-  saved.append(el('h3','Session automation'),sub('Use a running, editable playlist. Blocks start at the next clip boundary. Ties and empty votes keep the schedule. Stop or restart clears automation.'),blocks,vote,games,
-   box(field('Vote length (seconds)',seconds),field('Replay cooldown (hours)',cooldown)),
-   enable)
+  const controls=el('div',null,'arSetup')
+  if(enabled){
+   hint.setAttribute('role','status')
+   controls.append(hint)
+   if(p.next){
+    const start=new Date(p.next.at).toISOString().slice(0,16).replace('T',' ')
+    controls.append(el('h3','Next scheduled block · '+p.next.name),sub(start+' UTC · Switch after the current clip'))
+   }
+   if(checked(blocks))controls.append(detail)
+   if(checked(vote))controls.append(sub('Viewer voting is enabled for this session only.'))
+  }else controls.append(el('h3','Automation'),hint,blocks,persist,detail,vote,games,voteFields)
+  if(p.closes)controls.append(sub('Vote closes at '+new Date(p.closes).toLocaleTimeString()+'. Close or apply early in Channel tools.'))
+  controls.append(enable)
+  if(enabled)edit.append(controls)
+  else saved.append(controls)
   const layout=el('div',null,'arLayout')
   layout.append(saved,edit);content.replaceChildren(layout)
+  clearTimeout(programTimer)
+  if(enabled){
+   // While controls are read-only we can safely update the waiting reason.
+   // Leave an operator's unsaved form alone after they turn automation off.
+   const poll=async()=>{
+    if(!controls.isConnected||location.hash!=='#archive')return
+    try{
+     const latest=await api('program?status=1')
+     if(!controls.isConnected)return
+     if(!busy&&(latest.persist!==p.persist||!!latest.policy!==!!p.policy||latest.review!==p.review||
+      latest.waiting!==p.waiting||latest.testing!==p.testing||latest.closes!==p.closes||latest.next?.at!==p.next?.at)){
+      const fresh=await api('program')
+      if(!controls.isConnected)return
+      if(!busy){program=fresh;playlists();return}
+     }
+     updateAutomation()
+    }catch{hint.textContent='Could not refresh automation. Check the server connection.'}
+    programTimer=setTimeout(poll,5000)
+   }
+   programTimer=setTimeout(poll,5000)
+  }
  }
  function eventEditor(o,review){
   const {event:e,pending,problem,connected}=o.youtube
@@ -535,7 +913,7 @@
  }
  function route(){
   if(location.hash==='#archive')run(refresh)
-  else{pauseMedia();clearTimeout(chatTimer)}
+  else{pauseMedia();clearTimeout(chatTimer);clearTimeout(setupTimer);clearTimeout(analysisTimer);clearTimeout(programTimer)}
  }
  window.addEventListener('hashchange',route)
  window.addEventListener('workspacechange',()=>{if(location.hash!=='#archive'){pauseMedia();clearTimeout(chatTimer)}})
