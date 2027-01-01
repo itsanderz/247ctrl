@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Windows desktop preview
+
+- The private MSIX build keeps new recordings and settings in your home folder so you can reopen your library after reinstalling. It leaves updates to the Microsoft Store once distributed there. The preview is available for local testing only.
+
 ### Playlist changes during playback
 
 - The current queue keeps playing while a scheduled change is checked and saved. If storage is slow, the switch can start late and you may see the beginning of another clip from the current queue. If the save fails, the player restores the previous queue. If it cannot restore every quality, it verifies and rebuilds the queue before reconnecting.

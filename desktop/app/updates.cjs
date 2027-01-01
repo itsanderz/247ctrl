@@ -33,8 +33,8 @@ function preferences(dir){
 
 // All installed updates use the native updater's signature verification.
 // A release on GitHub alone must never opt an unsigned build into this channel.
-function signedChannel({packaged,platform,file}){
- if(!packaged||!['win32','darwin'].includes(platform))return null
+function signedChannel({packaged,platform,store=false,file}){
+ if(store||!packaged||!['win32','darwin'].includes(platform))return null
  try{
   const data=JSON.parse(fs.readFileSync(file,'utf8'))
   return data&&typeof data==='object'&&!Array.isArray(data)?data:null

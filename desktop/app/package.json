@@ -13,6 +13,8 @@
     "prepackage": "node prepare.cjs",
     "prepackage:windows": "node prepare.cjs",
     "package:windows": "node compact.cjs",
+    "package:msix": "node msix/package.cjs",
+    "signed:check": "node tools/azure-preflight.cjs",
     "smoke": "node smoke.cjs",
     "signed": "node signed.cjs"
   },

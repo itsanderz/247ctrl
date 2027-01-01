@@ -34,6 +34,32 @@ python ../check-native.py
 - `check-native.py` launches the packaged application with a temporary library and a Windows-only search path. Port 3247 must be free. It exercises playback without installing anything.
 - The manual **Windows installer rehearsal** runs an install, private playback, reinstall and uninstall with a disposable data marker on a fresh hosted Windows runner. It never publishes. Use a separate signed upgrade test for transitions between versions.
 
+## Microsoft Store packaging
+
+Use Windows x64 with the Windows 10 or 11 SDK, Node.js and the desktop dependencies installed with `npm ci`. From `desktop/app`, run `npm run package:msix -- --preview`. This builds an unsigned private package under `dist/msix`. The builder checks the pinned playback tools, creates the Store icons and compares every unpacked file against the staging directory.
+
+To test without changing the host, enable Windows Sandbox and close any existing sandbox sessions. From `desktop/app`, run the following in PowerShell.
+
+```powershell
+$preview = Get-ChildItem .\dist\msix\*-preview.msix | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+..\check-msix.ps1 -Package $preview.FullName
+```
+
+Only the disposable offline guest signs and trusts a test copy. The check exercises installation, activation, private playback, a simulated version upgrade, removal and reinstall. Logs are under `dist/msix-qa`. The package and the test certificate are unsuitable for public downloads.
+
+To build for Partner Center, reserve the app first. From a clean checkout run `npm run package:msix -- --identity C:\private\identity.json`. Keep that file outside the repository. Use the exact product identity values from Partner Center.
+
+| JSON field | Partner Center value |
+| --- | --- |
+| `name` | Package/Identity/Name |
+| `publisher` | Package/Identity/Publisher including `CN=` |
+| `displayName` | Reserved product name |
+| `publisherDisplayName` | Package/Properties/PublisherDisplayName |
+
+The [Store package version](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering) adds one to the product major and reserves the last field for Microsoft. App 0.12.0 builds as 1.12.0.0. Keep this mapping for future releases. The only restricted capability is `runFullTrust`, used to run the desktop interface, local playback service and bundled media tools. The command never submits the package.
+
+Store distribution uses Microsoft updates. Private previews have no update feed. The direct installer and its GitHub updater stay separate. New Store libraries live in `%USERPROFILE%\.247ctrl\data` so removal of package data leaves the library intact. If moving from a private direct installer, back up the complete library and use the tray's library picker with a copy outside AppData. Stop the previous installation before switching.
+
 ## Mac and Linux builds
 
 On the target platform, provide a reviewed `DESKTOP_MEDIA_DIR` containing standalone `ffmpeg`, `ffprobe` and `LICENSE`. Set `DESKTOP_MEDIA_CHECKSUMS` to the path of an independently reviewed JSON file mapping those three filenames to lowercase SHA-256 values. Packaging rejects mismatches or missing libx264 and AAC encoders.
@@ -46,6 +72,8 @@ On the target platform, provide a reviewed `DESKTOP_MEDIA_DIR` containing standa
 Use a clean, reviewed commit. Confirm the version matches the server, verify that the Source link points to the commit, and check redistribution rights, notices and corresponding sources for the packaged video tools. Keep preview artifacts off the public update channel.
 
 Run `npm run signed` only in an isolated signing environment. Configure secrets through the build host. Never put credentials in Git or issue reports.
+
+For Azure, run `npm run signed:check -- --plan` to inspect the packager offline with placeholders. Use `npm run signed:check` on the protected host to check the checkout, tools and settings as well. These checks never contact Azure or sign files. Confirm Entra access and the issued publisher on the actual signing host before building.
 
 | Target | Required setup |
 | --- | --- |

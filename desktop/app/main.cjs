@@ -16,9 +16,12 @@ const env=process.env
 const home=(process.platform==='win32'&&env.USERPROFILE)||app.getPath('home')
 const support=process.platform==='win32'?env.LOCALAPPDATA:(env.XDG_DATA_HOME||path.join(home,'.local','share'))
 const tools=path.join(support,'247ctrl','tools')
-const library=path.join(support,'247ctrl','data')
+// Windows removes virtualized AppData on MSIX uninstall. Keep the library
+// with the user's files so a reinstall can pick up the same channel.
+const store=app.isPackaged&&process.platform==='win32'&&process.windowsStore===true
+const library=store?path.join(home,'.247ctrl','data'):path.join(support,'247ctrl','data')
 const userData=app.getPath('userData')
-const signing=signedChannel({packaged:app.isPackaged,platform:process.platform,file:path.join(__dirname,'signed-channel.json')})
+const signing=signedChannel({packaged:app.isPackaged,platform:process.platform,store,file:path.join(__dirname,'signed-channel.json')})
 const backup=signing?recovery(userData,safeStorage):null
 const version=app.getVersion()
 let dashboard,view,tray,engine,quitting=false,stopping=false,updater,updates,connected=false
@@ -30,6 +33,7 @@ function serviceEnv(){
 }
 const ui={step:'OPENING YOUR CHANNEL',heading:'Getting your dashboard ready',message:'Checking playback on this computer. Nothing goes live during setup.',service:'Checking',media:'Checking',updates:'Manual updates',action:'Opening…',busy:true}
 Object.assign(ui,{version,signed:!!signing,managed:false,pending:'',checking:false,recovered:'',notice:''})
+if(store)ui.updates=fs.existsSync(path.resolve(process.resourcesPath,'../../PrivatePreview.txt'))?'Private preview':'Managed by Microsoft Store'
 function set(change){
  Object.assign(ui,change)
  if(view&&!view.isDestroyed())view.webContents.send('state',ui)
@@ -43,7 +47,7 @@ function set(change){
   {label:ui.patchReady?'Reload dashboard to update':'Reload dashboard',enabled:connected&&!stopping,click:()=>patches?patches.reload():dashboard?.webContents.reload()},
   {label:'Restore previous dashboard',enabled:connected&&!!patches&&ui.canRestore===true,click:()=>patches?.restore()},
   {label:'Choose a library for next launch…',enabled:!stopping&&!ui.busy&&!ui.recovered,click:pickLibrary},
-  {label:'Check for updates',enabled:!!updates&&!ui.checking&&!ui.pending,click:checkUpdates},
+  ...(store?[]:[{label:'Check for updates',enabled:!!updates&&!ui.checking&&!ui.pending,click:checkUpdates}]),
   ...(ui.pending&&!ui.switching?[{label:'Restart and update',enabled:ui.managed&&!stopping,click:()=>updates.apply('button')}]:[]),
   {type:'separator'},
   ...(onQuit?[{label:'Quit without updating',click:()=>exitSafely(true)}]:[]),
