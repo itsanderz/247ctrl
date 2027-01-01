@@ -94,6 +94,7 @@
   "docs/operations.md",
   "docs/package.mjs",
   "docs/roadmap.md",
+  "docs/runtime.json",
   "docs/source.json",
   "docs/upstream-regressions.md",
   "docs/verification.md",

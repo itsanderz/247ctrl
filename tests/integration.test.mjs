@@ -489,8 +489,28 @@ test('Desktop download links and API metadata track the packaged version',()=>{
  assert.equal(JSON.parse(fs.readFileSync('openapi.json','utf8')).info.version,version)
  const readme=fs.readFileSync('README.md','utf8')
  const download='https://github.com/itsanderz/247ctrl/releases/download/v'+version+'/'
- for(const name of ['247-product.zip','247ctrl-linux.deb'])assert.ok(readme.includes(download+name))
+ for(const name of ['247ctrl-windows.zip','247ctrl-linux.zip','247ctrl-macos.zip','247ctrl-linux.deb']){
+  assert.ok(readme.includes(download+name))
+  assert.ok(fs.readFileSync('public/app.js','utf8').includes(name))
+ }
  assert.ok(fs.readFileSync('public/app.js','utf8').includes(download))
+})
+
+test('Desktop downloads include runtime dependencies without the development tree or website',()=>{
+ const source=new Set(JSON.parse(fs.readFileSync('docs/source.json')))
+ const common=JSON.parse(fs.readFileSync('docs/runtime.json'))
+ assert.equal(new Set(common).size,common.length)
+ for(const file of common){
+  assert.ok(source.has(file)&&fs.lstatSync(file).isFile(),file)
+  assert.doesNotMatch(file,/^(tests\/|\.github\/|desktop\/|scripts\/|Start |bin\/build-|public\/(dusk|dashboard-preview|workflow-preview)\.png)|\.(test\.\w+|cpp)$/)
+  if(!/\.m?js$/.test(file)||file.startsWith('public/'))continue
+  for(const [,dep] of fs.readFileSync(file,'utf8').matchAll(/(?:^import .*?from\s*|new URL\(\s*)['"](\.\.?\/[^'"]+)['"]/gm)){
+   assert.ok(common.includes(path.posix.join(path.posix.dirname(file),dep)),file+' requires '+dep)
+  }
+ }
+ for(const asset of ['LICENSE','server.js','public/docs.html','public/dashboard.html','public/remote.html','public/watch.html','deploy/payload.js','bin/fit.wasm']){
+  assert.ok(common.includes(asset),asset)
+ }
 })
 
 test('Documentation builds identically from CRLF and LF and detects stale output',t=>{

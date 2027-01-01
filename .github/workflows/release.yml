@@ -18,11 +18,11 @@ jobs:
       - name: Package reviewed product files
         run: |
           node docs/package.mjs
-          sha256sum 247-product.zip > 247-product.zip.sha256
+          sha256sum 247ctrl-{windows,macos,linux}.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: 247-candidate-${{ github.sha }}
           path: |
-            247-product.zip
-            247-product.zip.sha256
+            247ctrl-*.zip
+            SHA256SUMS
           if-no-files-found: error

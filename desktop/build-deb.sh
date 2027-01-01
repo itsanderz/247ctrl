@@ -9,12 +9,18 @@ app=$root/usr/lib/247ctrl
 mkdir -p "$root/DEBIAN" "$app" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/scalable/apps"
 python3 - "$app" <<'PY'
 from pathlib import Path
-import json,shutil,sys
+import subprocess,sys,zipfile
 root=Path(sys.argv[1])
-for name in json.load(open('docs/source.json')):
- dest=root/name
- dest.parent.mkdir(parents=True, exist_ok=True)
- shutil.copy2(name,dest)
+with zipfile.ZipFile('247ctrl-linux.zip') as archive:
+ if archive.comment!=subprocess.check_output(['git','rev-parse','HEAD']).strip():
+  raise SystemExit('Run node docs/package.mjs for this revision first')
+ for entry in archive.infolist():
+  if entry.is_dir(): continue
+  name=Path(entry.filename).relative_to('247')
+  if '..' in name.parts: raise SystemExit('Unexpected archive path')
+  dest=root/name
+  dest.parent.mkdir(parents=True,exist_ok=True)
+  dest.write_bytes(archive.read(entry))
 PY
 chmod 755 "$app/Start 247.sh"
 cp public/mark.svg "$root/usr/share/icons/hicolor/scalable/apps/247ctrl.svg"

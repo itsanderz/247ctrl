@@ -325,10 +325,10 @@ document.addEventListener('keydown',event=>{
 
 // Suggest a download without preventing users from choosing another computer.
 const downloads={
- windows:['Windows ZIP','247-product.zip','Right-click the ZIP and choose Extract All.','Open the 247 folder and double-click Start 247.cmd.','Press Y to approve missing tools, then Enter if prompted. Leave the window open.','Your dashboard opens in your browser. First launch may download about 155 MB. No administrator account required for native setup.'],
+ windows:['Windows ZIP','247ctrl-windows.zip','Right-click the ZIP and choose Extract All.','Open the 247 folder and double-click Start 247.cmd.','Press Y to approve missing tools, then Enter if prompted. Leave the window open.','Your dashboard opens in your browser. First launch may download about 155 MB. No administrator account required for native setup.'],
  debian:['Linux package (.deb)','247ctrl-linux.deb','Open the .deb in your software installer and choose Install.','Launch 247ctrl from Applications.','If asked, press Y then Enter to download Node.js. Keep the terminal open.','The package installs FFmpeg through your system. On x64 and ARM64, setup can download Node.js for your user account.'],
- linux:['Linux ZIP','247-product.zip','Install FFmpeg and ffprobe using your software manager.','Extract the ZIP and open a terminal in the 247 folder.','Run sh "./Start 247.sh" and follow the prompts.','Use a recent Linux distribution with curl, xz and tar. Keep the terminal open while streaming.'],
- mac:['Mac ZIP','247-product.zip','Unzip the download and open the 247 folder.','Double-click Start 247.command.','Leave the terminal open for native playback.','Use Node.js 22+ and FFmpeg, Homebrew or running Docker Compose.']
+ linux:['Linux ZIP','247ctrl-linux.zip','Install FFmpeg and ffprobe using your software manager.','Extract the ZIP and open a terminal in the 247 folder.','Run sh "./Start 247.sh" and follow the prompts.','Use a recent Linux distribution with curl, xz and tar. Keep the terminal open while streaming.'],
+ mac:['Mac ZIP','247ctrl-macos.zip','Unzip the download and open the 247 folder.','Double-click Start 247.command.','Leave the terminal open for native playback.','Use Node.js 22+ and FFmpeg, Homebrew or running Docker Compose.']
 }
 const systemPicker=$('#computerOS')
 function showDownload(){
@@ -341,7 +341,7 @@ function showDownload(){
  }
  const [label,file,first,second,third,note]=downloads[systemPicker.value]
  $('#osDownload').textContent='Download '+label
- $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/'+file
+ $('#osDownload').href='https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/'+file
  $('#osSteps').replaceChildren(...[first,second,third].map(text=>{
   const li=document.createElement('li')
   li.textContent=text

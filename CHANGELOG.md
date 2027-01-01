@@ -1,6 +1,8 @@
 # Patch notes
 
-## Unreleased
+## 0.11.0 — Search your archive and schedule recurring shows
+
+- Windows, macOS and Linux downloads include a single launcher for the selected system. The desktop app opens directly to Mission Control. Get the full source from the Source link.
 
 - Scheduled blocks can be remembered across restarts. The station waits for eligible playback, skips missed starts and keeps voting session-only. Turn off automation to remove the saved rule.
 - The C++ planner refines fractional fits. Size a block to the next saved start, inspect shorter recordings to fill gaps and see weekday-specific limits on rotating blocks.

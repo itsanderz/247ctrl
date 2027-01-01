@@ -6,6 +6,9 @@ data/
 
 247-product.zip
 247-product.zip.sha256
+/247ctrl-*.zip
+/247ctrl-linux.deb
+/SHA256SUMS
 .env
 .env.*
 local.env

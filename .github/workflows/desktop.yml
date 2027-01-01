@@ -17,23 +17,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Package the same reviewed source list for both platforms
+      - name: Build platform downloads from the runtime allowlist
         run: |
           sudo apt-get update
           sudo apt-get install -y desktop-file-utils
           node docs/package.mjs
           sh desktop/build-deb.sh
-          for file in 247-product.zip 247ctrl-linux.deb; do
-            sha256sum "$file" > "$file.sha256"
-          done
+          sha256sum 247ctrl-{windows,macos,linux}.zip 247ctrl-linux.deb > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-downloads
           path: |
-            247-product.zip
-            247-product.zip.sha256
+            247ctrl-*.zip
             247ctrl-linux.deb
-            247ctrl-linux.deb.sha256
+            SHA256SUMS
           if-no-files-found: error
   desktop:
     needs: package
@@ -43,31 +40,48 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04, macos-15]
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop/check.py
+          sparse-checkout-cone-mode: false
+          path: checks
       - uses: actions/download-artifact@v4
         with:
           name: desktop-downloads
-      - name: Verify both download checksums
+      - name: Verify all download checksums
         shell: bash
         run: |
-          sha256sum -c 247-product.zip.sha256
-          sha256sum -c 247ctrl-linux.deb.sha256
+          if [[ "$RUNNER_OS" == macOS ]]; then shasum -a 256 -c SHA256SUMS; else sha256sum -c SHA256SUMS; fi
       - name: Install the Debian package and compare with the portable files
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y xterm unzip ./247ctrl-linux.deb
-          unzip -q 247-product.zip -d 'Desktop release'
+          unzip -q 247ctrl-linux.zip -d 'Desktop release'
           cd 'Desktop release/247'
           test "$(dpkg-query -W -f='${Version}' 247ctrl)" = "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
           diff -qr . /usr/lib/247ctrl
           cd /usr/lib/247ctrl
-          python3 desktop/check.py --installed
+          python3 "$GITHUB_WORKSPACE/checks/desktop/check.py" --installed
       - name: Extract the Windows download
         if: runner.os == 'Windows'
-        run: Expand-Archive -LiteralPath 247-product.zip -DestinationPath 'Desktop release'
+        run: Expand-Archive -LiteralPath 247ctrl-windows.zip -DestinationPath 'Desktop release'
       - name: Check clean Windows bootstrap
         if: runner.os == 'Windows'
         working-directory: Desktop release/247
-        run: python desktop/check.py
+        run: python ../../checks/desktop/check.py
+      - uses: actions/setup-node@v4
+        if: runner.os == 'macOS'
+        with:
+          node-version: 22
+      - name: Test the macOS launcher and private playback
+        if: runner.os == 'macOS'
+        run: |
+          command -v ffmpeg || brew install ffmpeg
+          unzip -q 247ctrl-macos.zip -d 'Desktop release'
+          cd 'Desktop release/247'
+          test -x 'Start 247.command'
+          python3 ../../checks/desktop/check.py

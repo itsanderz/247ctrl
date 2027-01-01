@@ -826,7 +826,10 @@ async function archiveJob(task){
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
 const handleAssistant=hosted?null:assistant(dir,diagnostics,nativeCodex)
-const renderSite=origin?null:(await import('./src/site.mjs')).site(hosted)
+// Desktop downloads carry their exact Git revision instead of the website and development tree.
+const desktopRevision=!origin&&!hosted&&fs.existsSync('docs/revision.txt')?fs.readFileSync('docs/revision.txt','utf8').trim():null
+if(desktopRevision!==null&&!/^[a-f0-9]{40}$/.test(desktopRevision))throw Error('Invalid desktop revision')
+const renderSite=origin||desktopRevision?null:(await import('./src/site.mjs')).site(hosted)
 const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
@@ -877,8 +880,23 @@ const server=http.createServer(async(req,res)=>{
   const expectedOrigin=origin||(req.headers.host?(req.socket.encrypted?'https://':'http://')+req.headers.host:'http://127.0.0.1:'+port)
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&reqOrigin&&reqOrigin!==expectedOrigin)))return json({},403)
   if(!hosted||!process.env.SITE_URL||url.startsWith('/api/'))res.setHeader('X-Robots-Tag','noindex, nofollow')
+  if(desktopRevision&&!post){
+    if(url==='/'||url==='/source'){
+      const location=url==='/'?'/dashboard':'https://github.com/itsanderz/247ctrl/archive/'+desktopRevision+'.tar.gz'
+      res.writeHead(302,{Location:location,'Referrer-Policy':'no-referrer'})
+      return res.end()
+    }
+    if(url==='/setup-skill.md')return sendFile(res,'skills/setup-247/SKILL.md')
+    if(url==='/operate-skill.md')return sendFile(res,'skills/operate-247/SKILL.md')
+    if(['/llms.txt','/llm.txt','/LLM.txt','/llms-full.txt'].includes(url)){
+      res.setHeader('Content-Type','text/plain; charset=utf-8')
+      const links='# 247ctrl desktop\n\n[Setup](/setup-skill.md) · [Operations](/operate-skill.md) · [Guide](/docs.md) · [API](/openapi.json) · [Source](/source)\n'
+      return res.end(url==='/llms-full.txt'?links+'\n'+fs.readFileSync('docs/guide.md','utf8'):links)
+    }
+    if(['/app.js','/dusk.png','/dashboard-preview.png'].includes(url))return json({},404)
+  }
   if(['GET','HEAD'].includes(req.method)&&renderSite?.(req,res,url))return
-  if(!post&&!origin&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css','/pseo.css','/tools-pseo.js'].includes(url))return sendFile(res,'public'+url)
+  if(!post&&!origin&&!desktopRevision&&['/channel.js','/signal.svg','/agents.js','/countdown.js','/creator.css','/pseo.css','/tools-pseo.js'].includes(url))return sendFile(res,'public'+url)
   if(!hosted&&url==='/api/join')return json({},404)
   if(!hosted&&!post&&url==='/api/desk'){
    const p=playback(),clip=p.playout?.[p.clipPosition-1]||(!jobs.length?state.videos[0]:null)

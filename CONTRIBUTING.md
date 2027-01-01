@@ -63,7 +63,7 @@ The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git 
 3. **Preserve CSP (`default-src 'self'`):** Never add inline `<script>` tags to HTML files; place scripts in external `.js` files.
 4. **No Emojis in Product UI:** Use crisp custom SVG icons from `public/icons.js` instead of raw emojis.
 5. **Keep Hetzner Cloud-Init Under 32 KB:** After modifying runtime or dashboard files, update `deploy/install.sh` asset hashes and run `npm run build:deploy` + `node --test deploy/cloud.test.js`.
-6. **Keep `docs/source.json` in Sync:** Every new distributable file must be listed in `docs/source.json` so `/source` tarballs and release ZIPs remain complete and pass `tests/integration.test.mjs`.
+6. **Review both manifests.** List the complete source in `docs/source.json`. Add only shared desktop runtime files to `docs/runtime.json`. Platform launchers are selected in `docs/package.mjs`. Run `node docs/package.mjs` from a clean commit before building the Debian package.
 
 ---
 

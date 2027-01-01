@@ -10,20 +10,20 @@
 
 ## Quick start
 
-These downloads are for **v0.10.0**. To try the new [archive and scheduling tools](#program-a-channel-from-your-archive), run [the current source](#run-from-source).
+Choose **one** v0.11.0 download for your computer. Each ZIP contains just the launcher for that platform and the files it uses.
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract All, then double-click `Start 247.cmd` |
-| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
-| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
-| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and double-click `Start 247.command` |
+| Windows x64 | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-windows.zip) | Extract All, then double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Linux package](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
 
 1. Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted.
 2. In Mission Control, select **Try private demo** to use the sample without an account or stream key. Or use **Choose & play privately** to save a copy of your own MP4 and start a loop.
 3. Unmute the preview to check sound. Select **Stop test** when done.
 
-[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.10.0)
+[First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.11.0)
 
 ### Run from source
 
@@ -42,7 +42,7 @@ Open [Mission Control](http://127.0.0.1:3247/dashboard) and follow the private p
 
 Suppose you have a year of council meetings and an hour to fill before the next live session. In **Archive → Plan**, search captions for a street name, preview each match, then build a block from the relevant meetings.
 
-| Task | How it works on `main` |
+| Task | How it works |
 | --- | --- |
 | [Search spoken words](docs/guide.md#find-a-moment-and-build-a-block) | Upload captions or [transcribe locally](docs/operations.md#local-archive-tools) with Whisper. Review the draft before publishing. |
 | Check for reused footage | Compare an excerpt with another recording and inspect both sides of a possible match. |

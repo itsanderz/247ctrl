@@ -122,7 +122,7 @@ Use `SITE_ONLY=1 npm start` for a separate instance with admin endpoints disable
 
 ## Development
 
-Run `npm test` with FFmpeg installed. The suite generates a short synthetic video, uses temporary storage and binds only to localhost. The /source endpoint packages a fixed list of project files and excludes operator data. Keep the archive up to date if adding files.
+Run `npm test` with FFmpeg installed. The suite generates a short synthetic video, uses temporary storage and binds only to localhost. From a source checkout, `/source` packages the reviewed files in `docs/source.json` and excludes operator data. Desktop downloads use the smaller `docs/runtime.json` list and one platform launcher. Their `/source` link opens the complete GitHub archive for the packaged commit and requires internet access.
 
 Queue validation, QR encoding and large top-rated guide projections ship as C++17 compiled to WebAssembly. Each module uses one fixed 64 KiB page with no host imports. Node loads the prebuilt modules on demand.
 

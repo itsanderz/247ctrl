@@ -2,6 +2,7 @@
 import base64,http.server,json,os,pathlib,socket,subprocess,sys,tempfile,threading,time,urllib.request
 
 win=os.name=='nt'
+mac=sys.platform=='darwin'
 url='http://127.0.0.1:3247'
 def read(route,body=None,headers=None):
     req=urllib.request.Request(url+route,data=body,headers={'X-247':'1',**(headers or {})})
@@ -13,6 +14,10 @@ def state():
 
 def first_play():
     assert b'channelMode' in read('/dashboard')
+    assert b'channelMode' in read('/')
+    assert b'Archive' in read('/docs')
+    assert b'installerReady=true' in read('/payload.js')
+    assert read('/license')
     assert b'cmFirstPick' in read('/channel-mode.js')
     fresh=state()
     assert fresh['mode']=='idle' and not fresh['outputs'] and not fresh['videos']
@@ -72,6 +77,8 @@ with tempfile.TemporaryDirectory(prefix='247 desktop ') as tmp:
         assert cancel.returncode==0 and b'Setup cancelled' in cancel.stdout,cancel.stdout
         assert not (root/'247ctrl'/'tools').exists()
         print('Windows decline installs nothing')
+    elif mac:
+        cmd=['./Start 247.command']
     else:
         cmd=['sh','./Start 247.sh']
         if '--installed' in sys.argv:
@@ -102,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix='247 desktop ') as tmp:
                 print('Windows single approval installed Node.js, FFmpeg and ffprobe')
             first_play()
             repeat=subprocess.run(cmd,env=env,capture_output=True,timeout=30)
-            assert repeat.returncode==0 and b'already running' in repeat.stdout,repeat.stdout
+            assert repeat.returncode==0 and (b'is ready' if mac else b'already running') in repeat.stdout,repeat.stdout
             assert state()['mode']=='idle'
             print('Startup and repeat launch passed')
         finally:
@@ -119,6 +126,6 @@ with tempfile.TemporaryDirectory(prefix='247 desktop ') as tmp:
     with http.server.HTTPServer(('127.0.0.1',3247),Other) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         conflict=subprocess.run(cmd,env=env,capture_output=True,timeout=30)
-        assert conflict.returncode!=0 and b'Another app' in conflict.stdout,conflict.stdout
+        assert conflict.returncode!=0 and (b'already responds' if mac else b'Another app') in conflict.stdout+conflict.stderr,conflict.stdout
         server.shutdown()
     print('Port conflict handled safely')
