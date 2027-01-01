@@ -154,8 +154,8 @@ test('a slow final check rolls back both qualities before a later switch succeed
  assert.equal(result,false)
  assert.ok(signal?.aborted)
  release(()=>assert.fail('Late check authorized a switch'))
- const frames=jobs.map(j=>j.frame)
- await until(()=>jobs.every((j,i)=>j.frame>frames[i]+10))
+ const progress=jobs.map(progressAt)
+ await until(()=>jobs.every((j,i)=>advanced(j,progress[i],10)))
  assert.equal(commits,0)
  assert.ok(readers.every(r=>r.state.update==='rejected'&&!r.state.pending))
  result=undefined
@@ -256,12 +256,20 @@ test('recovery after commit cannot reuse a position from the previous playlist',
  assert.throws(()=>reader.cancel(),/no longer pending/)
 })
 
+// FFmpeg stream copy can report only output timestamps. Require the same
+// amount of progress at the fixture's 30 fps, preferring real frame counts.
+function progressAt({frame,outputUs}){return {frame,outputUs}}
+function advanced(job,from,frames){
+ if(from.frame||job.frame)return job.frame>from.frame+frames
+ return job.outputUs>from.outputUs+frames*1e6/30
+}
+
 test('a blocked dashboard cannot interrupt playout or promote a cancelled validation',{timeout:20000},async t=>{
  const {engine,job,path,clips,reader}=fixture(t)
- await until(()=>job.status==='running'&&job.frame>0)
- const first=job.started,frame=job.frame
+ await until(()=>job.status==='running'&&(job.frame>0||job.outputUs>0))
+ const first=job.started,progress=progressAt(job)
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1600)
- await until(()=>job.frame>frame+25)
+ await until(()=>advanced(job,progress,25))
  assert.equal(job.started,first)
  assert.equal(job.retries,0)
  assert.ok(engine.incidents.some(e=>e.kind==='dashboard-loop'))

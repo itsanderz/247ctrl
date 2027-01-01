@@ -3,6 +3,7 @@
 import {Worker,workerData,parentPort} from 'node:worker_threads'
 import {subscribe} from 'node:diagnostics_channel'
 import {randomUUID} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {createRelay,replaceReaders} from './relay.js'
 import {removePlaylist} from './playlists.mjs'
 import {supervise,scheduleCheck} from './supervisor.js'
@@ -131,7 +132,19 @@ function run({pulse}){
 if(workerData?.playoutEngine)run(workerData)
 
 function running(pid){
- try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}
+ try{process.kill(pid,0)}catch(e){return e.code!=='ESRCH'}
+ // A terminated Worker can leave unreaped children on Linux. kill(pid,0)
+ // succeeds for zombies even though their pipes and sockets are closed.
+ // Only a definitive exit permits replacement. A process name can contain
+ // spaces or parentheses, so locate the end of comm before reading state.
+ if(process.platform==='linux'){
+  try{
+   const stat=readFileSync('/proc/'+pid+'/stat','utf8')
+   const end=stat.lastIndexOf(')')
+   if(end>0&&stat.slice(end+1,end+4)===' Z ')return false
+  }catch{/* Unknown status. Recheck on the next recovery tick. */}
+ }
+ return true
 }
 
 export function createEngine(note,rebuild,{timeout=5000,incidents=[],onFault}={}){
