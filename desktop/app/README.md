@@ -1,5 +1,7 @@
 # 247ctrl desktop preview
 
+**Beta.** Crashes or interruptions are possible. Try a private run before a live event and keep a backup of your library.
+
 The Windows x64 installer is a local preview. The [public downloads](https://github.com/itsanderz/247ctrl/releases/latest) still use the portable launchers and Debian package.
 
 ## Using the preview

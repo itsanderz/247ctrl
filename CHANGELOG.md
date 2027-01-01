@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Public beta.** Crashes and stream interruptions are possible. Try a private run before going live and keep your original recordings.
+- The website can offer release news and streaming tips by email. Joining is separate from the Cloud waitlist, and all channel questions are optional.
+
 ### Windows desktop preview
 
 - The direct desktop installer keeps your update rollout identifier on your computer. Automatic checks still contact GitHub for new releases.

@@ -38,7 +38,7 @@ const html=`<!doctype html>
 <body><header><div class="wrap"><div class="row"><a href="/" class="brand">${logo}</a><a class="docname" href="/docs">Docs</a></div><a href="#local-setup" class="button small">Setup help</a></div></header>
 <div class="layout wrap"><aside><label for="query">Find a guide</label><div class="search"><input type="search" id="query" placeholder="Search docs" autocomplete="off"><kbd>⌘ K</kbd></div>
 <div id="links">${links}</div><p id="matches" role="status"></p><a href="/docs.md" class="raw">View Markdown ↗</a></aside>
-<main><div class="eyebrow">247ctrl / Documentation</div><h1>Start streaming</h1>
+<main><div class="eyebrow">247ctrl Beta / Documentation</div><h1>Start streaming</h1>
 <p class="lead">Try a playlist privately, then connect your first destination.</p>
 <div class="paths"><a href="#local-setup">Run locally <span>Try it for free →</span></a><a href="#server-setup">Use a server <span>Docker or Hetzner →</span></a><a href="#your-first-stream">First stream <span>Test a clip →</span></a></div>
 ${content}

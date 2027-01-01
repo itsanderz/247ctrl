@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsletter preferences · 247ctrl</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/creator.css">
+<script defer src="/newsletter.js"></script></head>
+<body class="landing">
+<main class="wrap bulletin manageNews">
+<div><a href="/">247ctrl</a><h1 id="newsTitle">Newsletter preferences</h1>
+<p id="newsIntro">Open the link in your email to manage your subscription.</p></div>
+<noscript>Enable JavaScript or contact us at <!--contact--> for help.</noscript>
+<form id="manageNews" method="post" action="/api/newsletter" hidden>
+<details id="questions">
+<summary>Tell us about your channel (optional)</summary>
+<p>We use these answers to choose what to build. They stay with your email until you unsubscribe or your subscription expires. Skip any question.</p>
+<label>What do you usually stream?<select name="content"><option value="">Skip</option><!--content--></select></label>
+<label>Preferred streaming platform<select name="platform"><option value="">Skip</option><!--platform--></select></label>
+<label>Average viewers watching at once<select name="viewers"><option value="">Skip</option><!--viewers--></select></label>
+</details>
+<button type="submit" class="primary" id="newsAction">Confirm subscription</button>
+</form>
+<p role="status" id="newsStatus"></p>
+<a id="leaveLink" hidden>Unsubscribe</a>
+<div>
+<p class="newsFine">The Absurd Company uses Resend to deliver email. We remove unconfirmed requests after 24 hours. Subscriptions expire after one year. Unsubscribe anytime to remove your subscription and answers.</p>
+<p class="newsFine"><a href="PRIVACY_URL">Privacy notice</a> · For access, changes or deletion, email <!--contact-->.</p>
+</div>
+</main></body></html>

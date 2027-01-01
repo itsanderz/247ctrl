@@ -56,6 +56,26 @@
  background:var(--color-bg);color:var(--color-text);font-size:16px
 }
 .landing [hidden]{display:none!important}
+.landing .hero .betaNote{font-size:14px;line-height:1.5;color:var(--color-text-muted);max-width:66ch;margin:8px auto 0}
+.landing .hero .reassure strong{color:var(--color-primary);font-weight:650}
+.bulletin{--gap:16px;display:grid;gap:24px;background:var(--color-surface);padding:clamp(20px,4vw,48px);border-radius:var(--radius);margin-block:16px 64px;align-items:center;scroll-margin-top:96px}
+.landing .bulletin h2,.landing .bulletin h1{font-size:clamp(28px,3vw,40px);margin:8px 0 12px;letter-spacing:-.045em;line-height:1.12}
+.bulletin p{margin:0;color:var(--color-text-muted);font-size:16px;line-height:1.55;max-width:52ch}
+.bulletin p.newsFine{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+.bulletin a{color:var(--color-primary);text-decoration:underline;text-underline-offset:4px}
+.bulletin a:hover{color:var(--color-primary-hover)}
+.bulletin form,.bulletin label,.newsRow{display:grid;gap:8px;min-width:0}
+.bulletin :is(input,select){width:100%;min-width:0;font:inherit;border:1px solid var(--color-border-strong);border-radius:var(--radius);background:var(--color-bg);color:var(--color-text);min-height:48px;padding:8px 12px}
+.bulletin :is(button,select,input):focus-visible{outline:3px solid var(--color-focus);outline-offset:3px}
+.bulletin button{min-height:48px;white-space:normal}
+.bulletin button:disabled{opacity:.7;cursor:progress}
+.bulletin [role=status]:not(:empty){margin-top:12px;color:var(--color-text)}
+.bulletin.manageNews{max-width:620px;align-items:start;margin:clamp(24px,8vh,80px) auto}
+.manageNews form{gap:var(--gap)}
+.manageNews summary{cursor:pointer;min-height:44px;padding-block:12px;color:var(--color-primary)}
+.manageNews details label{margin-top:var(--gap)}
+@media(min-width:520px){.newsRow{grid-template-columns:minmax(0,1fr) auto}}
+@media(min-width:884px){.bulletin:not(.manageNews){grid-template-columns:1fr 1fr;gap:48px}}
 .landing header{position:sticky;top:0;z-index:40;background:var(--color-bg)}
 .landing header .wrap{width:min(91%,1224px);height:76px}
 .landing .menuToggle{display:none}

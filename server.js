@@ -1065,7 +1065,12 @@ const handleAssistant=hosted?null:assistant(dir,diagnostics,nativeCodex)
 // Desktop downloads carry their exact Git revision instead of the website and development tree.
 const desktopRevision=!origin&&!hosted&&fs.existsSync('docs/revision.txt')?fs.readFileSync('docs/revision.txt','utf8').trim():null
 if(desktopRevision!==null&&!/^[a-f0-9]{40}$/.test(desktopRevision))throw Error('Invalid desktop revision')
-const renderSite=origin||desktopRevision?null:(await import('./src/site.mjs')).site(hosted)
+let newsletter
+if(hosted&&process.env.NEWSLETTER_ENABLED==='1'){
+ const {settings,openNewsletter}=await import('./src/newsletter.mjs')
+ newsletter=await openNewsletter(dir,settings(process.env))
+}
+const renderSite=origin||desktopRevision?null:(await import('./src/site.mjs')).site(hosted,newsletter)
 const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
@@ -1135,6 +1140,19 @@ const server=http.createServer(async(req,res)=>{
   const reqOrigin=req.headers.origin
   const expectedOrigin=origin||(req.headers.host?(req.socket.encrypted?'https://':'http://')+req.headers.host:'http://127.0.0.1:'+port)
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&reqOrigin&&reqOrigin!==expectedOrigin)))return json({},403)
+  if(url==='/api/newsletter'){
+    if(!post||!newsletter)return json({},404)
+    if(reqOrigin!==newsletter.origin||req.headers['content-type']?.split(';')[0]!=='application/json')return json({},403)
+    let body=''
+    req.setEncoding('utf8')
+    for await(const chunk of req){body+=chunk;if(body.length>1024)return json({},413)}
+    let input
+    try{input=JSON.parse(body)}catch{return json({},400)}
+    try{
+      const result=await newsletter.handle(input)
+      return json(result.body,result.status)
+    }catch{return json({ok:false},503)}
+  }
   if(!hosted||!process.env.SITE_URL||url.startsWith('/api/'))res.setHeader('X-Robots-Tag','noindex, nofollow')
   if(isLoopbackHost&&serviceGate?.serve(req,res))return
   if(desktopRevision&&!post){

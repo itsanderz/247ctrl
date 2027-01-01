@@ -118,6 +118,8 @@ The relay keeps a publisher per destination and rebases timestamps across switch
 
 ## Marketing site only
 
+The optional [newsletter](newsletter.md) uses a separate, confirmed subscription. Never import the Cloud waitlist or feedback contacts. The app does not send product usage telemetry to the newsletter.
+
 Use `SITE_ONLY=1 npm start` for a separate instance with admin endpoints disabled. Put it behind HTTPS with throttling before collecting public signups. The local waitlist writes email and time to data/waitlist.jsonl. It doesn't send invitations. Supply a privacy notice and a removal/contact process before public launch. PORT, BIND and DATA_DIR are configurable. Do not expose a dashboard instance to the Internet.
 
 ## Development

@@ -37,7 +37,7 @@ const routes=new Map([
  ['/guides',['Streaming guides and tools | 247ctrl','Find setup guides for Twitch, YouTube, live backup and self-hosting.']],
  ['/tools/channel',['Build a video channel you own | 247ctrl','Choose MP4s and export a branded, self-hosted episode player with automatic next episode playback. Your videos stay on your device.']],
  ['/press',['247ctrl creator and press kit','Download the Signal badge, project mark and dashboard screenshot. Learn how to credit 247ctrl on stream.']],
- ['/', ['24/7 Twitch & YouTube streaming for creators | 247ctrl','Run a 24/7 Twitch or YouTube channel with 247ctrl. The full app is free and open source, including playlists, automatic replays and live backup.']],
+ ['/', ['24/7 Twitch & YouTube streaming for creators | 247ctrl Beta','Run a 24/7 Twitch or YouTube channel with the free, open-source 247ctrl beta. Try playlists, automatic replays and live backup.']],
  ['/docs',['247ctrl setup and streaming guides','Install 247ctrl, test a private loop, import recordings and connect a read-only assistant.']],
  ['/community',['247ctrl community, feature requests and patch notes','Report a bug, suggest a streaming workflow and help build open-source live entertainment tools.']],
  [agentPath,['Set up 247ctrl with an AI assistant','Copy a self-hosting prompt for Claude Code, Codex, Gemini CLI or Antigravity. Verify a private dashboard before publishing.']],
@@ -66,7 +66,7 @@ pages.set(countdown,shell(`<main class="studio wrap"><div class="eyebrow">247ctr
 <div class="stage"><div><span id="headline"></span><strong id="digits"></strong></div></div></div>
 <p id="exported" role="status"></p><h2>Add your timer to OBS</h2><p>Add a Browser source, check Local file and select the downloaded HTML file. Set the size to your canvas, for example 1920 × 1080. Refresh the source to restart the timer. The overlay disappears at zero. No account, network connection or 247ctrl server required.</p>
 <h2>What plays after the show?</h2><p>Queue past episodes for viewers who arrive late. <a href="/guides/twitch-vod-playlist">Build a replay channel →</a></p></main>`,'countdown'))
-export function site(hosted){
+export function site(hosted,newsletter){
  const base=hosted&&process.env.SITE_URL?new URL(process.env.SITE_URL):null
  if(base&&(base.protocol!=='https:'||base.href!==base.origin+'/'))throw Error('SITE_URL must be a public HTTPS origin')
  const root=base?.origin||''
@@ -78,6 +78,12 @@ export function site(hosted){
  if(hosted&&!base&&process.env.BIND==='127.0.0.1'&&Number.isInteger(previewPort)&&previewPort>=1024&&previewPort<=65535)
   home=home.replace('</head>','<meta name="demo-preview-port" content="'+previewPort+'"></head>')
  home=home.replace(/<!--cloud-->([\s\S]*?)<!--endcloud-->/g,hosted?'$1':'')
+ const enabled=hosted&&!!newsletter
+ const notice=page=>page.replaceAll('<!--contact-->',()=>esc(newsletter.contact))
+  .replaceAll('PRIVACY_URL',()=>esc(newsletter.privacy))
+ home=home.replace(/<!--news-->([\s\S]*?)<!--endnews-->/g,enabled?'$1':'')
+  .replace(/<!--fallback-->([\s\S]*?)<!--endfallback-->/g,hosted&&!enabled?'$1':'')
+ if(enabled)home=notice(home)
  if(!hosted)home=home.replace('<a class="button light small" href="#launch-wizard">Get 247ctrl</a>',
   '<a class="button light small" id="openWorkspace" href="/dashboard">Mission Control</a>')
   .replace('<!--launchUpdates-->','<a class="button" href="https://github.com/itsanderz/247ctrl/releases">Follow releases ↗</a>')
@@ -94,6 +100,13 @@ export function site(hosted){
   html.set(path,html.get(path).replace(/<title>.*?<\/title>|<meta name="description"[^>]+>/g,'').replace('</head>',head+'</head>'))
  }
  const files=new Map([...html].map(([path,content])=>[path,['text/html',content]]))
+ if(enabled){
+  let page=notice(read('public/newsletter.html'))
+  for(const [name,options] of Object.entries(newsletter.questions))
+   page=page.replace('<!--'+name+'-->',options.map(value=>'<option>'+esc(value)+'</option>').join(''))
+  files.set('/newsletter',['text/html',page])
+  files.set('/newsletter.js',['text/javascript',read('public/newsletter.js')])
+ }
  files.set('/playlist.js',['text/javascript',read('public/playlist.js')])
  for(const name of ['midnight-line','ember-coast','the-quiet-north']){
   const path='/'+name+'.webp'
@@ -137,6 +150,10 @@ export function site(hosted){
   const entry=files.get(path==='/docs/'?'/docs':path)
   if(!entry)return false
   if(path==='/release.json')res.setHeader('Cache-Control','no-cache')
+  if(path==='/newsletter'){
+   res.setHeader('X-Robots-Tag','noindex, nofollow')
+   res.setHeader('Referrer-Policy','no-referrer')
+  }
   res.setHeader('Content-Type',Buffer.isBuffer(entry[1])?entry[0]:entry[0]+'; charset=utf-8')
   res.end(req.method==='HEAD'?undefined:entry[1])
   return true

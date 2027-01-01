@@ -2,6 +2,8 @@
 
 **Turn your recordings into a 24/7 Twitch or YouTube channel.** Try a private preview, schedule shows and keep a backup playlist ready if your live feed drops.
 
+**Public beta.** You may run into a crash or a stream interruption. Try a private run before your first show, keep your original recordings and [tell us what went wrong](https://github.com/itsanderz/247ctrl/issues/new/choose).
+
 [Download](#quick-start) · [Preview a sample](#try-a-private-preview) · [Update or move a channel](docs/guide.md#updates-and-moving-your-channel) · [Get help](https://github.com/itsanderz/247ctrl/discussions)
 
 ## Quick start

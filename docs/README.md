@@ -1,5 +1,7 @@
 # 247ctrl documentation
 
+**247ctrl is in beta.** Crashes or interruptions are possible. Test your playlist privately before a live show and keep your original files.
+
 ## Run your first channel
 
 1. [Choose a host](guide.md#choose-a-host) and [try a private loop](guide.md#your-first-stream).

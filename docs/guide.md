@@ -2,6 +2,8 @@
 
 ## Choose a host
 
+**247ctrl is in beta.** Try your playlist privately before a live show. Crashes or interruptions are possible, so keep your original recordings.
+
 The full 247ctrl app is free and open source. Every feature is included whether you run it on your computer or a server. Renting a server or using managed hosting costs extra.
 
 - **Your computer** — Preview your playlist privately and add a stream key when you’re ready to go live. Keep your computer awake and connected while streaming.
