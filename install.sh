@@ -8,8 +8,8 @@ set -euo pipefail
 umask 077
 
 # Generated from release/stable.json by npm run release:sync.
-VERSION=0.11.0
-REVISION=b423e296cf2f00d98d6a18d7df53da7865bfc3b7
+VERSION=0.12.0
+REVISION=a85a868f3bb23873bb45db19766be4575d1e0d1c
 
 REPO_URL="${REPO_URL:-https://github.com/itsanderz/247ctrl.git}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.247ctrl}"

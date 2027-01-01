@@ -2,9 +2,9 @@
 
 **Turn your recordings into a 24/7 Twitch or YouTube channel.** Try a private preview, schedule shows and keep a backup playlist ready if your live feed drops.
 
-**Public beta.** You may run into a crash or a stream interruption. Try a private run before your first show, keep your original recordings and [tell us what went wrong](https://github.com/itsanderz/247ctrl/issues/new/choose).
+**[v0.12.0 public beta](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.0)** · These downloads are unsigned. Crashes or interruptions are possible. Test your playlist privately before going live and keep your original recordings.
 
-[Download](#quick-start) · [Windows walkthrough](docs/guide.md#windows-setup) · [Try a sample](#try-a-private-preview) · [User guide](docs/README.md) · [Get help](https://github.com/itsanderz/247ctrl/discussions)
+[Download](#quick-start) · [Try in your browser](https://get247ctrl.com/) · [Windows walkthrough](docs/guide.md#windows-setup) · [User guide](docs/README.md) · [Report a problem](https://github.com/itsanderz/247ctrl/issues/new/choose)
 
 ## Quick start
 
@@ -14,17 +14,19 @@ Choose **one download** for the computer that will run your channel. The green *
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | [Download for Windows](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-windows.zip) | Choose **Extract All**, open the `247` folder and double-click `Start 247.cmd` |
-| Ubuntu or Debian desktop | [Install the .deb](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
-| Other Linux | [Download for Linux](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
-| Mac | [Download for Mac](https://github.com/itsanderz/247ctrl/releases/download/v0.11.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
+| Windows 10 or 11, x64 | [Download for Windows](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-windows.zip) | Choose **Extract All**, open the `247` folder and double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Install the .deb](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [Download for Linux](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [Download for Mac](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
 
 The current packages are unsigned. On Windows, the launcher can install missing video tools with your approval. For ZIP downloads, keep the launcher open while using the app.
 
-[Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.11.0)
+[Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.0)
 <!-- release:end -->
 
-**Windows showing a warning?** Check the [file and setup steps](docs/guide.md#windows-setup) before opening it. You can always use the Windows ZIP with `Start 247.cmd`. The ZIP and installer are separate ways to run 247ctrl. Choose just one.
+**Windows showing a warning?** Check the [file and setup steps](docs/guide.md#windows-setup) before opening it. Keep Windows security protections on.
+
+**Upgrading?** [Back up your library](docs/guide.md#updates-and-moving-your-channel) and keep the old folder until you’ve tested playback. Updates are manual in this beta.
 
 ### Try a private preview
 
@@ -52,7 +54,7 @@ Suppose you have a year of council meetings and an hour to fill before the next 
 
 | Goal | Where to start |
 | --- | --- |
-| Try it on a computer | [Local setup](docs/guide.md#local-setup) or [download a tagged release](https://github.com/itsanderz/247ctrl/releases/latest) |
+| Try it on a computer | [Local setup](docs/guide.md#local-setup) or [download the beta](#quick-start) |
 | Leave the laptop off | [Guided Hetzner setup](docs/guide.md#hetzner-setup) from the [running app](http://127.0.0.1:3247/deploy) |
 | Use an existing server | [Docker Compose and SSH](docs/guide.md#server-setup) |
 | Ask an assistant to help | [Setup instructions](skills/setup-247/SKILL.md) |

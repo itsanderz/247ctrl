@@ -1,6 +1,8 @@
 # Patch notes
 
-## Unreleased
+## 0.12.0 — Public beta
+
+- On Linux, playback can reconnect after a worker stops even if the operating system still lists an exited FFmpeg process. Recovery still waits for active publishers to close and rechecks the recordings.
 
 - Windows setup now explains the ZIP launcher, security warnings and an optional in-browser file check. You can keep using `Start 247.cmd`.
 - Review recent crash details after restarting. Reports stay on your computer or server until you choose to share them.
