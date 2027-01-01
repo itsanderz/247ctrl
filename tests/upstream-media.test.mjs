@@ -7,12 +7,12 @@ import childProcess,{execFileSync} from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import {EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
-import {conform,probeAny,needsConform} from './conform.mjs'
-import {inspect} from './prepare.mjs'
-import {detectDeadAir} from './analyze.mjs'
-import {download} from './twitch.js'
-import {fetchTwitchVods} from './platforms.mjs'
-import {discoverer} from './workflow.mjs'
+import {conform,probeAny,needsConform} from '../src/conform.mjs'
+import {inspect} from '../prepare.mjs'
+import {detectDeadAir} from '../src/analyze.mjs'
+import {download} from '../src/twitch.js'
+import {fetchTwitchVods} from '../src/platforms.mjs'
+import {discoverer} from '../src/workflow.mjs'
 
 function folder(t){
  const dir=mkdtempSync(join(tmpdir(),'247-media-'))

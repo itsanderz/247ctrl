@@ -7,8 +7,8 @@ import childProcess from 'node:child_process'
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createRelay} from './relay.js'
-import {supervise,verify} from './supervisor.js'
+import {createRelay} from '../src/relay.js'
+import {supervise,verify} from '../src/supervisor.js'
 
 // In-memory FFmpeg processes. No media files, network listeners or platform keys.
 function publishers(t){

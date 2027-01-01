@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createProgram} from './program.mjs'
-import {createAudience} from './audience.mjs'
+import {createProgram} from '../src/program.mjs'
+import {createAudience} from '../src/audience.mjs'
 
 const monday=time=>Date.parse('2026-12-28T'+time+'Z')
 const minute=60000

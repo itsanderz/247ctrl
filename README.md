@@ -1,14 +1,16 @@
 # 247ctrl
 
-Run a 24/7 channel on Twitch or YouTube from your own recordings. Preview your playlist privately, schedule replays and switch to a backup video when your live feed drops.
+[![Verify](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml) [![Desktop setup](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml)
 
-[Getting started](#quick-start) · [Documentation](docs/README.md) · [Discussions](https://github.com/itsanderz/247ctrl/discussions) · [Contribute](CONTRIBUTING.md)
+**Run a 24/7 channel from your own recordings.** Rehearse privately, schedule shows for Twitch and YouTube, and switch to a backup playlist if your live feed drops. Host it on your computer or a server you control.
+
+[Download](#quick-start) · [Run from source](#run-from-source) · [Operator guide](docs/guide.md) · [Discussions](https://github.com/itsanderz/247ctrl/discussions) · [Contribute](CONTRIBUTING.md)
 
 ![Mission Control showing the playlist, live input and broadcast destinations](public/dashboard-preview.png)
 
 ## Quick start
 
-For a private first run, have a short MP4 with sound handy. You can also use the built-in sample without a recording, account or stream key.
+These downloads are for **v0.10.0**. To try the new [archive and scheduling tools](#program-a-channel-from-your-archive), run [the current source](#run-from-source).
 
 | Computer | Download | First launch |
 | --- | --- | --- |
@@ -17,7 +19,9 @@ For a private first run, have a short MP4 with sound handy. You can also use the
 | Other Linux | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and run `sh "./Start 247.sh"` |
 | Mac | [ZIP](https://github.com/itsanderz/247ctrl/releases/download/v0.10.0/247-product.zip) | Extract and double-click `Start 247.command` |
 
-Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted. In Mission Control, select **Choose & play privately** to save a copy of your first video and start a private loop. For a sample, choose **Try private demo**. If you already have a playlist, select **Test privately**.
+1. Leave the launcher open. On Windows, press **Y** to approve missing tools, then **Enter** if prompted.
+2. In Mission Control, select **Try private demo** to use the sample without an account or stream key. Or use **Choose & play privately** to save a copy of your own MP4 and start a loop.
+3. Unmute the preview to check sound. Select **Stop test** when done.
 
 [First launch and troubleshooting](docs/guide.md#local-setup) · [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.10.0)
 
@@ -32,7 +36,18 @@ node bin/247.mjs doctor
 npm start
 ```
 
-Open [Mission Control](http://127.0.0.1:3247/dashboard). Select **Choose & play privately** to save a copy of your clip and start a private loop. Unmute the preview to check sound. Select **Stop test** when done.
+Open [Mission Control](http://127.0.0.1:3247/dashboard) and follow the private preview steps above.
+
+## Program a channel from your archive
+
+Suppose you have a year of council meetings and an hour to fill before the next live session. In **Archive → Plan**, search captions for a street name, preview each match, then build a block from the relevant meetings.
+
+| Task | How it works on `main` |
+| --- | --- |
+| [Search spoken words](docs/guide.md#find-a-moment-and-build-a-block) | Upload captions or [transcribe locally](docs/operations.md#local-archive-tools) with Whisper. Review the draft before publishing. |
+| Check for reused footage | Compare an excerpt with another recording and inspect both sides of a possible match. |
+| Fill a time slot | Choose approved recordings, pin an opener and review the remaining time. The planner uses whole recordings. |
+| [Run a recurring show](docs/guide.md#saved-playlists-and-votes) | Keep a fixed order or let each scheduled start favor less recently aired material. Review the seven-day preview before enabling the schedule. |
 
 ## Choose a host
 
@@ -45,7 +60,7 @@ Open [Mission Control](http://127.0.0.1:3247/dashboard). Select **Choose & play 
 
 Self-hosting is free under [AGPL-3.0](LICENSE). Your provider charges for infrastructure. Keep port 3247 private. A broadcast needs a running host and outbound capacity for each destination.
 
-## Build your channel
+## Operator shortcuts
 
 - [Import Twitch replays](docs/guide.md#twitch-imports), [label reruns](docs/guide.md#rerun-disclosure) and [pause for your main show](docs/guide.md#encore).
 - [Schedule a playlist](docs/guide.md#autopilot-and-visual-workflows) and [change the queue during playback](docs/guide.md#change-a-playing-queue).
@@ -53,7 +68,15 @@ Self-hosting is free under [AGPL-3.0](LICENSE). Your provider charges for infras
 
 ## Get involved
 
-Check [known issues](docs/KNOWN_ISSUES.md) and [patch notes](CHANGELOG.md). [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose). Report security problems [privately](SECURITY.md). For development, start with the [contribution guide](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md).
+Check [known issues](docs/KNOWN_ISSUES.md) and [patch notes](CHANGELOG.md). [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose). Report security problems [privately](SECURITY.md).
+
+Start with the [contribution guide](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md). Run `npm test` from the repository root.
+
+| Area | Where to look |
+| --- | --- |
+| Server and playback | [Server entry point](server.js) · [Runtime modules](src/) · [CLI and C++ kernels](bin/) |
+| Interfaces | [Dashboard](public/) · [Desktop](desktop/) · [API](openapi.json) · [SDKs](sdk/) |
+| Operations | [Documentation](docs/README.md) · [Installer](deploy/) · [Tests](tests/) · [Verification](docs/verification.md) |
 
 <details>
 <summary>Support 247ctrl</summary>

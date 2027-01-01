@@ -1,40 +1,40 @@
-import {createEvents,youtubeOutput} from './youtube-events.mjs'
-import {createServices,serviceEnvironment,tikTokReader} from './channel-services.mjs'
-import {createDesk} from './operations.mjs'
-import {renditions} from './renditions.mjs'
-import {createProgram} from './program.mjs'
-import {createArchive} from './archive.mjs'
-import {trimPlan,cut,incidents,outbox} from './studio.mjs'
-import {audit,identity,journal,prepareQueue,verifyMedia} from './reliability.mjs'
-import {intake,prefetch} from './intake.mjs'
-import {configureOBS} from './obs.mjs'
-import {assistant} from './assistant.mjs'
-import {vodId,download,vodLimit} from './twitch.js'
+import {createEvents,youtubeOutput} from './src/youtube-events.mjs'
+import {createServices,serviceEnvironment,tikTokReader} from './src/channel-services.mjs'
+import {createDesk} from './src/operations.mjs'
+import {renditions} from './src/renditions.mjs'
+import {createProgram} from './src/program.mjs'
+import {createArchive} from './src/archive.mjs'
+import {trimPlan,cut,incidents,outbox} from './src/studio.mjs'
+import {audit,identity,journal,prepareQueue,verifyMedia} from './src/reliability.mjs'
+import {intake,prefetch} from './src/intake.mjs'
+import {configureOBS} from './src/obs.mjs'
+import {assistant} from './src/assistant.mjs'
+import {vodId,download,vodLimit} from './src/twitch.js'
 import {prepare,inspect} from './prepare.mjs'
-import {symptoms} from './continuity.mjs'
-import {caller} from './links.mjs'
-import {supervise,verify,dueReceiver} from './supervisor.js'
-import {createRelay,replaceReaders} from './relay.js'
-import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './playlists.mjs'
-import {advancing,bookmark,playoutGate,recordingKey} from './playout.mjs'
-import {createVault} from './vault.mjs'
-import {conform,probeAny,needsConform} from './conform.mjs'
-import {createBus} from './bus.mjs'
-import {generateStinger} from './stinger.mjs'
-import {createAudience} from './audience.mjs'
-import {buildPresetUrl,fetchTwitchVods,fetchTwitchAirDate,validAirDate,checkCoopRoster,createChatHub,youtubeLifecycleStatus} from './platforms.mjs'
-import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile,libraryChanges} from './library.mjs'
-import {detectDeadAir} from './analyze.mjs'
-import {exportManifest,validateManifest} from './manifest.mjs'
-import {DEFAULT_BLOCKS,validateBlocks,renderXmltv} from './epg.mjs'
-import {validateCue} from './cues.mjs'
-import {analyzeAffiliateCue,buildChatSnippet,detectViewerRegion,resolveGeoDestination,AMAZON_STOREFRONTS} from './affiliate.mjs'
-import {defaultRotatorState,validateSponsorSlot,exportBrandReportCsv,createSponsorRotator} from './rotator.mjs'
-import {SUPPORT_LINKS,getHostingProviders,ONE_LINE_INSTALL} from './providers.mjs'
-import {parseCaptions,MAX_VTT_BYTES} from './captions.mjs'
-import {createEditorial,saveCaptions,stationIdentity} from './editorial.mjs'
-import {trackHotspot} from './hotspots.mjs'
-import {createRemotePairing} from './pairing.mjs'
+import {symptoms} from './src/continuity.mjs'
+import {caller} from './src/links.mjs'
+import {supervise,verify,dueReceiver} from './src/supervisor.js'
+import {createRelay,replaceReaders} from './src/relay.js'
+import {temporaryPlaylist,removePlaylist,reclaimPlaylists,createPlayoutClock} from './src/playlists.mjs'
+import {advancing,bookmark,playoutGate,recordingKey} from './src/playout.mjs'
+import {createVault} from './src/vault.mjs'
+import {conform,probeAny,needsConform} from './src/conform.mjs'
+import {createBus} from './src/bus.mjs'
+import {generateStinger} from './src/stinger.mjs'
+import {createAudience} from './src/audience.mjs'
+import {buildPresetUrl,fetchTwitchVods,fetchTwitchAirDate,validAirDate,checkCoopRoster,createChatHub,youtubeLifecycleStatus} from './src/platforms.mjs'
+import {allowedRoots,scanLibraryRoot,resolveSafeLibraryFile,libraryChanges} from './src/library.mjs'
+import {detectDeadAir} from './src/analyze.mjs'
+import {exportManifest,validateManifest} from './src/manifest.mjs'
+import {DEFAULT_BLOCKS,validateBlocks,renderXmltv} from './src/epg.mjs'
+import {validateCue} from './src/cues.mjs'
+import {analyzeAffiliateCue,buildChatSnippet,detectViewerRegion,resolveGeoDestination,AMAZON_STOREFRONTS} from './src/affiliate.mjs'
+import {defaultRotatorState,validateSponsorSlot,exportBrandReportCsv,createSponsorRotator} from './src/rotator.mjs'
+import {SUPPORT_LINKS,getHostingProviders,ONE_LINE_INSTALL} from './src/providers.mjs'
+import {parseCaptions,MAX_VTT_BYTES} from './src/captions.mjs'
+import {createEditorial,saveCaptions,stationIdentity} from './src/editorial.mjs'
+import {trackHotspot} from './src/hotspots.mjs'
+import {createRemotePairing} from './src/pairing.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -786,7 +786,7 @@ function publish(test,expected,outputs){
 }
 let pilot,interval,twitchCreds=null,twitchAPI=null
 if(!hosted){
- const {autopilot,discoverer}=await import('./workflow.mjs')
+ const {autopilot,discoverer}=await import('./src/workflow.mjs')
  const {TWITCH_CLIENT_ID:id,TWITCH_CLIENT_SECRET:secret}=process.env
  delete process.env.TWITCH_CLIENT_SECRET
  if(id&&secret)twitchCreds={id,secret}
@@ -826,7 +826,7 @@ async function archiveJob(task){
 const nativeCodex=!hosted&&!origin&&bind==='127.0.0.1'&&process.env.OPEN_247==='1'&&installed('codex')
 let connecting=false
 const handleAssistant=hosted?null:assistant(dir,diagnostics,nativeCodex)
-const renderSite=origin?null:(await import('./site.mjs')).site(hosted)
+const renderSite=origin?null:(await import('./src/site.mjs')).site(hosted)
 const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
@@ -924,7 +924,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['studio.mjs','reliability.mjs','intake.mjs','obs.mjs','workflow.mjs','variety.mjs','archive.mjs','archive-media.mjs','whisper-setup.mjs','archive-search.mjs','editorial.mjs','scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','program.mjs','operations.mjs','channel-services.mjs','youtube-events.mjs','renditions.mjs','watch-channel.mjs','assistant.mjs','diagnostic-tools.mjs','vault.mjs','conform.mjs','bus.mjs','stinger.mjs','audience.mjs','platforms.mjs','library.mjs','analyze.mjs','manifest.mjs','qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','epg.mjs','cues.mjs','affiliate.mjs','rotator.mjs','providers.mjs','captions.mjs','hotspots.mjs','pairing.mjs','server.js','supervisor.js','continuity.mjs','links.mjs','prepare.mjs','relay.js','playlists.mjs','playout.mjs','twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})

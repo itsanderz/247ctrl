@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {parseCaptions,parseCaptionReport,toWebVtt,MAX_VTT_BYTES} from './captions.mjs'
-import {searchArchive} from './archive-search.mjs'
+import {parseCaptions,parseCaptionReport,toWebVtt,MAX_VTT_BYTES} from '../src/captions.mjs'
+import {searchArchive} from '../src/archive-search.mjs'
 
 function library(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'archive-search-'))

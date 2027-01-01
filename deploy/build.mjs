@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const files={}
-for(const file of ['stinger.mjs','twitch.js','package.json','public/dashboard.html','public/mark.svg','public/pair.html','public/manifest.webmanifest','deploy/install.sh']){
+for(const file of ['src/stinger.mjs','src/twitch.js','package.json','public/dashboard.html','public/mark.svg','public/pair.html','public/manifest.webmanifest','deploy/install.sh']){
  let text=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
  if(file==='public/dashboard.html')text=text.replace('<a class="tag" href="/docs#server-setup">Server setup ↗</a>','<span class="tag">Hetzner · Auto-resume</span>').replace('<a href="/docs" class="source">Docs</a>','')
  files[file]=text
@@ -52,7 +52,7 @@ function verifyAssets(installer){
  const pin=installer.match(/itsanderz\/247ctrl\/([a-f0-9]{40})\//)?.[1]
  const manifest=installer.match(/^manifest=\$\(cat <<'WORKFLOW'\n([\s\S]*?)\nWORKFLOW$/m)?.[1]
  if(!pin||!manifest)return false
- const assets=manifest.split('\n').map(line=>line.match(/^([a-f0-9]{64})  ((?:(?:public|bin)\/)?[\w.-]+)$/))
+ const assets=manifest.split('\n').map(line=>line.match(/^([a-f0-9]{64})  ((?:(?:public|bin|src)\/)?[\w.-]+)$/))
  if(assets.some(asset=>!asset))return false
  // One Git process, with raw blobs framed by their declared byte lengths.
  const input=assets.map(([, ,file])=>pin+':'+file+'\n').join('')

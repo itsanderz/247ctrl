@@ -7,10 +7,10 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {setImmediate as flush} from 'node:timers/promises'
-import {mediaCapabilities,matchExcerpt,transcribe} from './archive-media.mjs'
-import {createEvents} from './youtube-events.mjs'
-import {createDesk} from './operations.mjs'
-import {observer} from './watch-channel.mjs'
+import {mediaCapabilities,matchExcerpt,transcribe} from '../src/archive-media.mjs'
+import {createEvents} from '../src/youtube-events.mjs'
+import {createDesk} from '../src/operations.mjs'
+import {observer} from '../watch-channel.mjs'
 
 function scratch(t){
  const dir=mkdtempSync(join(tmpdir(),'247-media-'))
@@ -155,7 +155,7 @@ async function mockTools(t,ffWhisper=true){
  const old=process.env.WHISPER_MODEL
  process.env.WHISPER_MODEL=model
  t.after(()=>{if(old===undefined)delete process.env.WHISPER_MODEL;else process.env.WHISPER_MODEL=old})
- const calls=[],control={seconds:10},api=await import('./archive-media.mjs?mock='+Number(ffWhisper))
+ const calls=[],control={seconds:10},api=await import('../src/archive-media.mjs?mock='+Number(ffWhisper))
  t.mock.method(childProcess,'execFile',(binary,args,opts,done)=>{
   calls.push({binary,args,opts})
   const child={kill(){control.killed=true;setImmediate(()=>done(new Error(path)))}}

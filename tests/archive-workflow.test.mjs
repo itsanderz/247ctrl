@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {createHash} from 'node:crypto'
 import {runInNewContext} from 'node:vm'
-import {createArchive,keepRanges} from './archive.mjs'
+import {createArchive,keepRanges} from '../src/archive.mjs'
 
 test('private review during playout preserves originals and approves only the prepared version',{timeout:60000},async t=>{
  const dir=fs.mkdtempSync(join(tmpdir().includes('#')?process.cwd():tmpdir(),'.247-inbox-'))
@@ -38,7 +38,7 @@ test('private review during playout preserves originals and approves only the pr
  const source=join(root,'Source.mp4')
  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30:d=18','-f','lavfi','-i','anullsrc=r=48000:cl=stereo:d=18','-c:v','libx264','-g','30','-threads','2','-preset','ultrafast','-c:a','aac',source])
  const bytes=fs.readFileSync(source)
- const {conform}=await import('./conform.mjs')
+ const {conform}=await import('../src/conform.mjs')
  const base=join(root,'Base.mp4')
  await conform(source,base)
  await api('upload',fs.readFileSync(base),{'X-Name':'Existing'})
@@ -170,7 +170,7 @@ test('selection intervals require chronological, bounded, finite keeps',()=>{
 })
 
 test('review edits preserve playback, hold drafts per recording and guard section boundaries',async()=>{
- const source=fs.readFileSync(new URL('./public/archive.js',import.meta.url),'utf8')
+ const source=fs.readFileSync(new URL('../public/archive.js',import.meta.url),'utf8')
  // Exercise the actual editor with only the element operations it needs.
  const controls=new Map(),inputs=new Map(),drafts=new Map()
  const el=tag=>({
@@ -237,8 +237,8 @@ test('watch drains new discoveries only, tracks missing results and keeps failed
  assert.equal(pulled.length,3)
 })
 
-import {createProgram} from './program.mjs'
-import {createAudience} from './audience.mjs'
+import {createProgram} from '../src/program.mjs'
+import {createAudience} from '../src/audience.mjs'
 test('votes respect repeat protection, game groups, ties, stale positions and session stop',()=>{
  const videos=['A','B','C','D','E'].map((id,i)=>({id,name:id,duration:120,game:i===2?'B':id}))
  videos[1].lastAiredAt=Date.now()
@@ -262,8 +262,8 @@ test('votes respect repeat protection, game groups, ties, stale positions and se
  assert.equal(program.view().policy,null)
 })
 
-import {createDesk} from './operations.mjs'
-import {parseKickChatMessage,parseYouTubeChatItem} from './platforms.mjs'
+import {createDesk} from '../src/operations.mjs'
+import {parseKickChatMessage,parseYouTubeChatItem} from '../src/platforms.mjs'
 test('title sync only for a confirmed sender after opt-in, separate recovery evidence and private chat',async t=>{
  const dir=fs.mkdtempSync(join(tmpdir(),'desk-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
@@ -300,7 +300,7 @@ test('title sync only for a confirmed sender after opt-in, separate recovery evi
  assert.ok(!fs.readFileSync(join(dir,'delivery-history.json'),'utf8').includes('Hello'))
 })
 
-import {observer} from './watch-channel.mjs'
+import {observer} from '../watch-channel.mjs'
 test('independent observer detects a silent host, rejects unrelated traffic and reports recovery',async t=>{
  let now=0
  const status=[],token='x'.repeat(32)
@@ -317,7 +317,7 @@ test('independent observer detects a silent host, rejects unrelated traffic and 
  assert.deepEqual(status,['sending','missing','sending'])
 })
 
-import {verify} from './supervisor.js'
+import {verify} from '../src/supervisor.js'
 test('a healthy but unrelated receiver picture is flagged separately from audio and video progress',async t=>{
  const dir=fs.mkdtempSync(join(tmpdir(),'sample-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))
@@ -329,10 +329,10 @@ test('a healthy but unrelated receiver picture is flagged separately from audio 
  assert.equal(job.picture,'different')
 })
 
-import {createRelay} from './relay.js'
-import {supervise} from './supervisor.js'
-import {probeAny} from './conform.mjs'
-import {renditions} from './renditions.mjs'
+import {createRelay} from '../src/relay.js'
+import {supervise} from '../src/supervisor.js'
+import {probeAny} from '../src/conform.mjs'
+import {renditions} from '../src/renditions.mjs'
 
 test('two qualities stay on the same episode after one loopback receiver reconnects',{timeout:38000},async t=>{
  const dir=fs.mkdtempSync(join(tmpdir(),'versions-'))

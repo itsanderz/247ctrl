@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createProgram} from './program.mjs'
-import {createAudience} from './audience.mjs'
-import {cappedFit,fitSchedule,previewWeek} from './scheduling.mjs'
+import {createProgram} from '../src/program.mjs'
+import {createAudience} from '../src/audience.mjs'
+import {cappedFit,fitSchedule,previewWeek} from '../src/scheduling.mjs'
 
 const at=time=>Date.parse('2026-12-28T'+time+'Z') // Monday
 const day=86400000
@@ -208,7 +208,7 @@ test('a missing required episode or empty pool skips explicitly and leaves later
 })
 
 test('fit kernel fits one fixed memory page, needs no imports and rejects out-of-range shifts',()=>{
- const module=new WebAssembly.Module(readFileSync(new URL('./bin/fit.wasm',import.meta.url)))
+ const module=new WebAssembly.Module(readFileSync(new URL('../bin/fit.wasm',import.meta.url)))
  assert.deepEqual(WebAssembly.Module.imports(module),[])
  const fit=new WebAssembly.Instance(module).exports
  assert.equal(fit.capacity(),86400)

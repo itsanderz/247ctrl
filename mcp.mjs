@@ -2,7 +2,7 @@
 import {createInterface} from 'node:readline'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {report,rpc} from './diagnostic-tools.mjs'
+import {report,rpc} from './src/diagnostic-tools.mjs'
 const script=fileURLToPath(import.meta.url)
 const port=Number(process.env.PORT||3247)
 if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid local PORT')

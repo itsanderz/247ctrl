@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {qrMatrix,qrSvg,qrTerminal} from './qr.mjs'
+import {qrMatrix,qrSvg,qrTerminal} from '../src/qr.mjs'
 
 const digest=value=>createHash('sha256').update(value).digest('hex')
 const sample=n=>Array.from({length:n},(_,i)=>String.fromCharCode(33+(i*41+n)%90)).join('')
@@ -71,7 +71,7 @@ test('SVG paths, custom offsets and terminal half-blocks remain byte-exact',()=>
 })
 
 test('QR module has no imports and fits the worst-case path in one fixed page',()=>{
- const module=new WebAssembly.Module(readFileSync(new URL('./bin/qr-encode.wasm',import.meta.url)))
+ const module=new WebAssembly.Module(readFileSync(new URL('../bin/qr-encode.wasm',import.meta.url)))
  assert.deepEqual(WebAssembly.Module.imports(module),[])
  const {memory,capacity,encode,output,svgPath,draw}=new WebAssembly.Instance(module).exports
  assert.equal(memory.buffer.byteLength,65536)

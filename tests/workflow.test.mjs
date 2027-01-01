@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {autopilot,defaults,validate,discoverer,select,windowAt} from './workflow.mjs'
-import {createPlayoutClock} from './playlists.mjs'
-import {varietyPlan} from './variety.mjs'
+import {autopilot,defaults,validate,discoverer,select,windowAt} from '../src/workflow.mjs'
+import {createPlayoutClock} from '../src/playlists.mjs'
+import {varietyPlan} from '../src/variety.mjs'
 const recipe={...defaults,start:'23:30',minutes:90}
 const now=Date.parse('2026-01-02T00:30Z')
 const flush=()=>new Promise(resolve=>setImmediate(resolve))

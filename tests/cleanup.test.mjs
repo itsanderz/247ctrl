@@ -4,9 +4,9 @@ import {execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {detectDeadAir,reviewRanges} from './analyze.mjs'
-import {probeAny} from './conform.mjs'
-import {trimPlan,cut} from './studio.mjs'
+import {detectDeadAir,reviewRanges} from '../src/analyze.mjs'
+import {probeAny} from '../src/conform.mjs'
+import {trimPlan,cut} from '../src/studio.mjs'
 
 function recording(t,source,duration,filters=[]){
  const dir=mkdtempSync(join(tmpdir(),'247-scan-'))

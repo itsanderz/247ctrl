@@ -8,6 +8,7 @@
 
 ## Operate a channel
 
+- [Search recordings and build a block](guide.md#find-a-moment-and-build-a-block), [set up local transcription](operations.md#local-archive-tools) or [manage saved playlists](guide.md#saved-playlists-and-votes).
 - [Schedule broadcasts](guide.md#autopilot-and-visual-workflows) and [protect a live show](guide.md#shield-rehearsal).
 - [Plan storage and bandwidth](guide.md#storage-and-bandwidth), [investigate an incident](guide.md#troubleshooting) or [use read-only diagnostics](guide.md#assistant-diagnostics).
 - [Operating procedures](operations.md) · [Known issues](KNOWN_ISSUES.md) · [Patch notes](../CHANGELOG.md)

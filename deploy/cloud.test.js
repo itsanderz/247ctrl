@@ -13,7 +13,7 @@ import {request as httpsRequest} from 'node:https'
 import vm from 'node:vm'
 
 const here=new URL('.',import.meta.url)
-const kernels=['archive-media.mjs','whisper-setup.mjs','archive-search.mjs','editorial.mjs','scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
+const kernels=['src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm']
 const read=f=>readFileSync(new URL(f,here),'utf8').replaceAll('\r\n','\n')
 // Windows' system bash.exe is a WSL launcher, which may have no running VM.
 const gitBash=process.platform==='win32'&&join(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../bin/bash.exe')
@@ -261,16 +261,16 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  execFileSync(bash,['-n'],{input:read('install.sh')})
  const blob=script.match(/b85decode\('([^']+)'/)[1]
  const files=JSON.parse(execFileSync('python3',['-c','import sys,lzma,base64;sys.stdout.buffer.write(lzma.decompress(base64.b85decode(sys.stdin.buffer.read())))'],{input:blob}))
- for(const path of ['stinger.mjs','twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
+ for(const path of ['src/stinger.mjs','src/twitch.js','package.json','deploy/install.sh'])assert.equal(files[path],read('../'+path))
  assert.doesNotMatch(files['public/dashboard.html'],/href="\/deploy"/)
  assert.match(files['public/dashboard.html'],/id="assistant"/)
  const manifest=[...files['deploy/install.sh'].matchAll(/^([a-f0-9]{64})  ([\w./-]+)$/gm)]
- for(const path of ['server.js','relay.js','playlists.mjs','playout.mjs','assistant.mjs','diagnostic-tools.mjs','public/remote.html','public/dashboard.js','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
+ for(const path of ['server.js','src/relay.js','src/playlists.mjs','src/playout.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','public/remote.html','public/dashboard.js','public/state.js','public/channel-mode.js','public/channel-mode.css','LICENSE']){
   assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  }
  for(const path of kernels)assert.ok(manifest.some(([, ,asset])=>asset===path),path)
  for(const [,digest,path] of manifest){
-  assert.match(path,/^(?:(?:public|bin)\/)?[\w.-]+$/)
+  assert.match(path,/^(?:(?:public|bin|src)\/)?[\w.-]+$/)
   files[path]=/\.(wasm|woff2)$/.test(path)?readFileSync(new URL('../'+path,here)):read('../'+path)
   assert.equal(createHash('sha256').update(files[path]).digest('hex'),digest,path)
  }
@@ -279,14 +279,15 @@ test('cloud-init size, syntax, runtime integrity and packed startup',async t=>{
  const cwd=mkdtempSync(join(tmpdir(),'247-unpacked-'))
  mkdirSync(join(cwd,'public'))
  mkdirSync(join(cwd,'bin'))
+ mkdirSync(join(cwd,'src'))
  mkdirSync(join(cwd,'deploy'))
  for(const [name,text] of Object.entries(files))writeFileSync(join(cwd,name),text)
  // Exercise lazy imports using only the files the installer assembles.
  execFileSync(process.execPath,['--input-type=module','-e',`
-  import {qrSvg} from './qr.mjs'
-  import {buildEpg} from './epg.mjs'
-  import {fitSchedule} from './scheduling.mjs'
-  import {searchArchive} from './archive-search.mjs'
+  import {qrSvg} from './src/qr.mjs'
+  import {buildEpg} from './src/epg.mjs'
+  import {fitSchedule} from './src/scheduling.mjs'
+  import {searchArchive} from './src/archive-search.mjs'
   import assert from 'node:assert/strict'
   assert.match(qrSvg('local'),/<svg/)
   const pool=[{id:'a',name:'Show',duration:60}]
@@ -395,8 +396,8 @@ test('cloud login, cross-origin rejection and restart intent',async t=>{
  assert.equal(source.status,200)
  const archive=Buffer.from(await source.arrayBuffer())
  for(const path of kernels)assert.deepEqual(execFileSync('tar',['xOzf','-',path],{input:archive}),readFileSync(new URL('../'+path,here)),path)
- assert.equal(execFileSync('tar',['xOzf','-','playlists.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playlists.mjs'))
- assert.equal(execFileSync('tar',['xOzf','-','playout.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../playout.mjs'))
+ assert.equal(execFileSync('tar',['xOzf','-','src/playlists.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../src/playlists.mjs'))
+ assert.equal(execFileSync('tar',['xOzf','-','src/playout.mjs'],{input:archive,encoding:'utf8'}).replaceAll('\r\n','\n'),read('../src/playout.mjs'))
  assert.equal((await fetch(url+'/api/state',{headers:{Authorization:'Basic YWJj'}})).status,401)
  await halt()
  const file=join(dir,'state.json')

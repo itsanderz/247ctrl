@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs'
-const version=JSON.parse(readFileSync(new URL('package.json',import.meta.url))).version
+const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version
 const name='247ctrl'
 const integer=n=>Number.isSafeInteger(n)&&n>=0?n:null
 const number=n=>Number.isFinite(n)&&n>=0?n:null

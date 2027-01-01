@@ -11,7 +11,7 @@ let ranker
 // at the beginning. Stream scores in batches, keeping clip objects in JS.
 function ratedPrefix(videos,ratings){
  if(!ranker){
-  const bytes=readFileSync(new URL('./bin/rank.wasm',import.meta.url))
+  const bytes=readFileSync(new URL('../bin/rank.wasm',import.meta.url))
   ranker=new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
  }
  const {memory,input,capacity,reset,push,finish,output}=ranker

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createAudience} from './audience.mjs'
-import {buildEpg,renderXmltv} from './epg.mjs'
-import {advancing,bookmark,playoutGate} from './playout.mjs'
+import {createAudience} from '../src/audience.mjs'
+import {buildEpg,renderXmltv} from '../src/epg.mjs'
+import {advancing,bookmark,playoutGate} from '../src/playout.mjs'
 
 const blocks=[{id:'all',name:'News & film',startHour:0,endHour:24,rule:'playlist'}]
 const videos=[{id:'a',name:'A',duration:60},{id:'b',name:'B',duration:8},{id:'c',name:'C',duration:60}]

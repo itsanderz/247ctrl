@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 
 let encoder
 function loadEncoder(){
- const module=new WebAssembly.Module(readFileSync(new URL('./bin/qr-encode.wasm',import.meta.url)))
+ const module=new WebAssembly.Module(readFileSync(new URL('../bin/qr-encode.wasm',import.meta.url)))
  const {memory,input,capacity,output,encode,svgPath,draw}=new WebAssembly.Instance(module).exports
  return {encode,draw,bytes:Buffer.from(memory.buffer,input(),capacity()),
   cells:new Int8Array(memory.buffer,output()),path:Buffer.from(memory.buffer,svgPath())}

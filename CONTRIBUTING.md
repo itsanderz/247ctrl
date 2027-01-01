@@ -34,22 +34,23 @@ The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git 
 
 | Area | Key Files |
 | --- | --- |
-| **HTTP Server & Trust Boundaries** | `server.js`, `vault.mjs`, `bus.mjs`, `site.mjs` |
-| **Playout, Shield & Continuity** | `relay.js`, `supervisor.js`, `continuity.mjs`, `links.mjs` |
-| **Media Ingest & Post-Processing** | `conform.mjs`, `prepare.mjs`, `intake.mjs`, `stinger.mjs`, `analyze.mjs`, `library.mjs` |
-| **Autopilot & Platform Integrations** | `workflow.mjs`, `platforms.mjs`, `twitch.js`, `obs.mjs` |
-| **Interactive TV, Commerce & Hotspots** | `audience.mjs`, `epg.mjs`, `cues.mjs`, `affiliate.mjs`, `hotspots.mjs`, `qr.mjs` |
-| **Zero-Trust Pocket Remote** | `pairing.mjs`, `public/remote.html`, `public/remote.js`, `public/remote.css`, `public/pair.html`, `public/pair.js` |
+| **HTTP Server & Trust Boundaries** | `server.js`, `src/vault.mjs`, `src/bus.mjs`, `src/site.mjs` |
+| **Playout, Shield & Continuity** | `src/relay.js`, `src/supervisor.js`, `src/continuity.mjs`, `src/links.mjs` |
+| **Media Ingest & Post-Processing** | `src/conform.mjs`, `prepare.mjs`, `src/intake.mjs`, `src/stinger.mjs`, `src/analyze.mjs`, `src/library.mjs` |
+| **Autopilot & Platform Integrations** | `src/workflow.mjs`, `src/platforms.mjs`, `src/twitch.js`, `src/obs.mjs` |
+| **Interactive TV, Commerce & Hotspots** | `src/audience.mjs`, `src/epg.mjs`, `src/cues.mjs`, `src/affiliate.mjs`, `src/hotspots.mjs`, `src/qr.mjs` |
+| **Zero-Trust Pocket Remote** | `src/pairing.mjs`, `public/remote.html`, `public/remote.js`, `public/remote.css`, `public/pair.html`, `public/pair.js` |
 | **Mission Control UI & Icons** | `public/dashboard.html`, `public/channel-mode.js`, `public/icons.js`, `public/watch.html`, `public/watch.js` |
 | **CLI & Deployment Templates** | `bin/247.mjs`, `install.sh`, `deploy/coolify.yaml`, `deploy/railway.json`, `deploy/fly.toml`, `deploy/install.sh` |
-| **Tests** | `test.js`, `v1-features.test.mjs`, `deploy/cloud.test.js`, `workflow.test.mjs`, `continuity.test.mjs`, `intake.test.mjs`, `mcp.test.mjs`, `assistant.test.mjs`, `reliability.test.mjs` |
+| **Archive & Scheduling** | `src/archive-search.mjs`, `src/archive-media.mjs`, `src/whisper-setup.mjs`, `src/editorial.mjs`, `src/scheduling.mjs`, `bin/fit.cpp` |
+| **Tests** | `tests/`, `tests/support/`, `deploy/*.test.*`, `desktop/app/policy.test.cjs` |
 
 ---
 
 ## Good First PR Ideas
 
-- **Add an Affiliate Network (`affiliate.mjs`):** Add host detection, tag/UTM handling, and TOS lint rules for another creator commerce network with unit tests in `v1-features.test.mjs`.
-- **Add a Chat Platform Listener (`platforms.mjs`):** Add a read-only chat listener for YouTube Live chat or Kick chat that feeds `!vote 1/2`, `!rate 1-5`, and reactions into `audience.mjs`.
+- **Add an Affiliate Network (`src/affiliate.mjs`):** Add host detection, tag/UTM handling, and TOS lint rules for another creator commerce network with unit tests in `tests/v1-features.test.mjs`.
+- **Add a Chat Platform Listener (`src/platforms.mjs`):** Add a read-only chat listener for YouTube Live chat or Kick chat that feeds `!vote 1/2`, `!rate 1-5`, and reactions into `src/audience.mjs`.
 - **Add a Self-Host Deploy Template (`deploy/`):** Contribute a verified compose/manifest template (e.g., Dokploy, Unraid, CasaOS, Proxmox LXC) with a clear README row.
 - **UI Polish & Accessibility:** Improve keyboard navigation, contrast, or responsive layouts across `Channel Mode`, `/watch`, and `/remote` using custom SVGs from `public/icons.js` (no emojis in UI).
 
@@ -62,7 +63,7 @@ The regression suite requires Bash, Python 3 and FFmpeg. On Windows it uses Git 
 3. **Preserve CSP (`default-src 'self'`):** Never add inline `<script>` tags to HTML files; place scripts in external `.js` files.
 4. **No Emojis in Product UI:** Use crisp custom SVG icons from `public/icons.js` instead of raw emojis.
 5. **Keep Hetzner Cloud-Init Under 32 KB:** After modifying runtime or dashboard files, update `deploy/install.sh` asset hashes and run `npm run build:deploy` + `node --test deploy/cloud.test.js`.
-6. **Keep `docs/source.json` in Sync:** Every new distributable file must be listed in `docs/source.json` so `/source` tarballs and release ZIPs remain complete and pass `test.js`.
+6. **Keep `docs/source.json` in Sync:** Every new distributable file must be listed in `docs/source.json` so `/source` tarballs and release ZIPs remain complete and pass `tests/integration.test.mjs`.
 
 ---
 

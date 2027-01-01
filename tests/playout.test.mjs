@@ -7,9 +7,9 @@ import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {bookmark} from './playout.mjs'
-import {createPlayoutClock} from './playlists.mjs'
-import {autopilot,defaults,select,validate} from './workflow.mjs'
+import {bookmark} from '../src/playout.mjs'
+import {createPlayoutClock} from '../src/playlists.mjs'
+import {autopilot,defaults,select,validate} from '../src/workflow.mjs'
 
 const recipe={...defaults,resumePosition:true,continuous:true}
 test('rotation groups duplicate recordings, preserves stable ties and applies the limit last',()=>{

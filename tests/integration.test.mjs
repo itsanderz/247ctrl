@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
-import {libraryChanges} from './library.mjs'
+import {libraryChanges} from '../src/library.mjs'
 // Some FFmpeg builds reject the RTMP listener's default negative TCP timeout.
 const listen=['-listen','1','-timeout','30']
 
@@ -373,7 +373,7 @@ test('Stop interrupts a large Autopilot start before it can replace the queue or
  for(const id of ['clip0','clip1'])fs.writeFileSync(path.join(dir,id+'.mp4'),'x')
  fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({videos,outputs:[]}))
  fs.writeFileSync(path.join(dir,'queue.txt'),'previous')
- const server=fork('test-support/hold-start.mjs',[],{silent:true,env:{PATH:process.env.PATH,
+ const server=fork('tests/support/hold-start.mjs',[],{silent:true,env:{PATH:process.env.PATH,
   SystemRoot:process.env.SystemRoot,TEMP:dir,TMP:dir,DATA_DIR:dir,BIND:'127.0.0.1',PORT:'33289'}})
  t.after(async()=>{
   if(server.kill())await once(server,'exit')
@@ -387,7 +387,7 @@ test('Stop interrupts a large Autopilot start before it can replace the queue or
   return result
  }
  const checking=once(server,'message')
- const recipe={...(await import('./workflow.mjs')).defaults,continuous:true}
+ const recipe={...(await import('../src/workflow.mjs')).defaults,continuous:true}
  const arm=api('workflow',{action:'arm',recipe})
  await Promise.race([checking,arm.then(()=>assert.fail('Arm returned before checking the queue'))])
  assert.equal((await api('workflow')).status,'Checking recordings')
@@ -724,7 +724,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  await post('stop');for(let i=0;i<55&&(await state()).jobs.length;i++)await pause(100);await post('remove',{id});assert.equal((await state()).videos.length,1);assert.deepEqual(fs.readFileSync(dir+'/'+first.id+'.mp4'),bytes)
 })
 
-import {retryDelay} from './supervisor.js'
+import {retryDelay} from '../src/supervisor.js'
 test('active handoff keeps the first receiver connected and rejects stale sessions',{timeout:35000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'handoff-'))
  const children=[]
@@ -1026,7 +1026,7 @@ test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t
  // Satisfy installed() without ever invoking the machine's real downloader.
  fs.writeFileSync(path.join(dir,process.platform==='win32'?'yt-dlp.exe':'yt-dlp'),'',{mode:0o700})
  const env={...process.env,SITE_ONLY:'0',PORT:'33258',DATA_DIR:dir,PATH:dir+path.delimiter+process.env.PATH}
- const server=spawn(process.execPath,['--import','./test-support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
+ const server=spawn(process.execPath,['--import','./tests/support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
  t.after(async()=>{server.kill();if(server.exitCode===null)await once(server,'exit');fs.rmSync(dir,{recursive:true,force:true})})
  await once(server.stdout,'data')
  const api=(path,body)=>fetch('http://127.0.0.1:33258/api/'+path,body?{method:'POST',headers:{'x-247':'1'},body:JSON.stringify(body)}:{})
@@ -1061,7 +1061,7 @@ test('Twitch VOD import with a synthetic MPEG-TS source',{timeout:22000},async t
  assert.equal(fs.readdirSync(dir).filter(f=>f.endsWith('.mp4')).length,1)
 })
 
-import {caller} from './links.mjs'
+import {caller} from '../src/links.mjs'
 test('SRT supports caller endpoints only',()=>{
  for(const url of ['srt://127.0.0.1:8888','srt://example.org:6000?streamid=channel&mode=caller&latency=200000'])assert.ok(caller(url))
  for(const url of ['srt://x:0','srt://x:70000','srt://x:1?mode=listener','srt://x:1?mode=caller&mode=listener','srt://x:4?passphrase=short','file:///tmp/a'])assert.ok(!caller(url))
@@ -1092,7 +1092,7 @@ test('SRT caller publishes decodable MPEG-TS to a local listener',{timeout:24000
  if(!execFileSync('ffmpeg',['-hide_banner','-protocols'],{encoding:'utf8'}).split(/\s+/).includes('srt'))return t.skip('FFmpeg has no libsrt')
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-srt-'))
  const port='srt://127.0.0.1:33278'
- const {supervise}=await import('./supervisor.js')
+ const {supervise}=await import('../src/supervisor.js')
  const listener=spawn('ffmpeg',['-v','error','-i',port+'?mode=listener','-map','0:v','-map','0:a','-t','1','-f','framecrc','pipe:1'])
  let job,records=''
  listener.stdout.on('data',c=>records+=c)
@@ -1110,8 +1110,8 @@ test('SRT caller publishes decodable MPEG-TS to a local listener',{timeout:24000
  for(const stream of ['0,','1,'])assert.ok(records.split('\n').filter(x=>x.startsWith(stream)).length>15)
 })
 
-import {cadence} from './supervisor.js'
-import {unwrap} from './relay.js'
+import {cadence} from '../src/supervisor.js'
+import {unwrap} from '../src/relay.js'
 test('Long-run rate warning, recovery and 49-day timestamp wrap',()=>{
  const sample=cadence(60)
  sample(0,1)
@@ -1158,7 +1158,7 @@ test('Scanned ranges open with their own recording title and respect the current
 
 test('extended publisher outage stays recoverable and Stop cancels the slow retry',{timeout:20000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'247-retry-'))
- const {supervise}=await import('./supervisor.js')
+ const {supervise}=await import('../src/supervisor.js')
  const log=[]
  let removed=false
  // No queue, so FFmpeg exits before opening a socket. Accelerate only the
@@ -1178,7 +1178,7 @@ test('extended publisher outage stays recoverable and Stop cancels the slow retr
  assert.throws(()=>job.retry())
 })
 
-import {incidents,deliver} from './studio.mjs'
+import {incidents,deliver} from '../src/studio.mjs'
 test('incident notifications are paired, deduplicated and contain no operator data',async()=>{
  const events=[],observe=incidents((key,resolved)=>events.push([key,resolved]))
  const source={name:'secret',url:'rtmp://private/key',status:'retrying'}
@@ -1197,7 +1197,7 @@ test('incident notifications are paired, deduplicated and contain no operator da
  await assert.rejects(deliver('https://example.invalid','no',async()=>new Response(null,{status:500})),/failed/)
 })
 
-import {outbox} from './studio.mjs'
+import {outbox} from '../src/studio.mjs'
 test('Webhook backoff survives restart and preserves incident order',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'alerts-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
@@ -1226,7 +1226,7 @@ test('Always on cleans up after a forced exit and restores the old queue until t
  const env={...process.env,DATA_DIR:dir,PORT:'33685',SITE_ONLY:'0',BIND:'127.0.0.1',ALERT_WEBHOOK_URL:''}
  let child
  async function start(){
-  child=spawn(process.execPath,['--import','./test-support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
+  child=spawn(process.execPath,['--import','./tests/support/media.mjs','server.js'],{env,stdio:['ignore','pipe','inherit']})
   await once(child.stdout,'data')
  }
  async function close(){if(child?.exitCode===null&&child.kill())await once(child,'exit')}
@@ -1242,7 +1242,7 @@ test('Always on cleans up after a forced exit and restores the old queue until t
  await start()
  const clip=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30','-f','lavfi','-i','sine','-t','2','-c:v','libx264','-g','30','-pix_fmt','yuv420p','-c:a','aac','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'])
  await api('upload',clip)
- await api('workflow',{action:'arm',recipe:{...(await import('./workflow.mjs')).defaults,continuous:true}})
+ await api('workflow',{action:'arm',recipe:{...(await import('../src/workflow.mjs')).defaults,continuous:true}})
  const s=await waitFor(s=>s.relay?.backup==='ready')
  const id=s.videos[0].id
  await api('repeat',{id})
@@ -1286,7 +1286,7 @@ test('Always on cleans up after a forced exit and restores the old queue until t
  assert.ok(!JSON.parse(fs.readFileSync(dir+'/state.json')).switchPlan)
 })
 
-import {dueReceiver,recordCheck} from './supervisor.js'
+import {dueReceiver,recordCheck} from '../src/supervisor.js'
 test('Receiver failures stay open until clean media, with fair bounded rechecks',()=>{
  const events=[],watch=incidents((slot,resolved)=>events.push([slot,resolved]))
  const j={autoCheck:true,monitor:true,status:'running',updated:100,issues:[]}
@@ -1337,7 +1337,7 @@ test('Signal branding and private playback instructions stay consistent',()=>{
   assert.ok(read(file).includes(wordmark),file)
  }
  assert.equal(JSON.parse(read('public/manifest.webmanifest')).short_name,'247ctrl')
- for(const file of ['public/index.html','public/app.js','pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs']){
+ for(const file of ['public/index.html','public/app.js','src/pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs']){
   const text=read(file)
   assert.match(text,/Try private demo/,file)
   assert.doesNotMatch(text,/zero (?:stream )?keys[.,]|No stream key needed|Try Private Demo|Can I try everything privately/,file)

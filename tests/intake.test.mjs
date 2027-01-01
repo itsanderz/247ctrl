@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import {createHash,randomUUID} from 'node:crypto'
-import {block,intake,prefetch} from './intake.mjs'
-import {configureOBS} from './obs.mjs'
+import {block,intake,prefetch} from '../src/intake.mjs'
+import {configureOBS} from '../src/obs.mjs'
 
 const digest=b=>createHash('sha256').update(b).digest('hex')
 function temp(t){

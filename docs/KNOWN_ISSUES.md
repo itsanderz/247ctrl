@@ -10,7 +10,7 @@ We maintain this public tracker so streamers, self-hosters, and AI assistants ne
 
 ## Broadcast Engine & Optional Tooling
 - **Shield Live Failover Requires Compatible Live Encoder Settings:** Your OBS/live feed must match Clip 1's resolution, frame rate, H.264 8-bit 4:2:0, and AAC audio sample rate for zero-drop relay switching.
-- **Meta SAM 3.1 Spatial Tracking Requires `SAM3_API_URL`:** Without an external SAM 3.1 inference endpoint configured, `hotspots.mjs` automatically falls back to a zero-GPU local anchor track so spatial beacons still work everywhere.
+- **Meta SAM 3.1 Spatial Tracking Requires `SAM3_API_URL`:** Without an external SAM 3.1 inference endpoint configured, `src/hotspots.mjs` automatically falls back to a zero-GPU local anchor track so spatial beacons still work everywhere.
 - **Hetzner Cloud-Init Payload Limit (32 KB):** Self-hosted Hetzner browser deploys must remain under 32,768 bytes (`npm run build:deploy` verifies this automatically).
 
 ## Mobile PWA & Browser Quirks

@@ -12,4 +12,4 @@ fs.promises.lstat=async(file,...options)=>{
  }
  return lstat(file,...options)
 }
-await import('../server.js')
+await import('../../server.js')

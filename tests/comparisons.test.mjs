@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {buildPseoPages,buildPseoLlmsSummary,COMPARISONS} from './pseo.mjs'
+import {buildPseoPages,buildPseoLlmsSummary,COMPARISONS} from '../src/pseo.mjs'
 
 const root='https://example.org'
 const pages=new Map(buildPseoPages().map(p=>[p.path,p.render(root)]))
@@ -48,7 +48,7 @@ function calculator(){
  controls.bwAudio.value=html.match(/<option value="(\d+)" selected>/)[1]
  controls.bwCurrency.value=html.match(/id="bwCurrency"><option>(\w+)</)[1]
  const document={getElementById:id=>controls[id]}
- runInNewContext(readFileSync(new URL('./public/tools-pseo.js',import.meta.url),'utf8'),{document})
+ runInNewContext(readFileSync(new URL('../public/tools-pseo.js',import.meta.url),'utf8'),{document})
  return {set(id,value){controls[id].value=String(value);controls[id].input()},get:id=>controls[id].textContent}
 }
 

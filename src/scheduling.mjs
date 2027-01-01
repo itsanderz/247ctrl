@@ -53,7 +53,7 @@ export function families(videos){
 
 let kernel
 function loadFit(){
- const module=new WebAssembly.Module(readFileSync(new URL('./bin/fit.wasm',import.meta.url)))
+ const module=new WebAssembly.Module(readFileSync(new URL('../bin/fit.wasm',import.meta.url)))
  const api=new WebAssembly.Instance(module).exports
  return {...api,bits:new Uint32Array(api.memory.buffer,api.changes(),2*(1+(api.capacity()>>>5)))}
 }

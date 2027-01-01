@@ -6,10 +6,10 @@ import {runInNewContext} from 'node:vm'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {createAudience} from './audience.mjs'
-import {validAirDate,fetchTwitchVods,fetchTwitchAirDate} from './platforms.mjs'
-import {importBudget} from './twitch.js'
-import {autopilot,defaults,discoverer} from './workflow.mjs'
+import {createAudience} from '../src/audience.mjs'
+import {validAirDate,fetchTwitchVods,fetchTwitchAirDate} from '../src/platforms.mjs'
+import {importBudget} from '../src/twitch.js'
+import {autopilot,defaults,discoverer} from '../src/workflow.mjs'
 
 const archive={id:'123',user_id:'50',type:'archive',viewable:'public',created_at:'2024-02-29T23:59:00Z'}
 const flush=()=>new Promise(resolve=>setImmediate(resolve))

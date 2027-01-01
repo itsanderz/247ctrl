@@ -7,7 +7,7 @@ import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {defaults} from './workflow.mjs'
+import {defaults} from '../src/workflow.mjs'
 
 async function rehearsal(t,shared){
  // FFmpeg treats a '#' in the Windows sandbox temp path as a URL fragment.

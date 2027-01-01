@@ -4,8 +4,8 @@ import childProcess,{execFileSync,spawnSync} from 'node:child_process'
 import {syncBuiltinESMExports} from 'node:module'
 import {EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
-import {decodeArgs} from './continuity.mjs'
-import {supervise,verify} from './supervisor.js'
+import {decodeArgs} from '../src/continuity.mjs'
+import {supervise,verify} from '../src/supervisor.js'
 
 // Publishers and probes stay in memory. Only the local signal generator runs.
 function outputs(t){

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
-import {isLegacyPending} from '../playlists.mjs'
+import {isLegacyPending} from '../src/playlists.mjs'
 
 // Timed switches can wait seven days. Allow an additional day for clock skew.
 // End-of-clip switches have no deadline, so removal is an offline operation.

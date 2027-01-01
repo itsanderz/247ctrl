@@ -6,10 +6,10 @@ import {createHash,randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
-import {audit,journal,prepareQueue} from './reliability.mjs'
-import {parser} from './relay.js'
-import {createPlayoutClock} from './playlists.mjs'
-import {linkFixture} from './test-support/link.mjs'
+import {audit,journal,prepareQueue} from '../src/reliability.mjs'
+import {parser} from '../src/relay.js'
+import {createPlayoutClock} from '../src/playlists.mjs'
+import {linkFixture} from './support/link.mjs'
 
 function temp(t){
  const dir=fs.mkdtempSync(os.tmpdir()+'/check-')

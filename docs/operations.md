@@ -191,4 +191,6 @@ The preview request below returns the selected clip count, first five titles, lo
 
 Recipes accept playlist, recent (reverse queue), shuffle, rotation and variety (continuous only). Limit is 0–500, duration 1–1440 minutes, target rehearsal or broadcast. Weekly variety applies the limit before expanding the queue. Preview count and seconds cover the complete loop. An arm request for broadcasting requires confirm set to true and outputs matching the preview IDs in order. A channel requires authorized set to true. Never reuse permission from an imported recipe. Save, arm and pause are privileged actions.
 
-For compact installer changes, commit workflow.mjs, public/workflow.js and public/workflow.css first. Pin that public commit and the SHA-256 values in deploy/install.sh, rebuild the payload and run the installer tests. The installer needs access to raw.githubusercontent.com during provisioning. It fails closed on download or digest errors. Existing installations do not update automatically.
+### Installer revisions
+
+Commit all runtime assets first. In a second commit, pin that full revision and the asset SHA-256 values in `deploy/install.sh`. Run `npm run build:deploy`, `npm test` and the offline `npm run test:major` check. Verify the [pinned files](README.md#updating-the-browser-installer) on raw.githubusercontent.com after pushing both commits. A download or digest error stops installation. Existing installations do not update automatically.

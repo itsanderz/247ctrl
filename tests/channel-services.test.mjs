@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {setImmediate as flush} from 'node:timers/promises'
-import {createServices,serviceEnvironment,tikTokReader} from './channel-services.mjs'
-import {createEvents} from './youtube-events.mjs'
-import {createChatVoter} from './platforms.mjs'
-import {replaceReaders} from './relay.js'
+import {createServices,serviceEnvironment,tikTokReader} from '../src/channel-services.mjs'
+import {createEvents} from '../src/youtube-events.mjs'
+import {createChatVoter} from '../src/platforms.mjs'
+import {replaceReaders} from '../src/relay.js'
 
 class WS{
  static latest

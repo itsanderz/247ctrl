@@ -6,8 +6,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {setTimeout as wait} from 'node:timers/promises'
-import {createModelSetup} from './whisper-setup.mjs'
-import {createWhisperSetup,mediaCapabilities} from './archive-media.mjs'
+import {createModelSetup} from '../src/whisper-setup.mjs'
+import {createWhisperSetup,mediaCapabilities} from '../src/archive-media.mjs'
 
 const sample=Buffer.from('local-test-model')
 const artifact={size:sample.length,sha256:createHash('sha256').update(sample).digest('hex')}

@@ -6,8 +6,8 @@ import {setTimeout as wait} from 'node:timers/promises'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {meter,observe,decodeArgs} from './continuity.mjs'
-import {createRelay} from './relay.js'
+import {meter,observe,decodeArgs} from '../src/continuity.mjs'
+import {createRelay} from '../src/relay.js'
 
 test('Audio slip must persist, then clear after stable timestamps',()=>{
  const m=meter()
@@ -87,7 +87,7 @@ test('Shield holds on a frozen live source, then safely returns without losing t
  t.diagnostic(JSON.stringify({live,backup,resumed,frames}))
 })
 
-import {guard} from './continuity.mjs'
+import {guard} from '../src/continuity.mjs'
 for(const symptom of ['silence','drift'])test('Isolated Shield detector holds for '+symptom+' and clears on clean media',{timeout:30000},async t=>{
  const state={},events=[]
  const detector=guard([symptom],state,message=>events.push(message))
