@@ -478,11 +478,21 @@ test('Queue staging handles Stop, a replaced final recording and a switch fallin
  await wait(s=>s.jobs.length===0)
  assert.ok(!fs.readdirSync(dir).some(n=>n.startsWith('next-')))
  const next=await draft('clip0'),old=queue()
- await api('queue',{review:next,when:'time',at:Date.now()+2500})
+ const switchAt=Date.now()+2500
+ await api('queue',{review:next,when:'time',at:switchAt})
  assert.ok((await api()).relay.pending)
  // Keep the same length and encoding. Only the recording identity changes.
  fs.copyFileSync(file('clip2'),file('replacement'))
- fs.renameSync(file('replacement'),file('clip2'))
+ // A short-lived Windows file handle can block the fixture swap. Never move
+ // the scheduled switch or allow a late replacement to satisfy this test.
+ for(let attempt=0;;attempt++){
+  try{fs.renameSync(file('replacement'),file('clip2'));break}
+  catch(error){
+   if(process.platform!=='win32'||!['EPERM','EBUSY'].includes(error.code)||attempt>=10)throw error
+   await pause(25)
+  }
+ }
+ assert.ok(Date.now()<switchAt,'Recording must be replaced before the switch')
  const stayed=await wait(s=>s.relay?.update==='rejected')
  assert.equal(queue(),old)
  assert.equal(stayed.queueChanged,true)
