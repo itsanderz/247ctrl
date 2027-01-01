@@ -339,6 +339,7 @@
 <select id="computerOS">
 <option value="">Choose your system</option>
 <option value="windows">Windows</option>
+<option value="windowsZip">Windows · Start 247.cmd</option>
 <option value="mac">macOS</option>
 <option value="debian">Ubuntu or Debian</option>
 <option value="linux">Other Linux</option>
@@ -346,6 +347,16 @@
 </div>
 <a class="button primary" id="osDownload" hidden><span data-sico="download" data-sico-size="18"></span><span id="downloadAction">Download 247ctrl</span></a>
 <p id="osNote"></p>
+<div id="windowsHelp" hidden>
+<a href="/docs#windows-setup" target="_blank" rel="noopener">Windows setup and security warnings ↗</a>
+<!--WindowsTutorial-->
+<details id="verifyZip" hidden><summary>Check your ZIP before opening it</summary>
+<p>Choose the original ZIP. Your browser checks it on this computer against the published file. Nothing is uploaded.</p>
+<label>Windows ZIP<input id="checkZip" type="file" accept=".zip"></label>
+<p id="checkResult" role="status"></p>
+</details>
+</div>
+<div id="linuxHelp" hidden><!--LinuxTutorial--></div>
 <p id="projectVersion" hidden>Opening projects requires the preview app. The v0.11.0 download doesn’t include this feature.</p>
 <div class="installSteps" aria-live="polite" hidden>
 <h3 id="afterDownload" hidden>How to get started</h3>

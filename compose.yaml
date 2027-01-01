@@ -27,7 +27,7 @@ services:
     ports: ["127.0.0.1:3247:3247"]
     volumes: ["media:/app/data"]
     healthcheck:
-      test: ["CMD", "node", "healthcheck.js"]
+      test: ["CMD", "node", "deploy/healthcheck.js"]
       interval: 2m
       start_period: 12s
       start_interval: 2s

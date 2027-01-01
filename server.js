@@ -1,4 +1,5 @@
 import {headerSize,readHeader} from './public/demo-project.js'
+import crash from './src/crash.cjs'
 import {createEvents,youtubeOutput} from './src/youtube-events.mjs'
 import {createServices,serviceEnvironment,tikTokReader} from './src/channel-services.mjs'
 import {createDesk} from './src/operations.mjs'
@@ -96,6 +97,12 @@ delete process.env.HEARTBEAT_URL
 delete process.env.HEARTBEAT_TOKEN
 const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
+const appVersion=JSON.parse(fs.readFileSync('package.json','utf8')).version
+let currentMode=()=>'startup'
+if(!hosted){
+ crash.history(dir)
+ crash.monitor(()=>dir,appVersion,'server',()=>currentMode())
+}
 const file=dir+'/state.json',run=promisify(execFile)
 const vault=hosted?null:createVault(dir)
 const activity=createActivityLog(hosted?null:dir+'/activity.json')
@@ -651,6 +658,7 @@ function sendFile(res,path,req){
  void pipeline(fs.createReadStream(path,{start,end}),res).catch(()=>res.destroy())
 }
 let testing=false,standby=null
+currentMode=()=>!jobs.length?'idle':testing?'test':'broadcast'
 let currentQueue='',editable=false,runId=''
 let activeList=[],directClock=null,positionStore,lastPlay='',lastWrite=0
 function trackPlayout(final=false){
@@ -966,7 +974,8 @@ async function broadcast(test,playlist=state.videos,scheduled=false,warm=false,s
     testing=test
     observeIncidents=test?null:incidents(notify)
     if(alternate||remember||active||warm||state.live||process.env.SHARED_READER==='1'||editable&&process.env.SHARED_READER!=='0')
-     engine=createEngine(note,rebuildPlayback,{incidents:playbackIncidents})
+     engine=createEngine(note,rebuildPlayback,{incidents:playbackIncidents,
+      onFault:(reason,error,exitCode)=>crash.capture(dir,appVersion,'playback',reason,{error,exitCode,mode:currentMode()})})
     if(alternate){
      for(const {rate=0} of state.outputs)if(!readers.has(rate)){
       readers.set(rate,engine.reader(folders.get(rate)||dir,null,[],expected,playlist))
@@ -1075,7 +1084,8 @@ const server=http.createServer(async(req,res)=>{
  const url=req.url.split('?')[0],post=req.method==='POST'
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+ const film=hosted&&['/','/docs','/docs/'].includes(url)&&[process.env.WINDOWS_TUTORIAL_ID,process.env.LINUX_TUTORIAL_ID].some(id=>/^[\w-]{11}$/.test(id||''))
+ res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"+(film?"; frame-src https://www.youtube-nocookie.com":''))
  const json=(o,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(o))}
  const isRemoteSurface=u=>u==='/remote'||u==='/state.js'||u==='/remote.js'||u==='/remote.css'||u==='/icons.js'||u==='/sw.js'||u==='/manifest.webmanifest'||u==='/style.css'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u==='/mark.svg'||u==='/epg.xml'||u==='/api/state'||u==='/api/events'||u==='/api/start'||u==='/api/stop'||u==='/api/move'||u==='/api/queue'||u==='/api/stinger'||u==='/api/cues'||u==='/api/cues/pin'||u==='/api/cues/restore'||u==='/api/affiliate/preview'||u==='/api/sponsors/trigger'||u==='/api/sponsors/clear'||u==='/api/sponsors/config'||u==='/api/sponsors/restore'||u==='/api/hotspots/track'||u==='/api/twitch'||u==='/api/retry'||u==='/api/workflow'||u.startsWith('/api/audience/')
  const isPublicSurface=u=>u==='/watch'||u==='/watch.js'||u==='/icons.js'||u==='/epg.xml'||u==='/style.css'||u==='/mark.svg'||u==='/geist.woff2'||u==='/geist-mono.woff2'||u.startsWith('/api/public/')||u.startsWith('/go/')||u.startsWith('/captions/')
@@ -1218,7 +1228,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/engine.mjs','src/incident-context.mjs','src/maintenance.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/engine.mjs','src/incident-context.mjs','src/maintenance.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/crash.cjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -1237,14 +1247,20 @@ const server=http.createServer(async(req,res)=>{
   if(!origin&&!post&&url==='/sdk/client.mjs')return sendFile(res,'sdk/client.mjs')
   if(!origin&&!post&&url==='/sdk/client.py')return sendFile(res,'sdk/client.py')
   if(!hosted&&!post&&url==='/api/crash-report'){
-    const pkg=JSON.parse(fs.readFileSync('package.json','utf8'))
+    const d=await diagnostics()
+    const metric=n=>Number.isFinite(n)?Math.round(n):null
     const bundle={
       schema:'247ctrl.crash.v1',
-      version:pkg.version,
+      version:appVersion,
       generatedAt:new Date().toISOString(),
       runtime:{node:process.version,platform:process.platform,arch:process.arch,uptimeSec:Math.round(process.uptime())},
-      diagnostics:await diagnostics(),
-      chatHubStatus,
+      crashes:crash.history(dir).map(({at,...item})=>({...item,hoursAgo:Math.max(0,Math.floor((Date.now()-at)/3600000))})),
+      diagnostics:{mode:d.mode,ready:!!d.ready,queued:d.queued,configured:d.configured,
+       outputs:d.outputs.map(o=>({fps:metric(o.fps),retries:metric(o.retries),degraded:!!o.degraded})),
+       recent:d.recent.slice(0,8).map(e=>e.event),
+       incidents:playbackIncidents.slice(0,5).map(e=>({
+        kind:['engine-error','engine-exit','engine-timeout','playback-loop','dashboard-loop','publisher-audio','publisher-video','queue-commit','queue-rollback'].includes(e.kind)?e.kind:'other',
+        ms:metric(e.ms),reserveMs:metric(e.reserveMs),rssMiB:metric(e.rssMiB),cpuPct:metric(e.cpuPct)}))},
       rotatorEnabled:Boolean(state.rotator?.enabled),
       rotatorSlotsCount:(state.rotator?.slots||[]).length,
       cuesCount:Object.values(state.cues||{}).reduce((s,l)=>s+(l?.length||0),0),
@@ -1263,7 +1279,7 @@ const server=http.createServer(async(req,res)=>{
     res.setHeader('Content-Disposition','attachment; filename="247-activity.json"')
     return json(await activity.snapshot())
   }
-  if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'SETUP.txt')
+  if(!origin&&!post&&url==='/setup-prompt')return sendFile(res,'docs/SETUP.txt')
   if(!hosted&&!origin&&req.method==='GET'&&url==='/api/diagnostics')return json(await diagnostics())
   if(!hosted&&!post&&url==='/api/health')return json({app:'247',ready:tools,twitch},tools?200:503)
   if(!hosted&&!post&&url==='/api/events'){bus.subscribe('admin',req,res,{at:Date.now()});return}

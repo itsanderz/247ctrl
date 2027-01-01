@@ -4,7 +4,7 @@ labels: [bug, crash]
 body:
   - type: markdown
     attributes:
-      value: "Never paste stream keys, RTMP/SRT URLs, passwords, or private filenames. Generate a 100% sanitized bundle in Mission Control (Feedback / Report Bug -> Copy Crash Bundle) or via `GET /api/crash-report`."
+      value: "This issue is public. Leave out stream keys, private filenames and links. In Mission Control, choose Feedback and support → Review crash report. Read it before sharing. On desktop, the tray menu also offers Review crash reports."
   - type: dropdown
     id: platform
     attributes:
@@ -26,17 +26,18 @@ body:
         - Linux VPS / Docker Compose
         - Hetzner guided installer
         - Railway / DigitalOcean / Render / Coolify
+        - Windows (ZIP or desktop installer)
         - Windows (Docker Desktop)
     validations:
       required: true
   - type: textarea
     id: crash_bundle
     attributes:
-      label: Sanitized crash bundle (/api/crash-report)
-      description: Paste the output of GET /api/crash-report or click "Copy Crash Bundle" in Mission Control.
+      label: Reviewed crash report (optional)
+      description: Paste the reviewed report or just its group and repeat count. Skip this if you cannot open the app.
       render: json
     validations:
-      required: true
+      required: false
   - type: textarea
     id: repro
     attributes:

@@ -4,7 +4,7 @@
 
 **Public beta.** You may run into a crash or a stream interruption. Try a private run before your first show, keep your original recordings and [tell us what went wrong](https://github.com/itsanderz/247ctrl/issues/new/choose).
 
-[Download](#quick-start) · [Preview a sample](#try-a-private-preview) · [Update or move a channel](docs/guide.md#updates-and-moving-your-channel) · [Get help](https://github.com/itsanderz/247ctrl/discussions)
+[Download](#quick-start) · [Windows walkthrough](docs/guide.md#windows-setup) · [Try a sample](#try-a-private-preview) · [User guide](docs/README.md) · [Get help](https://github.com/itsanderz/247ctrl/discussions)
 
 ## Quick start
 
@@ -24,9 +24,11 @@ The current packages are unsigned. On Windows, the launcher can install missing 
 [Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.11.0)
 <!-- release:end -->
 
+**Windows showing a warning?** Check the [file and setup steps](docs/guide.md#windows-setup) before opening it. You can always use the Windows ZIP with `Start 247.cmd`. The ZIP and installer are separate ways to run 247ctrl. Choose just one.
+
 ### Try a private preview
 
-1. In Mission Control, choose **Play sample video**. You can try the sample without a video, account or stream key.
+1. In Mission Control, choose **Play sample video** (v0.11.0 calls it **Try private demo**). You can try the sample without a video, account or stream key.
 2. Unmute the preview to hear the test tone. Choose **Done** to close the demo.
 
 Prefer your own recording? Choose **Choose & play privately** on the first screen. 247ctrl saves a copy and leaves your original untouched. Nothing goes live until you connect a destination and approve the broadcast.
@@ -34,24 +36,6 @@ Prefer your own recording? Choose **Choose & play privately** on the first scree
 [First launch and troubleshooting](docs/guide.md#local-setup) · [Moving an existing channel](docs/guide.md#updates-and-moving-your-channel) · [Keep it running on a server](docs/guide.md#server-setup)
 
 ![Mission Control showing the playlist, live input and broadcast destinations](public/dashboard-preview.png)
-
-<details>
-<summary>For developers and self-hosters</summary>
-
-### Run from source
-
-For the current source, install Git, Node.js 22 or newer, FFmpeg and ffprobe. Twitch imports also use yt-dlp. No npm install is required.
-
-```sh
-git clone https://github.com/itsanderz/247ctrl.git
-cd 247ctrl
-node bin/247.mjs doctor
-npm start
-```
-
-Open [Mission Control](http://127.0.0.1:3247/dashboard) and follow the private preview steps above.
-
-</details>
 
 ## Program a channel from your archive
 
@@ -83,21 +67,37 @@ Self-hosting is free under [AGPL-3.0](LICENSE). Your provider charges for infras
 
 ## Get involved
 
-Check [known issues](docs/KNOWN_ISSUES.md) and [patch notes](CHANGELOG.md). [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose). Report security problems [privately](SECURITY.md).
+Check [known issues](docs/KNOWN_ISSUES.md) and [patch notes](CHANGELOG.md). [Report a bug or request a feature](https://github.com/itsanderz/247ctrl/issues/new/choose). Report security problems [privately](.github/SECURITY.md).
 
 [![Verify](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/ci.yml) [![Desktop setup](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/itsanderz/247ctrl/actions/workflows/desktop.yml)
 
-Start with the [contribution guide](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md). Run `npm test` from the repository root.
+<details>
+<summary>For developers · Run from source and explore the repository</summary>
+
+Install Git, Node.js 22 or newer, FFmpeg and ffprobe. Twitch imports also use yt-dlp. No npm install is required.
+
+```sh
+git clone https://github.com/itsanderz/247ctrl.git
+cd 247ctrl
+node bin/247.mjs doctor
+npm start
+```
+
+Open [Mission Control](http://127.0.0.1:3247/dashboard) for a private preview. See the [contribution guide](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md). Run `npm test` from the repository root.
 
 | Area | Where to look |
 | --- | --- |
 | Server and playback | [Server entry point](server.js) · [Runtime modules](src/) · [CLI and C++ kernels](bin/) |
 | Interfaces | [Dashboard](public/) · [Desktop installer preview](desktop/app/README.md) · [API](openapi.json) · [SDKs](sdk/) |
 | Operations | [Documentation](docs/README.md) · [Installer](deploy/) · [Tests](tests/) · [Verification](docs/verification.md) |
+| Releases | [Packaging](release/) · [Desktop checks](desktop/) · [Workflows](.github/workflows/) |
+| Community | [Code of conduct](.github/CODE_OF_CONDUCT.md) · [Governance](.github/GOVERNANCE.md) · [Security](.github/SECURITY.md) |
+
+</details>
 
 <details>
 <summary>Support 247ctrl</summary>
 
-[Star on GitHub](https://github.com/itsanderz/247ctrl) · [Buy Me a Coffee](https://buymeacoffee.com/itsanderz) · [Twitch](https://www.twitch.tv/draebob) · [Sponsorship](SPONSORSHIP.md)
+[Star on GitHub](https://github.com/itsanderz/247ctrl) · [Buy Me a Coffee](https://buymeacoffee.com/itsanderz) · [Twitch](https://www.twitch.tv/draebob) · [Sponsorship](.github/SPONSORSHIP.md)
 
 </details>

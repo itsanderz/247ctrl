@@ -77,11 +77,11 @@ Follow the [release checklist](release/README.md) to refresh versions and hashes
 ## Pull Request Checklist
 
 - [ ] When learning from another project, check its open and closed issues and its open, merged and closed PRs. Link relevant reports, reproduce the failure locally and keep a regression test. Record existing coverage and important differences in [Upstream regression checks](docs/upstream-regressions.md).
-- [ ] Read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](GOVERNANCE.md).
+- [ ] Read [`.github/CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md) and [`.github/GOVERNANCE.md`](.github/GOVERNANCE.md).
 - [ ] Keep PRs focused on one logical change and include a regression test.
 - [ ] Run `npm test` (and `npm run build:deploy` if runtime/UI files changed) and verify 100% pass.
 - [ ] Never include personal stream keys, tokens, recordings, or unredacted logs.
 - [ ] Include desktop and mobile (390px) screenshots for visual UI changes.
 - [ ] Update [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
 
-All contributions are licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)). For security vulnerabilities, follow [`SECURITY.md`](SECURITY.md) privately rather than opening a public issue.
+All contributions are licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)). For security vulnerabilities, follow [`.github/SECURITY.md`](.github/SECURITY.md) privately rather than opening a public issue.

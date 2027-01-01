@@ -471,6 +471,17 @@
 #install #getDesktop:hover{color:white}
 #install :is(#osNote,#projectHelp){font-size:13px;color:#bcb8cb}
 #install #downloadFallback a{color:#d5bfff;text-decoration:underline}
+#windowsHelp{margin-top:12px;font-size:14px}
+#windowsHelp a,#windowsHelp summary{display:flex;align-items:center;min-height:40px;color:var(--color-primary-hover);cursor:pointer}
+#windowsHelp a{text-decoration:underline;text-underline-offset:3px}
+#windowsHelp details{padding:0}
+#windowsHelp label{display:grid;gap:8px;margin-block:12px}
+#windowsHelp input{max-width:100%;min-width:0}
+.setupFilm{display:grid;gap:8px;justify-items:start;margin-block:16px;max-width:680px}
+.setupFilm button{font:inherit;white-space:normal;height:auto;min-height:44px;padding:12px 16px}
+.setupFilm small{color:#c3bfce;font-size:14px}
+.setupFilm iframe{border:0;width:100%;aspect-ratio:16/9}
+.setupFilm:has(iframe){grid-template-columns:minmax(0,1fr)}
 #install .installSteps{margin-top:20px}
 #install:has(.installSteps:not([hidden])) #osDownload{background:transparent;color:#cfbdff;margin:8px 0 0;padding:4px;min-height:36px;width:auto;font-size:14px}
 #install #afterDownload{font-size:16px;letter-spacing:-.02em;margin:0}

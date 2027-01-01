@@ -772,7 +772,7 @@ for(const hosted of [false,true])test(hosted?'Public site isolation':'Self-hoste
  const list=execFileSync('tar',['tzf','-'],{input:src,encoding:'utf8'}).replaceAll('\r\n','\n')
  assert.deepEqual(list.trim().split('\n').sort(),JSON.parse(fs.readFileSync('docs/source.json')).sort())
  assert.match(list,/public\/index.html/);assert.doesNotMatch(list,/feedback.jsonl|activity.json|state.json|waitlist.jsonl|\.fonts|\.hetzner-token/)
- for(const member of ['Start 247.command','Start 247.cmd','Start 247.sh','bin/desktop.mjs','desktop/build-deb.sh','SETUP.txt','skills/setup-247/SKILL.md','healthcheck.js'])assert.ok(list.split('\n').includes(member))
+ for(const member of ['Start 247.command','Start 247.cmd','Start 247.sh','bin/desktop.mjs','desktop/build-deb.sh','docs/SETUP.txt','skills/setup-247/SKILL.md','deploy/healthcheck.js'])assert.ok(list.split('\n').includes(member))
  assert.match(await (await get('/setup-prompt')).text(),/setup-247/)
  for(const member of ['docs/guide.md','docs/build.mjs','CONTRIBUTING.md','public/dashboard-preview.png','.github/ISSUE_TEMPLATE/bug.yml'])assert.ok(list.split('\n').includes(member))
  const docs=await (await get('/docs')).text()
@@ -1501,7 +1501,10 @@ test('Signal branding and private playback instructions stay consistent',()=>{
  for(const file of ['public/index.html','public/app.js','public/channel-mode.js','public/launch.js','public/docs.html','src/pseo.mjs','docs/guide.md','README.md','bin/desktop.mjs','desktop/app/main.cjs']){
   const text=read(file)
   assert.match(text,/Play sample video/,file)
-  assert.doesNotMatch(text,/private\s+demo/i,file)
+  const guide=['public/docs.html','docs/guide.md','README.md'].includes(file)
+  const oldLabel=/\(v0\.11\.0 calls it (?:\*\*Try private demo\*\*|<strong>Try private demo<\/strong>)\)/
+  if(guide)assert.match(text,oldLabel,file)
+  assert.doesNotMatch(guide?text.replace(oldLabel,''):text,/private\s+demo/i,file)
   assert.doesNotMatch(text,/zero (?:stream )?keys[.,]|No stream key needed|Can I try everything privately/,file)
  }
 })

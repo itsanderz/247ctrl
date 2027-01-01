@@ -487,23 +487,25 @@ function desktopDownloads(record){
   }
  }
  const formats={zip:'ZIP',deb:'.deb',nsis:'Installer',dmg:'.dmg',appimage:'AppImage'}
- const systems={windows:'Windows',debian:'Ubuntu or Debian',linux:'Linux',mac:'Mac'}
+ details.windowsZip={zip:details.windows.zip}
+ const systems={windows:'Windows',windowsZip:'Windows (ZIP)',debian:'Ubuntu or Debian',linux:'Linux',mac:'Mac'}
  const result={}
  for(const [id,options] of Object.entries(details)){
   const item=record.downloads?.[id]
   if(!item||!Object.hasOwn(options,item.kind)||typeof item.kind!=='string')continue
   const {file,bytes,kind,sha256,signed}=item
+  if(id==='windowsZip'&&(result.windows?.format!=='Installer'||file!=='247ctrl-windows.zip'||signed!==false))continue
   if(typeof file!=='string'||!/^[\w-]+[\w.-]*$/i.test(file)||!file.toLowerCase().endsWith('.'+(kind==='nsis'?'exe':kind)))continue
   if(!Number.isSafeInteger(bytes)||bytes<=0||typeof signed!=='boolean'||typeof sha256!=='string'||!/^[a-f\d]{64}$/i.test(sha256))continue
   if(!signed&&['nsis','dmg'].includes(kind))continue
   const size=bytes<1000000?Math.ceil(bytes/1000)+' KB':Math.ceil(bytes/1000000)+' MB'
   const steps=options[kind].slice()
   let note=''
-  if(id==='windows'&&kind==='zip')note='Windows 10 or 11, x64. First launch may download about 155 MB of playback tools.'
+  if(id.startsWith('windows')&&kind==='zip')note='Windows 10 or 11, x64. First launch may download about 155 MB of playback tools.'
   if(id==='mac'&&kind==='zip')note='Requires Node.js 22+ and FFmpeg, Homebrew or Docker Compose.'
   if(id==='debian'&&!signed)steps.push('Approve the Node.js download if prompted. Keep the window open.')
   if(kind==='nsis'||kind==='dmg')note='Playback tools are included. No separate setup is needed.'
-  result[id]={label:systems[id],steps,note,format:formats[kind],size,signed,
+  result[id]={label:systems[id],steps,note,format:formats[kind],size,signed,bytes,sha256,
    href:'https://github.com/itsanderz/247ctrl/releases/download/v'+record.version+'/'+file}
  }
  return result
@@ -531,8 +533,30 @@ function suggestedSystem(){
 }
 const detected=suggestedSystem()
 let downloads={}
+let zipCheck=0
+function windowsHelp(item){
+ const input=$('#checkZip'),status=$('#checkResult')
+ $('#windowsHelp').hidden=!item||!systemPicker.value.startsWith('windows')
+ $('#linuxHelp').hidden=!item||systemPicker.value!=='linux'
+ $('#verifyZip').hidden=$('#windowsHelp').hidden||item?.format!=='ZIP'||!globalThis.crypto?.subtle
+ $('#verifyZip').open=false
+ input.value=''
+ status.textContent=''
+ zipCheck++
+ input.onchange=async()=>{
+  const file=input.files[0],run=++zipCheck
+  if(!file){status.textContent='';return}
+  status.textContent='Checking the ZIP…'
+  try{
+   const match=file.size===item.bytes&&file.size<=256*1024*1024&&
+    Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('')===item.sha256.toLowerCase()
+   if(run===zipCheck)status.textContent=match?'Matches the published ZIP. This checks the file, not the publisher.':'This file doesn’t match the current ZIP. Leave it closed and download the current version above.'
+  }catch{if(run===zipCheck)status.textContent='Couldn’t check this file. See Windows setup for help.'}
+ }
+}
 function showDownload(){
  const item=downloads[systemPicker.value]
+ windowsHelp(item)
  systemPicker.refresh?.()
  $('.installSteps').hidden=true
  $('#installTitle').textContent='Get 247ctrl'

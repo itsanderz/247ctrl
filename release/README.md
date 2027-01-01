@@ -14,6 +14,8 @@ The [continuous operation tests](../docs/operations.md#continuous-operation-test
 
 ## Include native installers
 
+Windows keeps a separate portable ZIP alongside the signed installer. The installer is the default. The ZIP contains `Start 247.cmd` and stays outside the auto-update feed. Publish both verified artifacts with the same version and commit. Keep the ZIP as the only public Windows option until the installer passes signing checks.
+
 Use the [protected signing instructions](../desktop/app/README.md) on the same clean revision as the candidate. The version must exceed the public version. Set `RELEASE_ROLLOUT` to a whole percentage from 1 to 100 on each signing host. It defaults to 100. The updater uses this value to select eligible installations. Direct downloads remain available to everyone.
 
 Transfer the verified outputs from each trusted signing job into separate private folders, including the Windows or Mac receipt and its companion files. Run `npm run release:candidate -- /trusted/windows/windows.json /trusted/mac/mac.json` on Ubuntu. The command substitutes installers for the corresponding portable downloads, checks their revision, hashes and update feeds, and keeps updater support files out of the user-facing table. A receipt is a local inventory. Verify OS signatures, architecture, notarization, and the issuing build job independently. Never accept externally supplied receipts.

@@ -86,7 +86,7 @@
       "get": { "tags": ["Diagnostics"], "summary": "Read sanitized operational telemetry (zero secrets, used by MCP)", "responses": { "200": { "description": "Diagnostics JSON" } } }
     },
     "/api/crash-report": {
-      "get": { "tags": ["Diagnostics"], "summary": "Download a 100% secret-free crash & bug report bundle for GitHub issues", "responses": { "200": { "description": "Sanitized crash bundle JSON" } } }
+      "get": { "tags": ["Diagnostics"], "summary": "Review local crash groups and a limited playback snapshot before sharing", "responses": { "200": { "description": "Local crash report JSON with recent failure categories and counters" } } }
     },
     "/api/state": {
       "get": { "tags": ["Control"], "summary": "Read dashboard and channel state with stream keys redacted", "responses": { "200": { "description": "Includes per-job delivery, checked time and recent history, optional recording airDate and lastAiredAt, canBrowseTwitch, active importing bytes and limit, and lastTwitchImport." } } }

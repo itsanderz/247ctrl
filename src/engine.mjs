@@ -134,7 +134,7 @@ function running(pid){
  try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}
 }
 
-export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
+export function createEngine(note,rebuild,{timeout=5000,incidents=[],onFault}={}){
  const readers=[],jobs=new Map(),children=new Set(),privateLists=new Set()
  const pulse=new Int32Array(new SharedArrayBuffer(4))
  const lifetime=new AbortController()
@@ -286,8 +286,12 @@ export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
    if(m.validate&&m.validate===change?.id)void validate(change)
    if(m.complete&&m.complete===change?.id)finish(m.ok,m.cancelled)
   })
-  thread.on('error',()=>incident('engine-error',performance.now()-lastBeat))
-  thread.once('exit',()=>{
+  let workerError
+  thread.on('error',error=>{
+   workerError=error
+   incident('engine-error',performance.now()-lastBeat)
+  })
+  thread.once('exit',exitCode=>{
    thread=null
    clearTimeout(shutdown)
    // A terminated worker cannot run the FFmpeg close handlers. Reclaim
@@ -295,6 +299,7 @@ export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
    for(const file of privateLists)removePlaylist(file,note)
    privateLists.clear()
    if(stopping){for(const id of jobs.keys())remove(id);return}
+   try{onFault?.(workerError?'error':restarting?'watchdog':'exit',workerError,exitCode)}catch{}
    restarting=true
    if(change){
     // If the files were promoted but adoption was not acknowledged,

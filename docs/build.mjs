@@ -22,6 +22,7 @@ const sections=guide.trim().split(/^## /m).slice(1).map(s=>{
 })
 const links=sections.map(s=>'<a href="#'+s.id+'">'+esc(s.title)+'</a>').join('\n')
 const actions={
+ 'windows-setup':'<a class="button small" href="https://github.com/itsanderz/247ctrl/releases/latest">Official releases ↗</a> <a class="button small" href="https://github.com/itsanderz/247ctrl/discussions">Ask for help ↗</a>',
  'server-setup':'<a class="button small" href="/source">Download source ↓</a> <a class="button small" href="#hetzner-setup">Guided Hetzner setup →</a>',
  'assistant-diagnostics':'<button class="small" id="copyMcp">Copy Codex setup command</button><p role="status" id="mcpStatus"></p>',
  'activity-and-feedback':'<a class="button small" href="/community">Feedback and patch notes →</a>',

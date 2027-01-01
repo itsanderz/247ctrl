@@ -44,7 +44,7 @@ const routes=new Map([
  [countdown,['Free OBS countdown overlay builder','Design a transparent starting-soon timer for OBS. Download a single offline HTML file without a login or watermark.']],
  ...guides.map(([slug,,title,desc])=>['/guides/'+slug,[title,desc]])])
 const pages=new Map()
-const prompt=read('SETUP.txt').trim()
+const prompt=read('docs/SETUP.txt').trim()
 const instructions='<label>Choose your assistant<select id="agentName"></select></label><label>What do you want your assistant to do?<select id="agentGoal"></select></label><p id="agentHint"></p><textarea id="instruction" aria-label="Setup prompt" readonly>'+esc(prompt)+'</textarea><div class="row"><button id="copyAgent" class="primary">Copy prompt</button><a href="/setup-prompt">Plain text ↗</a><a href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1 ↗</a><a href="/llms.txt" target="_blank" rel="noopener">llms.txt ↗</a></div><p role="status" id="copied"></p>'
 const nav='<header><div class="wrap"><a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="">247ctrl</a><div class="row"><a href="/docs">Docs</a><a class="button small" href="/#launch-wizard">Get started</a></div></div></header>'
 const footer='<footer class="wrap"><a href="/">247ctrl · Free and open source</a><a href="/community">Community</a><a href="'+repo+'">Star on GitHub ↗</a></footer>'
@@ -89,6 +89,22 @@ export function site(hosted,newsletter){
   .replace('<!--launchUpdates-->','<a class="button" href="https://github.com/itsanderz/247ctrl/releases">Follow releases ↗</a>')
  html.set('/',home)
  html.set('/docs',read('public/docs.html'))
+ // Only configured public pages load the player helper. No remote previews.
+ const tutorials=[]
+ if(hosted)for(const [system,anchor,id] of [
+  ['Windows','windows-setup',process.env.WINDOWS_TUTORIAL_ID],
+  ['Linux','local-setup',process.env.LINUX_TUTORIAL_ID]
+ ]){
+  if(!/^[a-zA-Z0-9_-]{11}$/.test(id||''))continue
+  const player='<div class="setupFilm"><button type="button" data-tutorial="'+id+'" aria-expanded="false">Watch '+system+' ZIP setup on YouTube</button><small>Connects to YouTube only when you play.</small></div>'
+  tutorials.push(system)
+  const section='<section id="'+anchor+'">'
+  html.set('/docs',html.get('/docs').replace(section,section+'<!--film-->').replace(/<!--film-->(<h2>.*?<\/h2>)/,'$1'+player))
+  html.set('/',html.get('/').replace('<!--'+system+'Tutorial-->',player))
+ }
+ if(tutorials.length)for(const page of ['/','/docs']){
+  html.set(page,html.get(page).replace('</head>','<script defer src="/tutorial.js"></script></head>'))
+ }
  html.set('/community',read('public/community.html'))
  for(const [path,[title,description]] of routes){
   const address=root+path
@@ -100,6 +116,7 @@ export function site(hosted,newsletter){
   html.set(path,html.get(path).replace(/<title>.*?<\/title>|<meta name="description"[^>]+>/g,'').replace('</head>',head+'</head>'))
  }
  const files=new Map([...html].map(([path,content])=>[path,['text/html',content]]))
+ if(tutorials.length)files.set('/tutorial.js',['text/javascript',read('public/tutorial.js')])
  if(enabled){
   let page=notice(read('public/newsletter.html'))
   for(const [name,options] of Object.entries(newsletter.questions))
@@ -118,7 +135,7 @@ export function site(hosted,newsletter){
   try{
    const {schema,version,downloads}=JSON.parse(read('release/stable.json'))
    const visible={}
-   for(const os of ['windows','debian','linux','mac']){
+   for(const os of ['windows','windowsZip','debian','linux','mac']){
     if(!downloads?.[os])continue
     const {file,kind,bytes,sha256,signed}=downloads[os]
     visible[os]={file,kind,bytes,sha256,signed}

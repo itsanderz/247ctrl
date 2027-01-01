@@ -52,7 +52,13 @@ for(const input of process.argv.slice(2)){
  downloads[platform]=asset
 }
 for(const [target,file] of Object.entries({windows:'247ctrl-windows.zip',mac:'247ctrl-macos.zip',linux:'247ctrl-linux.zip',...(debian?{debian:'247ctrl-linux.deb'}:{})})){
- if(downloads[target])continue
+ if(downloads[target]){
+  if(target==='windows'){
+   copy('.',file)
+   downloads.windowsZip=describe(out,file,'zip')
+  }
+  continue
+ }
  copy('.',file)
  downloads[target]=describe(out,file,target==='debian'?'deb':'zip')
 }

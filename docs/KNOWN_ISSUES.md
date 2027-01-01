@@ -18,5 +18,5 @@ We maintain this public tracker so streamers, self-hosters, and AI assistants ne
 - **Localhost QR Scans From a Phone:** If the server is started in default loopback-only mode (`127.0.0.1`), a phone on Wi-Fi cannot reach `127.0.0.1`. *Workaround:* Launch with `node bin/247.mjs start --lan` (or `--tailscale`) to enable zero-trust LAN/Tailscale QR pairing.
 
 ## Found a New Bug or Crash?
-1. Click **Feedback / Report Bug** in Mission Control (or visit `/community`) and attach a **Sanitized Crash Report** (`/api/crash-report` — guaranteed zero stream keys or private filenames).
+1. Open **Feedback and support → Review crash report** in Mission Control. If the desktop dashboard cannot open, try **Review crash reports** in the tray menu. Review the details before copying. Sharing is optional. Leave out private files, links and credentials.
 2. Open a [Bug Report](https://github.com/itsanderz/247ctrl/issues/new?template=bug.yml) or [Crash / Stream Drop Report](https://github.com/itsanderz/247ctrl/issues/new?template=crash.yml) on GitHub.

@@ -25,6 +25,18 @@ test('approved release drives both the download table and installer pin',()=>{
   assert.throws(()=>validate(record))
  }
 })
+test('the Windows launcher stays optional and verified alongside a signed installer',()=>{
+ const record=structuredClone(stable)
+ record.downloads.windowsZip=record.downloads.windows
+ assert.throws(()=>validate(record))
+ record.downloads.windows={...record.downloads.windows,kind:'nsis',file:'247ctrl-Setup-'+record.version+'-x64.exe',signed:true}
+ assert.match(table(record),/Download the unsigned Windows ZIP/)
+ record.downloads.windows.signed=false
+ assert.throws(()=>validate(record))
+ record.downloads.windows.signed=true
+ record.downloads.windowsZip.file='another.zip'
+ assert.throws(()=>validate(record))
+})
 test('the candidate check rejects even a same-size download change',t=>{
  const dir=workspace(t),record=structuredClone(stable)
  for(const [platform,a] of Object.entries(record.downloads)){

@@ -12,6 +12,44 @@ const mac={...windows,kind:'dmg',file:'247ctrl.dmg'}
 const release={schema:1,version:'3.2.1',downloads:{windows,mac}}
 const base='https://github.com/itsanderz/247ctrl/releases/download/v3.2.1/'
 
+test('setup videos require a hosted site, a valid ID and a deliberate click',t=>{
+ const copy={...process.env}
+ for(const key of ['WINDOWS_TUTORIAL_ID','LINUX_TUTORIAL_ID']){
+  t.after(()=>{if(copy[key]===undefined)delete process.env[key];else process.env[key]=copy[key]})
+  delete process.env[key]
+ }
+ function get(serve,path){
+  let result
+  serve({method:'GET'},{setHeader(){},end:value=>result=value},path)
+  return result
+ }
+ assert.equal(get(site(true),'/tutorial.js'),undefined)
+ process.env.WINDOWS_TUTORIAL_ID='A-1234567_B'
+ process.env.LINUX_TUTORIAL_ID='"><script>'
+ assert.equal(get(site(false),'/tutorial.js'),undefined)
+ const serve=site(true)
+ for(const path of ['/','/docs','/docs/']){
+  const html=get(serve,path)
+  assert.equal(html.match(/data-tutorial=/g)?.length,1)
+  assert.match(html,/data-tutorial="A-1234567_B"/)
+  assert.doesNotMatch(html,/<iframe|youtube-nocookie|ytimg\.com/)
+ }
+ const listeners={},players=[],hint={}
+ const dialog={addEventListener:(event,fn)=>listeners[event]=fn}
+ const panel={querySelector:key=>key==='small'?hint:players[0],closest:()=>dialog,append:player=>players.push(player)}
+ const button={dataset:{tutorial:process.env.WINDOWS_TUTORIAL_ID},textContent:'Watch',closest:()=>panel,setAttribute(){}}
+ const document={querySelectorAll:()=>[button],getElementById:()=>dialog,createElement:()=>({remove:()=>players.pop()})}
+ vm.runInNewContext(get(serve,'/tutorial.js'),{document})
+ assert.equal(players.length,0)
+ for(const stop of [button.onclick,listeners.change,listeners.close]){
+  button.onclick()
+  assert.match(players[0].src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/A-1234567_B\?/)
+  stop()
+  assert.equal(players.length,0)
+  assert.equal(button.textContent,'Watch')
+ }
+})
+
 test('setup steps close the sample and stop private playback before editing destinations',()=>{
  const plans=source.slice(source.indexOf('const goalMeta='),source.indexOf("if($('#openWorkspace')){",source.indexOf('const goalMeta=')))
  const {goalMeta,runMeta}=vm.runInNewContext(plans+';({goalMeta,runMeta})')
@@ -84,6 +122,18 @@ test('one click downloads the detected installer and shows steps for that file',
  assert.equal($('#osDownload').href,hero.href)
 })
 
+test('Windows offers a separate launcher only when a matching ZIP is present',async()=>{
+ const windowsZip={...windows,kind:'zip',file:'247ctrl-windows.zip',signed:false}
+ const {$,describe}=await render({...release,downloads:{windows,windowsZip}})
+ assert.equal($('#heroLaunchBtn').href,base+windows.file)
+ const picker=$('#computerOS')
+ picker.value='windowsZip'
+ picker.onchange()
+ assert.equal($('#osDownload').href,base+windowsZip.file)
+ assert.match($('#osSteps').children[1].textContent,/Start 247.cmd/)
+ assert.equal(describe({...release,downloads:{windowsZip}}).windowsZip,undefined)
+ assert.equal(describe({...release,downloads:{windows,windowsZip:{...windowsZip,file:'other.zip'}}}).windowsZip,undefined)
+})
 test('mobile devices and unidentified systems never assume a desktop download',async()=>{
  for(const navigator of [{platform:'MacIntel',maxTouchPoints:5},{platform:'Linux',userAgent:'Android'},{platform:''}]){
   const {$}=await render(release,navigator)

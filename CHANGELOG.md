@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Windows setup now explains the ZIP launcher, security warnings and an optional in-browser file check. You can keep using `Start 247.cmd`.
+- Review recent crash details after restarting. Reports stay on your computer or server until you choose to share them.
+
 - **Public beta.** Crashes and stream interruptions are possible. Try a private run before going live and keep your original recordings.
 - The website can offer release news and streaming tips by email. Joining is separate from the Cloud waitlist, and all channel questions are optional.
 

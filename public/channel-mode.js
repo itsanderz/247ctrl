@@ -363,12 +363,16 @@
    </div>
    <label>Message<textarea id="cmFbMsg" required minlength="8" maxlength="1500" rows="3" placeholder="What happened? What did you expect?"></textarea></label>
    <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#c9c5dc;cursor:pointer">
-    <input type="checkbox" id="cmFbAttach" checked style="flex:none;min-width:0;width:16px;height:16px;margin:0;accent-color:#b398ff">Include a summary of system diagnostics
+    <input type="checkbox" id="cmFbAttach" style="flex:none;min-width:0;width:16px;height:16px;margin:0;accent-color:#b398ff">Include a diagnostic summary in my local note
    </label>
+   <details id="cmReportReview"><summary>Review crash report</summary>
+    <p class="cmSub">Recent crashes, app version and playback counters stay here. Review before sharing. GitHub issues are public.</p>
+    <pre id="cmReportText" tabindex="0" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto"></pre>
+    <button type="button" id="cmCopyCrash" disabled class="small">${svg('copy',12)} Copy reviewed report</button>
+   </details>
    <div class="cmRow" style="justify-content:space-between">
     <button type="submit" class="primary">Save report locally</button>
     <div class="cmRow">
-     <button type="button" id="cmCopyCrash" class="small">${svg('copy',12)} Copy diagnostics</button>
      <a class="button small" href="https://github.com/itsanderz/247ctrl/issues/new?template=crash.yml" target="_blank" rel="noopener">Open GitHub issue ↗</a>
     </div>
    </div>
@@ -1700,14 +1704,29 @@
  }
 
  // Feedback / Bug / Crash Reporter Modal
- $('cmFeedbackBtn').onclick=()=>{$('cmFbStatus').textContent='';$('cmFeedbackDialog').showModal()}
+ $('cmFeedbackBtn').onclick=()=>{
+  $('cmReportReview').open=false
+  $('cmReportText').textContent=''
+  $('cmCopyCrash').disabled=true
+  $('cmFbStatus').textContent=''
+  $('cmFeedbackDialog').showModal()
+ }
  $('cmFbClose').onclick=()=>$('cmFeedbackDialog').close()
- $('cmCopyCrash').onclick=async()=>{
+ $('cmReportReview').ontoggle=async()=>{
+  if(!$('cmReportReview').open)return
+  $('cmCopyCrash').disabled=true
+  $('cmReportText').textContent='Preparing report…'
   try{
    const r=await fetch('/api/crash-report')
-   const d=await r.json()
-   await navigator.clipboard.writeText(JSON.stringify(d,null,2))
-   $('cmFbStatus').textContent='Diagnostics copied. Review them before sharing.'
+   if(!r.ok)throw Error()
+   $('cmReportText').textContent=JSON.stringify(await r.json(),null,2)
+   $('cmCopyCrash').disabled=false
+  }catch{$('cmReportText').textContent='Report unavailable. Reopen this section to try again.'}
+ }
+ $('cmCopyCrash').onclick=async()=>{
+  try{
+   await navigator.clipboard.writeText($('cmReportText').textContent)
+   $('cmFbStatus').textContent='Copied. Paste it into a report only if you want to share it.'
   }catch{$('cmFbStatus').textContent='Could not copy crash bundle.'}
  }
  if($('cmFbForm'))$('cmFbForm').onsubmit=async e=>{

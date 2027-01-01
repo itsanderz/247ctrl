@@ -4,6 +4,8 @@
 
 ## Run your first channel
 
+On Windows, start with the [Windows walkthrough](guide.md#windows-setup). It covers the ZIP, the installer preview and what to do if you see a security warning.
+
 1. [Choose a host](guide.md#choose-a-host) and [try a private loop](guide.md#your-first-stream).
 2. [Prepare recordings](guide.md#preparing-uploads) or [import a Twitch replay](guide.md#twitch-imports).
 3. [Review rerun disclosure](guide.md#rerun-disclosure), [connect destinations](guide.md#multistreaming) and [verify delivery](guide.md#checking-recordings-and-delivery).
@@ -18,7 +20,7 @@
 ## Develop and maintain
 
 - [Architecture](ARCHITECTURE.md) · [Glossary](GLOSSARY.md) · [Roadmap](roadmap.md)
-- [Contributor workflow](../CONTRIBUTING.md) · [Verification](verification.md) · [Security](../SECURITY.md)
+- [Contributor workflow](../CONTRIBUTING.md) · [Verification](verification.md) · [Security](../.github/SECURITY.md)
 - [API schema](../openapi.json) · [JavaScript client](../sdk/client.mjs) · [Python client](../sdk/client.py)
 
 Edit [guide.md](guide.md) and run `npm run build:docs` to update the searchable guide. Run `npm test` before submitting changes.

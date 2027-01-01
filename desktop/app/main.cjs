@@ -24,9 +24,20 @@ const userData=app.getPath('userData')
 const signing=signedChannel({packaged:app.isPackaged,platform:process.platform,store,file:path.join(__dirname,'signed-channel.json')})
 const backup=signing?recovery(userData,safeStorage):null
 const version=app.getVersion()
+const crash=require(path.join(root,'src/crash.cjs'))
 let dashboard,view,tray,engine,quitting=false,stopping=false,updater,updates,connected=false
 let selected,maintenanceToken,patches,activeRoot=root,starting=false,choosing=false,crashes=[]
 let lastRecovery=-Infinity
+crash.monitor(()=>selected||userData,version,'desktop',()=>starting?'startup':'unknown')
+async function reviewCrashes(){
+ const events=crash.history(userData)
+ if(selected&&selected!==userData)events.push(...crash.history(selected))
+ const report=events.map(({group,repeats,mode,exitCode})=>
+  group+' · '+mode+' · '+repeats+' occurrence(s)'+(exitCode===null?'':' · exit '+exitCode)).join('\n')
+ const result=await dialog.showMessageBox({title:'247ctrl beta',type:'info',message:'Recent crash reports',
+  detail:report||'No crashes recorded in the last 14 days.',buttons:report?['Close','Copy report']:['Close'],cancelId:0})
+ if(result.response===1)require('electron').clipboard.writeText(report)
+}
 function serviceEnv(){
  const search=[...(app.isPackaged?[path.join(activeRoot,'media')]:[]),path.join(tools,'ffmpeg-9.1-essentials_build','bin'),'/opt/homebrew/bin','/usr/local/bin',env.PATH]
  return {...Object.fromEntries(Object.entries(env).filter(([k])=>k.toUpperCase()!=='PATH')),PATH:search.join(path.delimiter)}
@@ -43,6 +54,7 @@ function set(change){
  tray.setContextMenu(Menu.buildFromTemplate([
   {label:'247ctrl · '+ui.service,enabled:false},
   {label:'App status',click:showStatus},
+  {label:'Review crash reports',click:reviewCrashes},
   {label:'Open Mission Control',enabled:connected,click:show},
   {label:ui.patchReady?'Reload dashboard to update':'Reload dashboard',enabled:connected&&!stopping,click:()=>patches?patches.reload():dashboard?.webContents.reload()},
   {label:'Restore previous dashboard',enabled:connected&&!!patches&&ui.canRestore===true,click:()=>patches?.restore()},
@@ -83,8 +95,9 @@ async function openDashboard(){
    }
   })
   dashboard.webContents.on('will-redirect',e=>e.preventDefault())
-  dashboard.webContents.on('render-process-gone',()=>{
+  dashboard.webContents.on('render-process-gone',(_,details)=>{
    if(quitting||stopping||starting)return
+   if(details?.reason!=='clean-exit')crash.capture(selected||userData,version,'renderer',details?.reason,{exitCode:details?.exitCode})
    crashes=crashes.filter(t=>Date.now()-t<60000)
    crashes.push(Date.now())
    if(crashes.length>2)return retry('The dashboard closed unexpectedly. Your playback service is still running. Try reopening the dashboard.')
@@ -164,9 +177,10 @@ function startEngine(){
    set({notice:'Playback is unresponsive. Check the channel before restarting the app.'})
   }
  },5000)
- child.once('exit',()=>{
+ child.once('exit',exitCode=>{
   clearInterval(monitor)
   if(engine!==child)return
+  if(!stopping&&!quitting)crash.capture(selected||userData,version,'service',recovering?'watchdog':'exit',{exitCode})
   patches?.close()
   patches=null
   engine=null

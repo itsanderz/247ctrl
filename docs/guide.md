@@ -13,6 +13,25 @@ The full 247ctrl app is free and open source. Every feature is included whether 
 
 You can also run the local package on an existing server. Keep the admin port private and use an SSH tunnel to reach it.
 
+## Windows setup
+
+**Choose one route.** The public Windows download is currently a ZIP for Windows 10 or 11 on x64 PCs. The single-file installer is a separate preview. You can keep using the ZIP even when an installer is available.
+
+**Before opening an unsigned file** — Use the 247ctrl website or the official GitHub release under `itsanderz/247ctrl`. Windows may show an unknown publisher or a protection warning. Unsigned means Windows cannot verify who published the file.
+
+1. Download **247ctrl-windows.zip**. Skip the Source code archives. Keep the ZIP intact for the next step.
+2. On the 247ctrl website, open **Other systems**, choose Windows and select **Check your ZIP before opening it**. Choose your downloaded ZIP. The file stays on your computer. A match checks the file against this release but cannot verify a publisher.
+3. Right-click the ZIP in Downloads, choose **Extract All**, then **Extract**. Open the new folder and then **247**.
+4. Double-click **Start 247.cmd**. If extensions are hidden, look for **Start 247** with the type **Windows Command Script**. A setup window opens. You do not need to type commands.
+5. If asked, press **Y** to download missing playback tools and Enter if prompted. Allow a few minutes and up to about 155 MB. Leave the launcher open. Your dashboard opens in a browser.
+6. Choose **Play sample video** (v0.11.0 calls it **Try private demo**). Unmute to check the sound. Nothing is broadcast. Next time, reopen the same launcher in the extracted folder.
+
+**If Windows blocks the download or the check fails** — Leave the file closed. Confirm you chose the original ZIP for the current release. If the warning persists, use the browser demo or ask for help. Keep Windows security protections on. A ZIP cannot bypass a device policy. The launcher does not need an administrator password.
+
+**If you received the installer preview** — Only open a verified build from the project. Open the 247ctrl Setup application once. It includes the playback tools and opens Mission Control. Reopen it from Start. Skip the ZIP steps. If the publisher cannot be verified and you are unsure, stop and ask for help.
+
+**Already running a channel?** Keep the old folder and a backup. Stop the previous app before switching. See **Updates and moving your channel** for the full steps.
+
 ## Local setup
 
 On the homepage, **Download for Windows** or **Download for Mac** starts the download. Choose **Other systems** to switch computers. If the site can’t identify your computer, choose **Download** and select the system yourself. If you see **Open Mission Control**, 247ctrl is already running.
@@ -41,6 +60,14 @@ Follow the steps for the file you received. GitHub’s source code archives are 
 **If setup stops**, check your connection and available disk space, then reopen the launcher. Do not bypass a failed checksum or security warning. If port 3247 belongs to another app, close it only if you recognize it.
 
 **Keep this port private.** The local dashboard has no login. Anyone who can reach it can control the channel. For a server you manage yourself, forward the port with `ssh -N -L 3247:127.0.0.1:3247 user@host` from your computer.
+
+## Reporting a crash
+
+Reopen Mission Control and choose **Feedback and support → Review crash report**. On the desktop app you can also choose **Review crash reports** from the tray menu if the dashboard won’t open.
+
+The report stays on your computer or server. It shows the latest recorded failure per component, repeat count, version, error category and playback counters. Records older than 14 days are removed when checked. A power loss or forced shutdown may leave no record.
+
+Read the details before choosing **Copy reviewed report**. Share only what you’re comfortable posting. A GitHub issue is public. Include what you clicked and whether playback stopped. Keep stream keys, filenames and private links out of the message. **Save report locally** does not send a report to the team.
 
 ## Updates and moving your channel
 

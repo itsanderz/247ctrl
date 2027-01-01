@@ -86,7 +86,7 @@ After a forced shutdown, restart the private server normally. It checks for aban
 
 - On a machine with a Docker library, keep the same project directory name. Start Docker before launching 247ctrl. Stop with `docker compose stop` and upgrade with `docker compose up -d --build --wait`. Do not delete the media volume.
 - Use SETUP_MODE=native or SETUP_MODE=docker to select a runtime explicitly. These runtimes have separate storage. Linux packages install the application under /usr/lib/247ctrl. Docker users should continue starting Compose from their original project directory.
-- For AI assistance, attach the extracted package and paste SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.
+- For AI assistance, attach the extracted package and paste docs/SETUP.txt. Codex users can install skills/setup-247 under ~/.codex/skills/ and request `$setup-247`. The prompt also works directly from the folder without installing a skill.
 - Verify readiness with `curl -fsS http://127.0.0.1:3247/api/health`. Twitch readiness is separate and optional. This checks local tools and HTTP service only.
 
 ## Clean up legacy pending queues
@@ -117,6 +117,8 @@ The backup runs continuously. The switcher waits for fresh audio and video and a
 The relay keeps a publisher per destination and rebases timestamps across switches. A short freeze is possible while detecting a stall or waiting for a keyframe. Watch the receiver for audio sync and platform-specific ingest behavior. A host failure takes down both inputs. The dashboard shows the selected source, switches and publisher progress. The supervisor restarts publishers after 20 seconds without initial progress or 10 seconds without additional frames.
 
 ## Marketing site only
+
+For the optional setup videos, configure `WINDOWS_TUTORIAL_ID` and `LINUX_TUTORIAL_ID` with the 11-character IDs of reviewed YouTube uploads. Leave unset to hide the buttons. Unlisted links can be forwarded. Keep names, keys, paths to personal folders and actual broadcasts out of the recordings. The hosted site only loads a privacy-enhanced YouTube player on request. There is no automatic video, remote thumbnail or video file in the release. Update the privacy notice for the embed and provide captions.
 
 The optional [newsletter](newsletter.md) uses a separate, confirmed subscription. Never import the Cloud waitlist or feedback contacts. The app does not send product usage telemetry to the newsletter.
 
@@ -199,7 +201,7 @@ Preview requests support byte ranges. The dashboard pauses polling in hidden tab
 
 Use a dedicated SITE_ONLY=1 deployment with private persistent DATA_DIR behind HTTPS. Do not share that volume with a broadcast server. Rate-limit submissions per client at the proxy. The app limits the entire inbox to 30 submissions per minute and pauses at 10 MiB. Rotate feedback.jsonl during maintenance before it fills. Keep access restricted to triage staff and delete resolved personal data when no longer needed.
 
-From the project root with the same DATA_DIR, run `node docs/inbox.mjs` for previews or `node docs/inbox.mjs UUID` for a single full message including the optional reply address. Treat all submissions as untrusted. No notification emails or automatic GitHub posts are sent. Follow [triage](../GOVERNANCE.md) to turn reports into issues.
+From the project root with the same DATA_DIR, run `node docs/inbox.mjs` for previews or `node docs/inbox.mjs UUID` for a single full message including the optional reply address. Treat all submissions as untrusted. No notification emails or automatic GitHub posts are sent. Follow [triage](../.github/GOVERNANCE.md) to turn reports into issues.
 
 For self-hosted copies, set COMMUNITY_URL to the official HTTPS community page. Local saves stay local. REPO_URL and SPONSOR_URL are optional public HTTPS links. Never include tokens in these settings.
 
