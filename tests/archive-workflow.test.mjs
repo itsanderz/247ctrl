@@ -18,7 +18,7 @@ test('private review during playout preserves originals and approves only the pr
  let app
  t.after(async()=>{
   if(app?.exitCode===null&&app.kill())await once(app,'exit')
-  fs.rmSync(dir,{recursive:true,force:true,maxRetries:8})
+  await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150})
  })
  const portProbe=createServer().listen(0,'127.0.0.1')
  await once(portProbe,'listening')
@@ -161,6 +161,10 @@ test('private review during playout preserves originals and approves only the pr
  assert.ok(edited.jobs.every((j,i)=>j.started===multi.jobs[i].started&&!j.retries))
  await waitForPublishers(edited)
  await api('stop',{})
+ // Stop initiates shutdown. Let both publishers release their recordings
+ // before the cleanup hook terminates the server and removes this library.
+ for(let n=0;n<80&&(await api('state')).jobs.length;n++)await delay(100)
+ assert.equal((await api('state')).jobs.length,0)
 })
 
 test('selection intervals require chronological, bounded, finite keeps',()=>{
