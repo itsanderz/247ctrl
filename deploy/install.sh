@@ -134,7 +134,7 @@ cb6eec1461583bd24e5bfd7a74ddce90558d7d4919ddd9b0fa6b93d114bd204d  prepare.mjs
 aab2270cbab5474a4aa83b33e2d5560fdc460ba0005a31761c91b503106d6b4f  server.js
 e2f0d925ebcb435a37a96725942accf839eabeb2221f56a795c28c0711e74d99  src/playlists.mjs
 775a03f82147f648c16e07a3d25e62e0ea746271e309873e6ad9b5657aff2b75  src/relay.js
-27762e13f4e5545f43fcd564b18eaf67a9fe8d0a60f362d7ff32f2b13be62d0a  src/engine.mjs
+fbd7ef164e3fcc416b551d5c4c5b68ccaa1005bb5b0e531cac1ac814f0c4da4c  src/engine.mjs
 d7867c19419e6dc06922ea8ed934b1187bb80c6dfbf2ff292fd452b44659c410  src/incident-context.mjs
 d358821ede0915bcc8ee64ab9542b332adf6aa5db860c7be9f6c9f0908cd1546  src/playout.mjs
 1a86821a028f097e3a85c0dfe7ee692b2e1283a9facd8b533d6de5ecb213b83f  src/assistant.mjs
@@ -165,7 +165,7 @@ while read -r digest asset; do
  if [[ -f $asset ]] && printf '%s  %s\n' "$digest" "$asset" | sha256sum --check --status; then
   continue
  fi
- curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/5a0889b051bfee4c88214eed1ef013049f3e4198/$asset" -o "$asset.tmp"
+ curl -fsSL --retry 4 --max-time 60 "https://raw.githubusercontent.com/itsanderz/247ctrl/9c5c1d59e251cfb6ec2e8c915eabf22a8d55bb49/$asset" -o "$asset.tmp"
  printf '%s  %s\n' "$digest" "$asset.tmp" | sha256sum --check --quiet
  mv -f "$asset.tmp" "$asset"
 done <<<"$manifest"
