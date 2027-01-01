@@ -353,6 +353,28 @@ test('A rendition change or storage failure rolls back every playlist before rea
  unchanged()
 })
 
+test('a failed playlist restore retains the backup and requires verified recovery',async t=>{
+ const dir=temp(t),list=[{id:'A',size:1}]
+ fs.writeFileSync(dir+'/A.mp4','a')
+ fs.writeFileSync(dir+'/queue.txt','last good')
+ const api=renditions({dir,state:{videos:list}})
+ const signal=new AbortController().signal
+ const stage=await api.stage(list,new Map(),()=>{},signal)
+ const finalize=await stage.validate(signal)
+ const rename=fs.renameSync
+ let calls=0
+ t.mock.method(fs,'renameSync',(from,to)=>{
+  if(++calls===2)throw Error('locked')
+  return rename(from,to)
+ })
+ assert.throws(()=>finalize(undefined,()=>{throw Error('persist failed')}),
+  e=>e.playlistRollbackFailed===true&&e.cause.message==='persist failed')
+ stage.cleanup()
+ const files=fs.readdirSync(dir).filter(f=>f.startsWith('next-'))
+ assert.equal(files.length,1)
+ assert.equal(fs.readFileSync(dir+'/'+files[0],'utf8'),'last good')
+})
+
 test('Direct playout follows committed occurrences, frame cuts and loops',()=>{
  const a={id:'A',duration:2,frames:50,profile:'640/360/25/1/1/12800/48000/2'}
  const b={id:'B',duration:1,frames:null,profile:a.profile}

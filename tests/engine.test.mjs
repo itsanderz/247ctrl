@@ -17,7 +17,7 @@ async function until(check,ms=10000){
  }
 }
 
-function fixture(t,rebuild=async()=>{}){
+function fixture(t,rebuild=async()=>{},timeout=1200){
  const dir=mkdtempSync(join(tmpdir(),'247-engine-'))
  const workers=[],notes=[]
  let removed=0
@@ -30,10 +30,22 @@ function fixture(t,rebuild=async()=>{}){
  })
  const original=threads.Worker
  let engine
- const freeze='import {parentPort} from "node:worker_threads";parentPort.on("message",m=>{if(m.freeze)Atomics.wait(m.freeze,0,0,m.ms)})'
+ const freeze=`
+ import {parentPort} from 'node:worker_threads'
+ import {subscribe} from 'node:diagnostics_channel'
+ let latest
+ subscribe('child_process',({process:child})=>{
+  child.once('spawn',()=>{if(child.spawnargs.includes('concat'))latest=child})
+ })
+ parentPort.on('message',m=>{
+  if(m.freeze)Atomics.wait(m.freeze,0,0,m.ms)
+  if(m.loseCandidate){latest.kill('SIGKILL');latest.stdout.resume()}
+ })`
  threads.Worker=class extends original{
   constructor(file,options){
-   super(file,{...options,execArgv:['--import','data:text/javascript,'+encodeURIComponent(freeze)]})
+   super(file,{...options,workerData:{...options.workerData,measure:true},
+    execArgv:['--import','data:text/javascript,'+encodeURIComponent(freeze),
+     '--import',new URL('../scripts/playout-delays.mjs',import.meta.url).href]})
    workers.push(this)
    this.once('error',e=>t.diagnostic(e.message))
   }
@@ -44,7 +56,7 @@ function fixture(t,rebuild=async()=>{}){
  const path=join(dir,'queue.txt')
  writeFileSync(path,"file 'clip.mp4'\n")
  const clips=[{id:'clip',frames:90,duration:3}]
- engine=createEngine(msg=>notes.push(msg),rebuild,{timeout:1200})
+ engine=createEngine(msg=>notes.push(msg),rebuild,{timeout})
  const reader=engine.reader(dir,null,[],30,clips)
  const job=engine.publish({name:'Local',monitor:'secret-test-only',autoCheck:true},dir,reader,()=>{},()=>removed++,()=>{},30)
  return {engine,reader,job,workers,notes,path,clips,dir,removed:()=>removed,
@@ -153,6 +165,65 @@ test('a slow final check rolls back both qualities before a later switch succeed
  assert.deepEqual(jobs.map(j=>j.started),starts)
  assert.ok(readers.every(r=>r.state.update==='applied'&&!r.state.pending))
  assert.equal(workers.length,1)
+})
+
+test('timed handoff keeps sending both tracks through slow verification, commit and rollback',{timeout:30000},async t=>{
+ const {engine,reader,workers,clips,dir,path,job}=fixture(t,undefined,5000)
+ const other=engine.reader(dir,null,[],30,clips)
+ const second=engine.publish({name:'Other'},dir,other,()=>{},()=>{},()=>{},30)
+ const jobs=[job,second],readers=[reader,other]
+ await until(()=>jobs.every(j=>j.status==='running')&&readers.every(r=>r.state.backup==='ready'))
+ const starts=jobs.map(j=>j.started),peaks={publisherVideo:0,publisherAudio:0},positions=[]
+ workers[0].on('message',({measurement,complete,ok,snapshot})=>{
+  if(complete&&ok)positions.push(snapshot.states.map(state=>state.clip?.position))
+  if(measurement)for(const k of Object.keys(peaks))peaks[k]=Math.max(peaks[k],measurement.peaks[k]?.ms||0)
+ })
+ for(const rollback of [true,false]){
+  await until(()=>readers.every(r=>r.state.backup==='ready'))
+  let result,committedAt,completed=0,finalized=0
+  const at=Date.now()+1250
+  engine.replace(readers.map(reader=>({reader,path})),finalize=>{
+   committedAt=Date.now()
+   finalize()
+   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1500)
+   if(rollback)throw Error('simulated rename failure')
+  },ok=>{completed++;result=ok},{clips,when:'time',at,validate:async()=>{
+   await wait(350)
+   return ()=>{finalized++}
+  }})
+  await until(()=>result!==undefined)
+  await wait(450)
+  assert.ok(committedAt>=at)
+  assert.equal(finalized,1)
+  assert.equal(completed,1)
+  assert.equal(result,!rollback)
+  assert.ok(readers.every(r=>!r.state.pending&&r.state.update===(rollback?'rejected':'applied')))
+  assert.deepEqual(jobs.map(j=>j.started),starts)
+  assert.equal(workers.length,1)
+ }
+ t.diagnostic(JSON.stringify(peaks))
+ assert.deepEqual(positions,[[1,1]])
+ for(const ms of Object.values(peaks))assert.ok(ms>0&&ms<180,'Publisher gap '+ms+' ms')
+ for(const verdict of ['queue-commit','queue-rollback'])
+  assert.ok(engine.incidents.some(e=>e.kind===verdict&&e.ms>=1450))
+ assert.ok(engine.incidents.every(e=>e.kind!=='playback-loop'&&!e.kind.startsWith('publisher-')))
+})
+
+for(const failure of ['reader','rollback'])test('verified recovery after '+failure+' loss during commit',{timeout:25000},async t=>{
+ const rebuilt=[],results=[]
+ const {reader,workers,clips,path,job}=fixture(t,async index=>rebuilt.push(index))
+ await until(()=>job.status==='running'&&reader.state.backup==='ready')
+ reader.replace(path,finalize=>{
+  finalize()
+  if(failure==='rollback')throw Object.assign(Error('rollback failed'),{playlistRollbackFailed:true})
+  workers[0].postMessage({loseCandidate:true})
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,650)
+ },ok=>results.push(ok),{clips,when:'now',validate:async()=>()=>{}})
+ await until(()=>workers.length===2&&job.status==='running',16000)
+ assert.deepEqual(rebuilt,[0])
+ assert.deepEqual(results,[failure==='reader'])
+ assert.equal(reader.state.pending,undefined)
+ assert.equal(workers[0].threadId,-1)
 })
 
 test('recovery after commit cannot reuse a position from the previous playlist',{timeout:20000},async t=>{

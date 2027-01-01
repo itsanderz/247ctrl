@@ -3,6 +3,8 @@
 // --stress saturates archive edits and searches with recovery every ten minutes.
 // --endurance runs continuously for 48 hours by default. It includes the
 // archive and hourly idle/reload cycles. See docs/ARCHITECTURE.md.
+// Add --switch-faults for recurring delayed queue commits and rollbacks, or
+// --certify on an isolated host for an uninjected run of at least 48 hours.
 // Requires FFmpeg + FFprobe on PATH. All data and RTMP endpoints are temporary.
 import assert from 'node:assert/strict'
 import {execFile,fork,spawn} from 'node:child_process'
@@ -20,7 +22,8 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
 import {runInNewContext} from 'node:vm'
-import {playoutPlan,recoveryCycles} from './playout-plan.mjs'
+import {playoutPlan,recoveryCycles,reserveBenchmark} from './playout-plan.mjs'
+import {dashboardTiming,gateFailures,incidentReport} from './playout-gates.mjs'
 
 const run=promisify(execFile),loopback='127.0.0.1',mib=1024**2
 const rounded=n=>Math.round(n*10)/10
@@ -92,9 +95,13 @@ async function host(){
     if(!media[kind]||media[kind].ms<event.ms)media[kind]=event
   })
  })
+ let dashboardHold
  process.on('message',m=>{
-  if(plan.stallDashboard&&m==='block-dashboard')
+  if(plan.stallDashboard&&m==='block-dashboard'){
+   const start=now()
    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,3500)
+   dashboardHold={at:performance.timeOrigin+start,ms:now()-start}
+  }
  })
  subscribe('child_process',({process:child})=>{
   child.once('spawn',()=>workers.add(child.pid))
@@ -119,8 +126,10 @@ async function host(){
    if(error.code!=='ERR_WORKER_NOT_RUNNING')throw error
   }finally{pending=false}
  }
+ const switches=plan.switchFaults?(await import('./playout-switches.mjs')).installSwitchFaults():null
  const syncIO=observeSyncIO()
- const injected=()=>plan.slowReader?{...delays?.(),stalls:engineStalls}:delays?.()
+ const injected=()=>switches?switches():dashboardHold?{recentHolds:[dashboardHold]}:
+  plan.slowReader?{...delays?.(),stalls:engineStalls}:delays?.()
  await import('../server.js')
  let heartbeat=now(),delay=0,delayAt
  setInterval(()=>{
@@ -137,7 +146,7 @@ async function host(){
   if(thread?.getHeapStatistics&&!pending)void sampleHeap(thread)
   const memory=recovery?{...process.memoryUsage(),threadId:thread?.threadId,heap,
    resources:process.getActiveResourcesInfo().length}:{rss:process.memoryUsage.rss()}
-  if(process.connected)process.send({time:now(),delay,delayAt,media,syncIO:syncIO(),injected:injected(),cpu:(system+user)/1e6,...memory,pids:[...workers]})
+  if(process.connected)process.send({time:now(),sampleAt:performance.timeOrigin+now(),delay,delayAt,media,syncIO:syncIO(),injected:injected(),cpu:(system+user)/1e6,...memory,pids:[...workers]})
   media={}
   delay=0
  },250).unref()
@@ -195,7 +204,8 @@ async function benchmark(seconds){
  if(process.env.UV_THREADPOOL_SIZE)env.UV_THREADPOOL_SIZE=process.env.UV_THREADPOOL_SIZE
  const options={env,windowsHide:true,timeout:8000}
  const receivers=[],children=[],controller=new AbortController()
- let server,stats,peak=0,problem,queued,poll,done=false,heartbeat=0
+ let server,stats,peak=0,problem,queued,poll,done=false,heartbeat=0,stopSwitches,health,lease
+ const dashboard=dashboardTiming(plan)
  let peaks={},windowPeaks={},tick=now(),firstSearch='startup'
  // A host IPC sample may arrive after the response. Retain a small ring of
  // completed requests as well as those in flight when observing a long gap.
@@ -209,7 +219,7 @@ async function benchmark(seconds){
     const overlap=Math.min(began+ms,end)-Math.max(began,request.start)
     if(overlap>longest){
      longest=overlap
-     detail={...detail,request:request.kind,overlapMs:rounded(overlap)}
+     detail={...detail,overlappingRequest:request.kind,overlapMs:rounded(overlap)}
     }
    }
   }
@@ -231,6 +241,7 @@ async function benchmark(seconds){
    if(recent.length===32)recent.shift()
    recent.push(request)
    observe(kind,request.start,request.end-request.start)
+   if(kind==='dashboard'&&!done)dashboard.observe('http',performance.timeOrigin+request.start,request.end-request.start)
   }
  }
  const fail=e=>{if(!done)problem??=e}
@@ -260,6 +271,16 @@ async function benchmark(seconds){
   if(stopFile&&!done)stopTimer=setTimeout(()=>checkStop().then(watchStop,fail),500).unref()
  }
  function check(){if(problem)throw problem}
+ async function incidents(){
+  if(!server||!alive(server)||!stats)return null
+  // A failed benchmark has a latched error that disables api(). Keep the
+  // original failure even if the isolated dashboard cannot be reached.
+  try{
+   const response=await fetch(base+'/api/diagnostics',{redirect:'error',signal:AbortSignal.timeout(1500)})
+   if(response.ok)return incidentReport(await response.json())
+  }catch{}
+  return null
+ }
  async function api(path,data){
   check()
   assert(alive(server),'Server stopped')
@@ -284,9 +305,10 @@ async function benchmark(seconds){
    rssMinMiB:rounded(low/mib),rssPeakMiB:rounded(high/mib),rssEndMiB:rounded(stats.rss/mib),
    mainEndMiB:heapMiB(stats),workerId:stats.threadId??null,workerEndMiB:stats.heap?heapMiB(stats.heap):null,
    timing:report(windowPeaks)}
-  const line=timed&&JSON.stringify({at:new Date(),mode:stress?'stress':'soak',...row,resources:stats.resources,children:stats.pids.length,
+  const status=health?.(now(),false)
+  const line=timed&&JSON.stringify({at:new Date(),mode:plan.mode,...row,resources:stats.resources,children:stats.pids.length,
    maxSearchMs:rounded(windowSearchMs),injected:stats.injected,
-   receivers:receivers.map(s=>({frames:s.frames,audio:s.audio,maxGapMs:rounded(s.gap),maxAudioGapMs:rounded(s.audioGap)}))})
+   gates:status?.gates,receivers:status?.sinks??receivers.map(s=>({frames:s.frames,audio:s.audio,maxGapMs:rounded(s.gap),maxAudioGapMs:rounded(s.audioGap)}))})
   windowPeaks={}
   windowSearchMs=0
   low=high=stats.rss
@@ -297,6 +319,7 @@ async function benchmark(seconds){
   if(redirected)await promisify(fs.writeFile)(1,line+'\n')
   else console.log(line)
   observe('progressWrite',start,now()-start)
+  if(status)assert.equal(status.gates.failures.length,0,'Failed playout checks: '+status.gates.failures.join(', '))
  }
  async function search(query){
   const began=now()
@@ -315,23 +338,24 @@ async function benchmark(seconds){
   return result.results
  }
  let staleText='missingrevision'
+ const captionId='clip5999'
+ async function editCaption(){
+  staleText=previous
+  previous='revision'+randomUUID().replaceAll('-','')
+  edits++
+  await measure('captions',async()=>{
+   const response=await fetch(base+'/api/captions',{method:'POST',headers:{'X-247':'1','X-Video-ID':captionId},
+    body:caption(previous),redirect:'error',signal:AbortSignal.timeout(5000)})
+   assert.equal((await response.json()).videoId,captionId)
+  })
+ }
  async function editAndSearch(edit=true){
-  const id='clip5999'
-  if(edit){
-   staleText=previous
-   previous='revision'+randomUUID().replaceAll('-','')
-   edits++
-   await measure('captions',async()=>{
-    const response=await fetch(base+'/api/captions',{method:'POST',headers:{'X-247':'1','X-Video-ID':id},
-     body:caption(previous),redirect:'error',signal:AbortSignal.timeout(5000)})
-    assert.equal((await response.json()).videoId,id)
-   })
-  }
+  if(edit)await editCaption()
   const began=now()
   const [current,stale,common,missing]=await Promise.all([previous,staleText,'fixture','absent'].map(search))
   observe((firstSearch||'warm')+'Group',began,now()-began)
   firstSearch=null
-  assert.deepEqual(current.map(v=>v.id),[id])
+  assert.deepEqual(current.map(v=>v.id),[captionId])
   assert.deepEqual(stale,[])
   assert.equal(common.length,40)
   assert.deepEqual(missing,[])
@@ -339,6 +363,7 @@ async function benchmark(seconds){
  let redirected=false
  try{
   await checkStop()
+  lease=await reserveBenchmark()
   watchStop()
   if(timed)redirected=fs.fstatSync(1).isFile()
   check()
@@ -363,7 +388,7 @@ async function benchmark(seconds){
    previous='revision00000000'
    for(let i=0;i<6000;i+=16)await Promise.all(videos.slice(i,i+16).map(v=>{
     Object.assign(v,{captionVersion:2,captionCount:1,hasCaptions:true})
-    return writeFile(join(dir,v.id+'.vtt'),caption(v.id==='clip5999'?previous:'fixture'))
+    return writeFile(join(dir,v.id+'.vtt'),caption(v.id===captionId?previous:'fixture'))
    }))
   }
   await writeFile(join(dir,'state.json'),JSON.stringify({videos,outputs}))
@@ -423,6 +448,7 @@ async function benchmark(seconds){
    {env,execArgv:[],silent:true,windowsHide:true}))
   server.on('message',value=>{
    stats=value
+   dashboard.sample(value.sampleAt,value.injected)
    peak=Math.max(peak,value.rss)
    heartbeat=Math.max(heartbeat,value.delay)
    if(value.delay)observe('host',value.delayAt-performance.timeOrigin,value.delay)
@@ -485,7 +511,7 @@ async function benchmark(seconds){
   recent.length=0
   let pollingGap=0,accepted=0
   let last=start,bytes=0,deltas=0,reactions=0,ratings=0,seen=0,peakQueue=0
-  for(const sink of receivers)Object.assign(sink,{frames:0,audio:0,last:start,lastAudio:start,gap:0,audioGap:0})
+  for(const sink of receivers)Object.assign(sink,{frames:0,audio:0,last:start,lastAudio:start,gap:0,audioGap:0,discontinuities:0})
   if(plan.tracePackets)for(const s of receivers)s.packets={compressedVideo:0,compressedAudio:0}
   const {refresh,statePollDelay}=runInNewContext(source+'\n;({statePollDelay,refresh:coalesceRefresh(async()=>accept(await readState(++stateRequest)))})',{
    AbortSignal,
@@ -505,6 +531,8 @@ async function benchmark(seconds){
    accept:s=>{
     if(done)return
     const t=now()
+    dashboard.observe('freshness',performance.timeOrigin+last,t-last)
+    observe('freshness',last,t-last)
     pollingGap=Math.max(pollingGap,t-last);last=t;accepted++
     assert.equal(s.videos.length,10000)
     assert.equal(s.relay.source,'playlist')
@@ -529,6 +557,14 @@ async function benchmark(seconds){
    if(!done&&line==='event: state'&&!queued)queued=setTimeout(()=>{queued=null;update()},350)
   })
   update()
+  health=(at,final)=>{
+   const sinks=receivers.map(s=>({frames:s.frames,audio:s.audio,videoDiscontinuities:s.discontinuities,
+    maxGapMs:Math.max(s.gap,at-s.last),maxAudioGapMs:Math.max(s.audioGap,at-s.lastAudio)}))
+   const timing=dashboard.report(at-last,final)
+   const failures=gateFailures(plan,{dashboard:timing,peaks,receivers:sinks,observerAgeMs:at-tick,final})
+   return {sinks,gates:{failures,dashboard:timing,observerMs:Math.max(peaks.driver?.ms||0,at-tick),
+    publisherVideoMs:peaks.publisherVideo?.ms,publisherAudioMs:peaks.publisherAudio?.ms}}
+  }
   async function windowUntil(phase,until){
    const began=now(),initialEdits=edits,initialSearches=searches
    if(began>=until)return
@@ -545,6 +581,10 @@ async function benchmark(seconds){
   async function runTimed(){
    // Stress writes continuously. The multi-day run paces durable writes.
    const end=start+seconds*1000
+   if(plan.switchFaults){
+    const {startSwitches}=await import('./playout-switches.mjs')
+    stopSwitches=startSwitches({api,now,fail,until:end,dir,getFaults:()=>stats.injected})
+   }
    let editAt=start,restarts=0,groups=0
    async function phase(name,until){
     while(now()<Math.min(until,end)){
@@ -559,20 +599,23 @@ async function benchmark(seconds){
       const write=burst||tick>=editAt
       if(write){
        editAt=tick+60000
-       if(edits%4===0)await api('public/rate',{stars:1+ratings%5,videoId:'clip'+(ratings++%videos.length)})
+       const mutate=async()=>{
+        if(edits%4===0)await api('public/rate',{stars:1+ratings%5,videoId:'clip'+(ratings++%videos.length)})
+        await editCaption()
+       }
+       if(stopSwitches)await stopSwitches.run(mutate)
+       else await mutate()
       }
-      await editAndSearch(write)
+      // Keep searches concurrent with the delayed commit but not with
+      // /move, which intentionally invalidates an in-flight catalog.
+      if(stopSwitches)await stopSwitches.search(()=>editAndSearch(false))
+      else await editAndSearch(false)
       groups++
       if(!burst)await wait(Math.max(0,Math.min(deadline,tick+5000)-now()))
      }while(now()<deadline)
      await snapshot(name,began,before,initial)
      check()
      assert(Math.max(peak,warmupPeak)/mib<512&&(peak-startStats.rss)/mib<128,'Memory budget exceeded')
-     assert(Math.max(pollingGap,now()-last)<2000,'Dashboard stalled')
-     for(const sink of receivers){
-      assert(Math.max(sink.gap,now()-sink.last)<2000,'Video stalled')
-      assert(Math.max(sink.audioGap,now()-sink.lastAudio)<2000,'Audio stalled')
-     }
     }
    }
    for(const {pause,idleMs,finish} of recoveryCycles(plan,start)){
@@ -588,7 +631,8 @@ async function benchmark(seconds){
    }
    await phase('load',end)
    assert(restarts>0&&(stress?groups===edits:groups>edits)&&searches===groups*4,'Missing recovery checks')
-   return {restarts,groups}
+   const switches=await stopSwitches?.()
+   return {restarts,groups,switches}
   }
   const timedResult=timed?await runTimed():undefined
   if(!timed){
@@ -610,6 +654,7 @@ async function benchmark(seconds){
   check()
   done=true
   const end=now(),elapsed=(end-start)/1000,endStats=stats
+  const {gates}=health(end,true)
   const maxGap=Math.max(pollingGap,end-last)
   const results=receivers.map(s=>({fps:rounded(s.frames/elapsed),audioPacketsPerSec:rounded(s.audio/elapsed),
    videoDiscontinuities:s.discontinuities||0,packets:s.packets,
@@ -619,14 +664,26 @@ async function benchmark(seconds){
   const queue=(await readFile(join(dir,'queue.txt'),'utf8')).trim().split('\n').length
   assert.equal(queue,videos.length)
   const startup={armMs,allFirstFramesMs:rounded(Math.max(...receivers.map(s=>s.first))-armStart)}
-  console.log(JSON.stringify({seconds:rounded(elapsed),library:videos.length,queue,positions:positions.size,startup,
+  const playbackIncidents=await incidents()
+  console.log(JSON.stringify({mode:plan.mode,seconds:rounded(elapsed),library:videos.length,queue,positions:positions.size,startup,gates,
    ...(archive?{archive:{warmup,edits,searches,maxSearchMs:rounded(peakSearchMs),maxHeartbeatGapMs:rounded(heartbeat),
     memory:recovery&&!timed?memory:undefined,[stress?'stress':'endurance']:timedResult}}:{}),
    dashboard:{delayMs:500,accepted,maxGapMs:Math.round(maxGap),bytes,deltas,reactions,ratings,seen},
    server:{cpuPct:rounded((endStats.cpu-startStats.cpu)*100000/(endStats.time-startStats.time)),
     startMiB:rounded(startStats.rss/mib),endMiB:rounded(endStats.rss/mib),peakMiB:rounded(peak/mib),growthMiB:rounded(growth)},
    workers:usage(startSample,endSample,workers),decoders:usage(startSample,endSample,decoders),peakQueue,receivers:results,
-   timing:report(peaks),injected:endStats.injected},null,2))
+   timing:report(peaks),injected:endStats.injected,playbackIncidents},null,2))
+  assert.equal(gates.failures.length,0,'Failed playout checks: '+gates.failures.join(', '))
+  if(plan.certify)assert(elapsed>=172800&&elapsed>=seconds,'Incomplete certification duration')
+  if(plan.switchFaults){
+   const {attempts,rollbacks,applied}=timedResult.switches
+   assert(rollbacks>0&&applied>0&&attempts===rollbacks+applied,'Missing delayed switch or rollback')
+   assert.equal(endStats.injected.holds,attempts)
+   assert.equal(endStats.injected.promoted,applied)
+   assert.equal(endStats.injected.rollbacks,rollbacks)
+   for(const kind of ['queue-commit','queue-rollback'])
+    assert(playbackIncidents?.some(i=>i.kind===kind&&i.ms>=1490),'Missing '+kind+' incident')
+  }
   if(plan.tracePackets)for(const s of receivers){
    assert(Math.abs(s.packets.compressedVideo-s.frames)<30&&Math.abs(s.packets.compressedAudio-s.audio)<48,
     'Compressed and decoded counters diverged by at least one second')
@@ -651,14 +708,19 @@ async function benchmark(seconds){
    assert(peaks.host.ms>=3490&&maxGap>=3000&&maxGap<5800&&seen>0&&deltas>0,'Dashboard fault missing or failed to recover')
    assert(peaks.publisherVideo.ms<180&&peaks.publisherAudio.ms<180,'Blocked dashboard interrupted the relay')
    assert(results.every(r=>!r.videoDiscontinuities&&r.fps>=29&&Math.max(r.maxGapMs,r.maxAudioGapMs)<180),'Dashboard pause reached receivers')
-   const diagnostics=await api('diagnostics')
-   assert(diagnostics.playbackIncidents.some(i=>i.kind==='dashboard-loop'&&i.ms>=3400),'Missing dashboard incident')
-  }else assert(maxGap<2000&&seen>0&&deltas>0,'Dashboard lag or missing viewer updates')
+   assert(playbackIncidents?.some(i=>i.kind==='dashboard-loop'&&i.ms>=3400),'Missing dashboard incident')
+  }else assert((plan.switchFaults||maxGap<2000)&&seen>0&&deltas>0,'Dashboard lag or missing viewer updates')
   assert(positions.size>1,'Playlist did not advance')
   assert(results.every(r=>r.fps>=27&&r.audioPacketsPerSec>=38&&r.maxGapMs<2000&&r.maxAudioGapMs<2000),'Receiver stalled or lost media')
   assert(growth<128,'Server RSS grew by 128 MiB or more')
+ }catch(error){
+  done=true
+  stopSwitches?.cancel()
+  if(stats)console.error(JSON.stringify({at:new Date(),mode:plan.mode,playbackIncidents:await incidents()}))
+  throw error
  }finally{
   done=true
+  stopSwitches?.cancel()
   clearInterval(pulse);clearTimeout(poll);clearTimeout(queued);clearTimeout(stopTimer)
   controller.abort()
   // IPC disconnect triggers the server's graceful SIGTERM path even on Windows.
@@ -668,6 +730,7 @@ async function benchmark(seconds){
   await Promise.race([closed,wait(3000,null,{ref:false})])
   for(const child of children)if(alive(child))child.kill('SIGKILL')
   await closed
+  lease?.close()
   if(dirname(resolve(dir))===resolve(parent)&&basename(dir).startsWith('247-playout-'))
    await rm(dir,{recursive:true,force:true,maxRetries:5})
   process.off('SIGINT',interrupted)
@@ -678,5 +741,5 @@ async function benchmark(seconds){
 if(isHost)await host()
 else{
  await benchmark(plan.seconds)
- if(timed)console.log(JSON.stringify({result:'passed',mode:stress?'stress':'soak',requestedSeconds:plan.seconds}))
+ if(timed)console.log(JSON.stringify({result:'passed',mode:plan.mode,certified:plan.certify,requestedSeconds:plan.seconds}))
 }

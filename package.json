@@ -16,6 +16,8 @@
     "test:accelerated": "node --test --test-concurrency=4 \"tests/accelerated*.test.mjs\" tests/air-history.test.mjs tests/archive-search.test.mjs tests/engine.test.mjs tests/output-diagnostics.test.mjs tests/workflow.test.mjs tests/program-persistence.test.mjs",
     "test:stress": "node scripts/benchmark-playout.mjs --stress",
     "test:soak": "node scripts/benchmark-playout.mjs --endurance",
+    "test:switches": "node scripts/benchmark-playout.mjs --endurance --switch-faults",
+    "test:certify": "node scripts/benchmark-playout.mjs --endurance --certify",
     "test:failures": "node --test deploy/cloud.test.js deploy/failures.test.mjs deploy/major-release.test.mjs deploy/stream.test.mjs tests/upstream-outputs.test.mjs tests/continuity.test.mjs",
     "test:major": "node deploy/major-release.mjs",
     "mcp:check": "node mcp.mjs --check",

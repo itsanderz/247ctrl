@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {createRelay,replaceReaders} from './relay.js'
 import {removePlaylist} from './playlists.mjs'
 import {supervise,scheduleCheck} from './supervisor.js'
+import {createIncidentContext} from './incident-context.mjs'
 
 const waiting=0,ready=1,installed=2,rejected=3,committing=4
 const compact=clips=>clips.map(({id,frames,duration})=>({id,frames,duration}))
@@ -31,14 +32,15 @@ function signal(gate,value){
 // The filesystem scan yields. Its finalizer expires at the next event-loop
 // turn. Only after the engine rechecks every candidate may the dashboard
 // promote files. The engine then adopts all renditions or rolls them back.
-function reserve(gate){
+async function reserve(gate){
  if(Atomics.compareExchange(gate,0,waiting,ready)!==waiting)throw Error('Switch cancelled')
  Atomics.notify(gate,0)
- // If the dashboard disappeared before it claimed the handoff, release
- // the old reader. Once a rename starts, await commit or rollback.
- Atomics.wait(gate,0,ready,80)
+ // The old feed must keep draining while the dashboard is replacing
+ // files. Expire only an unclaimed reservation. Each change owns a new
+ // gate, and the stored verdict also covers notifications we missed.
+ await Atomics.waitAsync(gate,0,ready,80).value
  if(Atomics.compareExchange(gate,0,ready,rejected)===committing)
-  Atomics.wait(gate,0,committing)
+  await Atomics.waitAsync(gate,0,committing).value
  if(Atomics.load(gate,0)!==installed)throw Error('Switch cancelled')
 }
 
@@ -75,12 +77,25 @@ function run({pulse}){
   function done(ok,cancelled){
    if(pending!==task)return
    pending=null
-   if(!ok)signal(gate,rejected)
-   send({complete:id,ok,cancelled,snapshot:snapshot()})
+   if(!ok){
+    // Reader loss before claim revokes readiness. After claim the disk
+    // verdict belongs to the dashboard. Do not reopen a partially replaced
+    // list or report rollback. Exit this worker so verified recovery uses
+    // the final verdict after the dashboard returns from its transaction.
+    const status=Atomics.compareExchange(gate,0,ready,rejected)
+    if(!stopping&&(status===committing||status===installed))process.exit(1)
+    signal(gate,rejected)
+   }
+   // Adoption clears the old playhead. The held keyframes populate the
+   // new playheads synchronously when the whole group is released. Never
+   // publish the intermediate state with no current recording.
+   const complete=()=>send({complete:id,ok,cancelled,snapshot:snapshot()})
+   if(ok)queueMicrotask(complete)
+   else complete()
   }
   try{
    if(options.when==='end'&&readers[0].state.clip?.began!==began)return done(false,false)
-   replaceReaders(group,()=>reserve(gate),done,{...options,validate:signal=>new Promise(resolve=>{
+   replaceReaders(group,()=>reserve(gate),done,{...options,continuous:true,validate:signal=>new Promise(resolve=>{
     task.resume=()=>resolve(()=>{})
     signal.addEventListener('abort',()=>resolve(null),{once:true})
     send({validate:id})
@@ -123,6 +138,7 @@ export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
  const readers=[],jobs=new Map(),children=new Set(),privateLists=new Set()
  const pulse=new Int32Array(new SharedArrayBuffer(4))
  const lifetime=new AbortController()
+ const context=createIncidentContext({dir:()=>readers[0]?.config.dir,signal:lifetime.signal})
  let thread,stopping=false,restarting=false,change,serial=0,timer,shutdown
  let lastTick=performance.now(),lastPulse=0,lastBeat=lastTick,failures=0,started=lastTick,lastDelay,draining
  let sampled=lastTick,cpu=process.cpuUsage(),cpuPct
@@ -130,6 +146,7 @@ export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
  function incident(kind,ms,slot,at=Date.now(),threadCpuMs){
   const buffer=readers[0]?.state.buffer
   incidents.unshift({at,kind,ms:Math.round(ms),slot,cpuPct,threadCpuMs,rssMiB:Math.round(process.memoryUsage.rss()/1048576),
+   context:context.snapshot(at,ms,threadCpuMs),
    reserveMs:buffer?.aheadMs,underruns:buffer?.underruns,slowReads:buffer?.slowReads,
    queueBytes:Math.max(0,...[...jobs.values()].map(j=>j.job.queueBytes||0))})
   if(incidents.length>20)incidents.pop()
@@ -162,11 +179,26 @@ export function createEngine(note,rebuild,{timeout=5000,incidents=[]}={}){
    Atomics.wait(task.gate,0,waiting,80)
    if(task.when==='time'&&Date.now()<task.at)throw Error()
    if(Atomics.compareExchange(task.gate,0,ready,committing)!==ready)throw Error()
-   task.commit(finalize)
-   task.committed=true
-   signal(task.gate,installed)
-  }catch{
+   const cpu=loopSample()
+   cpu()
+   const started=performance.now()
+   try{
+    task.commit(finalize)
+    task.committed=true
+    signal(task.gate,installed)
+   }finally{
+    const elapsed=performance.now()-started
+    if(elapsed>=100)incident(task.committed?'queue-commit':'queue-rollback',elapsed,undefined,Date.now(),cpu())
+   }
+  }catch(error){
    if(task!==change)return
+   if(error?.playlistRollbackFailed){
+    // Disk may contain mixed renditions. The exit handler rebuilds all
+    // lists from the last accepted queue before any publisher can restart.
+    restarting=true
+    void thread.terminate()
+    return
+   }
    signal(task.gate,rejected)
    send({cancel:task.id})
    finish(false)

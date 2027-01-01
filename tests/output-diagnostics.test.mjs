@@ -349,6 +349,39 @@ for(const adopt of [true,false])test('prefetched clip boundary preserves both tr
  assert.deepEqual(audio,[[0,0,1],[40,40,1],[80,80,1],[120,200,adopt?2:1],[160,240,adopt?2:1]])
 })
 
+for(const rollback of [false,true])test('slow clip-end '+(rollback?'rollback':'commit')+' keeps the approved feed and video grid',async t=>{
+ const {relay,path,reader,video,audio,tick}=pacedPlaylist(t,3)
+ const old=reader()
+ old.audio(0);old.video(0)
+ const scan=Promise.withResolvers(),commit=Promise.withResolvers()
+ let result
+ relay.replace(path,()=>commit.promise,ok=>{result=ok},
+  {when:'end',continuous:true,clips:[{id:'next',frames:25}],validate:()=>scan.promise})
+ const next=reader()
+ next.audio(0,2);next.video(0);next.video(40,false);next.audio(40,2)
+ for(const time of [40,80,120,160,200,240,280]){
+  old.video(time,time===120);old.audio(time)
+  if(time===200)old.audio(221)
+ }
+ tick(120)
+ await new Promise(done=>setImmediate(done))
+ tick(80)
+ assert.equal(video.at(-1)[0],160)
+ scan.resolve(()=>{})
+ await new Promise(done=>setImmediate(done))
+ tick(60)
+ assert.equal(audio.at(-1)[0],221)
+ assert.equal(result,undefined)
+ if(rollback)commit.reject(Error('disk'))
+ else commit.resolve()
+ await new Promise(done=>setImmediate(done))
+ tick(65)
+ assert.equal(result,!rollback)
+ assert.deepEqual(video.map(([dts])=>dts),[0,40,80,120,160,200,240,280])
+ assert.ok(audio.every(([dts],i)=>i===0||dts>audio[i-1][0]))
+ assert.equal(audio.at(-1)[2],rollback?1:2)
+})
+
 for(const bits of [31,32]){
  const wrap=2**bits
  test(bits+'-bit FLV rollover leaves both tracks in the same live session',t=>{

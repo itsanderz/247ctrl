@@ -177,10 +177,15 @@ export function renditions({dir,state,save,digestFile}){
     // Returning from commit authorizes *all* readers to retire the old feed.
     persist?.()
    }catch(e){
+    let rollbackFailed=false
     for(const f of applied){
      f.saved=false
-     try{fs.renameSync(f.backup,f.target)}catch{note('Check playlist storage before restarting.','error')}
+     try{fs.renameSync(f.backup,f.target)}catch{
+      rollbackFailed=true
+      note('Check playlist storage before restarting.','error')
+     }
     }
+    if(rollbackFailed)throw Object.assign(new Error('Playlist rollback failed.',{cause:e}),{playlistRollbackFailed:true})
     throw e
    }finally{cleanup()}
   }

@@ -113,31 +113,40 @@ function prefixDelta(a,b){
   return delta>0?delta-shortWrap:delta+shortWrap
  return delta|0
 }
-// The gate belongs to one replacement, including all of its qualities. Only
-// the fresh filesystem pass may yield. Final checks, persistence and adoption
-// must run together, after every reader has been checked a second time.
+// One gate covers every quality. Check all readers immediately before
+// granting the dashboard permission to commit, and again before adoption.
 export function replaceReaders(entries,commit,done,options){
  const members=[]
- let finished=false,checking,deadline
+ let finished=false,checking,deadline,grace
  const ready=()=>members.length===entries.length&&members.every(m=>m.ready())
  function abort(cancelled=false){
   if(finished)return
   finished=true
   clearTimeout(deadline)
+  clearTimeout(grace)
   checking?.abort()
   for(const member of members)member.cancel(cancelled)
   for(const member of members)member.resume?.()
   done(false,cancelled)
  }
- function finish(finalize){
+ function adopt(){
   if(finished)return
-  if(!ready()||options.when==='time'&&Date.now()<options.at)return abort()
-  try{commit(finalize)}catch{return abort()}
+  if(!ready())return abort()
   finished=true
-  clearTimeout(deadline)
+  clearTimeout(grace)
   for(const member of members)member.adopt()
   done(true)
   for(const member of members)member.release()
+ }
+ function finish(finalize){
+  if(finished)return
+  if(!ready()||options.when==='time'&&Date.now()<options.at)return abort()
+  clearTimeout(deadline)
+  for(const member of members)member.reserve?.()
+  let result
+  try{result=commit(finalize)}catch{return abort()}
+  if(result?.then)result.then(adopt,()=>abort())
+  else adopt()
  }
  const group={
   single:options.single,
@@ -150,10 +159,16 @@ export function replaceReaders(entries,commit,done,options){
    }
    if(!options.validate)return finish()
    checking=new AbortController()
-   // Apply Now can keep playing the old source. At an explicit boundary
-   // retain its unread packets for rollback without airing the next clip.
+   // Hold a clip seam briefly to avoid flashing the next clip on a fast
+   // change. A slow transaction must instead keep the approved queue on
+   // air. Timed changes can continue the old feed immediately.
    const boundary=options.when!=='now'
-   if(boundary)for(const member of members)member.pause()
+   if(boundary&&(!options.continuous||options.when==='end')){
+    for(const member of members)member.pause()
+    if(options.continuous)grace=setTimeout(()=>{
+     for(const member of members)member.resume()
+    },35)
+   }
    const limit=boundary?1000:5000
    const until=performance.now()+limit
    deadline=setTimeout(()=>abort(),limit)
@@ -198,6 +213,10 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   const task=pending={candidate:{clips},done,when,path,at,group}
   const old=vod
   group.join({
+   reserve:()=>{
+    clearTimeout(task.deadline)
+    task.candidate.reserved=true
+   },
    cancel:cancelled=>reject(task.candidate,cancelled),
    held:()=>!!task.candidate.held,
    ready:()=>{
@@ -517,7 +536,11 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
     if(state.changed)state.switches++
     // Keep the new DTS origin on the output frame grid. An arbitrary
     // millisecond offset can round two distinct 60 fps PTS to one frame.
-    const floor=Math.max(last+1,videoEnd-composition,audioEnd)
+    // At a playlist cut the final AAC sample can straddle the next
+    // frame. Its duration must not push the picture a whole frame ahead.
+    // Keep the last written DTS floor and correct audio separately below.
+    const continuing=s===vod&&state.source==='playlist'
+    const floor=Math.max(last+1,videoEnd-composition,continuing?0:audioEnd)
     offset=Math.round(Math.ceil((floor-0.5)/frameMs)*frameMs)
     active=s;base=pts
     state.source=s===live?'live':'playlist';state.changed=Date.now()
@@ -605,6 +628,7 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
   s.proc=p;children.add(p)
   const started=performance.now()
   const watch=setInterval(()=>{
+   if(s.reserved&&s.held)return
    if(performance.now()-(s.v||started)>8000||performance.now()-(s.a||started)>8000)p.kill('SIGKILL')
    if(s===vod&&state.backup==='ready'&&!ready(s,performance.now())){
     state.backup='stalled';note('Playlist feed stalled','warning')
@@ -641,6 +665,9 @@ export function createRelay(dir,url,note,policy=[],fps=0,clips=[],rehearse=false
     return launch(s,failures,path)
    }
    if(s===vod&&s.partial){
+    // Do not reopen queue.txt during a handoff, even when the resumed
+    // tail ends cleanly. Revoke or reconcile the reservation first.
+    if(pending?.candidate.reserved)reject(pending.candidate)
     if(active===s){active=null;state.source='waiting'}
     delete state.clip
     state.backup='warming'

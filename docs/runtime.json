@@ -81,6 +81,7 @@
   "src/engine.mjs",
   "src/epg.mjs",
   "src/hotspots.mjs",
+  "src/incident-context.mjs",
   "src/intake.mjs",
   "src/library.mjs",
   "src/links.mjs",

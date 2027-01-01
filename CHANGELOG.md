@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Playlist changes during playback
+
+- The current queue keeps playing while a scheduled change is checked and saved. If storage is slow, the switch can start late and you may see the beginning of another clip from the current queue. If the save fails, the player restores the previous queue. If it cannot restore every quality, it verifies and rebuilds the queue before reconnecting.
+
 ### Before you upgrade
 
 - Stop playback and pause Autopilot. Back up the entire library folder, including its hidden key. Keep the previous installer until you have played a private test and checked your destinations. If you use a separate library drive, connect it before opening 247ctrl.
