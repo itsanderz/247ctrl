@@ -41,6 +41,20 @@ function signedChannel({packaged,platform,store=false,file}){
  }catch{return null}
 }
 
+// Keep rollout assignment local. Electron uses a dedicated updater session,
+// including for redirected feed requests and differential downloads.
+function protectUpdateRequests(updater){
+ try{
+  updater.netSession.webRequest.onBeforeSendHeaders(({requestHeaders},reply)=>{
+   for(const key of Object.keys(requestHeaders)){
+    if(key.toLowerCase()==='x-user-staging-id')delete requestHeaders[key]
+   }
+   reply({requestHeaders})
+  })
+  return true
+ }catch{return false}
+}
+
 // The final stop decision belongs to the service. A read-only state snapshot
 // alone cannot exclude a scheduled start or an import racing the installer.
 async function guardedStop({state,maintenance,snapshot,stop,clock=Date.now}){
@@ -148,4 +162,4 @@ function createUpdates({updater,installed,prefs,notify,install,blocked=()=>false
  }
  return {check,apply,configure,pending:()=>ready,automatic:()=>prefs.get().mode!=='manual',installOnQuit:()=>!!ready&&prefs.get().mode==='auto'}
 }
-module.exports={newer,preferences,signedChannel,guardedStop,handoff,createUpdates}
+module.exports={newer,preferences,signedChannel,protectUpdateRequests,guardedStop,handoff,createUpdates}

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {EventEmitter} from 'node:events'
 import {recovery} from '../desktop/app/recovery.cjs'
-import {newer,preferences,signedChannel,guardedStop,handoff,createUpdates} from '../desktop/app/updates.cjs'
+import {newer,preferences,signedChannel,protectUpdateRequests,guardedStop,handoff,createUpdates} from '../desktop/app/updates.cjs'
 
 function temporary(t){
  const dir=fs.mkdtempSync(join(tmpdir(),'247-patch-'))
@@ -23,6 +23,23 @@ test('only signed Windows and Mac packages enable the updater',t=>{
  assert.ok(signed()&&signed('darwin'))
  assert.equal(signed('linux'),null)
  assert.equal(signed('win32',false),null)
+})
+
+test('the updater keeps rollout IDs local through feed requests, redirects and byte ranges',()=>{
+ let filter
+ const updater={netSession:{webRequest:{onBeforeSendHeaders(listener){filter=listener}}}}
+ assert.equal(protectUpdateRequests(updater),true)
+ const keep={Accept:'application/json',Range:'bytes=40-79','X-User-Staging-ID-Other':'leave alone'}
+ for(const headers of [{'x-user-staging-id':'profile'}, {'X-User-Staging-ID':'profile'}, {}, {'X-USER-STAGING-ID':'profile','x-user-staging-id':'profile'}]){
+  const replies=[]
+  filter({requestHeaders:{...headers,...keep}},result=>replies.push(result))
+  assert.deepEqual(replies,[{requestHeaders:keep}])
+ }
+})
+
+test('a missing or unusable header filter blocks the updater',()=>{
+ assert.equal(protectUpdateRequests({}),false)
+ assert.equal(protectUpdateRequests({netSession:{webRequest:{onBeforeSendHeaders(){throw Error('unavailable')}}}}),false)
 })
 
 test('update preferences persist and invalid settings never opt the operator into restarts',t=>{

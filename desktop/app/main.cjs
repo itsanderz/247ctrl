@@ -5,7 +5,7 @@ const {execFile}=require('node:child_process')
 const {promisify}=require('node:util')
 const {classify,safeToStop,playbackPool,serviceWatch}=require('./policy.cjs')
 const {randomBytes}=require('node:crypto')
-const {createUpdates,preferences,signedChannel,guardedStop,handoff}=require('./updates.cjs')
+const {createUpdates,preferences,signedChannel,protectUpdateRequests,guardedStop,handoff}=require('./updates.cjs')
 const {recovery}=require('./recovery.cjs')
 const {selectLibrary}=require('./libraries.cjs')
 const root=app.isPackaged?path.join(process.resourcesPath,'runtime'):path.resolve(__dirname,'../..')
@@ -352,6 +352,10 @@ function checkUpdates(){
 function enableUpdates(){
  if(!signing)return
  updater=require('electron-updater').autoUpdater
+ if(!protectUpdateRequests(updater)){
+  set({updates:'Update checks paused',notice:'The private update check couldn’t start. Reopen the app to try again.'})
+  return
+ }
  const prefs=preferences(userData)
  updates=createUpdates({updater,prefs,installed:version,notify:set,install})
  set({preferences:prefs.get(),updates:prefs.get().mode==='manual'?'Check when you’re ready':'Checking…'})

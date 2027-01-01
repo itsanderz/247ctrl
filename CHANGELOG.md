@@ -4,6 +4,7 @@
 
 ### Windows desktop preview
 
+- The direct desktop installer keeps your update rollout identifier on your computer. Automatic checks still contact GitHub for new releases.
 - The private MSIX build keeps new recordings and settings in your home folder so you can reopen your library after reinstalling. It leaves updates to the Microsoft Store once distributed there. The preview is available for local testing only.
 
 ### Playlist changes during playback
