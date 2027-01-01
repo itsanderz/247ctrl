@@ -95,6 +95,18 @@ export function observeEngine(slowReader,attach){
 if(!isMainThread&&workerData?.playoutEngine&&workerData.measure){
  const stalls=workerData.slowReader?stallReader():()=>0
  const now=()=>performance.now()
+ // Measure the blocking part of spawn, before the child's asynchronous
+ // 'spawn' event. Never forward arguments, file names or destination URLs.
+ if(workerData.traceReaderLaunches){
+  const spawn=processes.spawn
+  processes.spawn=function(file,args,...options){
+   if(file!=='ffmpeg'||!args.includes('concat'))return spawn.call(this,file,args,...options)
+   const start=now()
+   try{return spawn.call(this,file,args,...options)}
+   finally{parentPort.postMessage({readerLaunch:{at:Math.round(performance.timeOrigin+start),ms:now()-start}})}
+  }
+  syncBuiltinESMExports()
+ }
  let media={}
  function record(peaks,key,t,ms,detail){
   if(!peaks[key]||ms>peaks[key].ms)peaks[key]={at:Math.round(performance.timeOrigin+t),ms,...detail}

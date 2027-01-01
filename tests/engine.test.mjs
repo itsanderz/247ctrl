@@ -8,6 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {syncBuiltinESMExports} from 'node:module'
 import threads from 'node:worker_threads'
 import {createEngine} from '../src/engine.mjs'
+import {incidentReport} from '../scripts/playout-gates.mjs'
 
 async function until(check,ms=10000){
  const end=performance.now()+ms
@@ -17,7 +18,7 @@ async function until(check,ms=10000){
  }
 }
 
-function fixture(t,rebuild=async()=>{},timeout=1200){
+function fixture(t,rebuild=async()=>{},timeout=1200,traceReaderLaunches=false){
  const dir=mkdtempSync(join(tmpdir(),'247-engine-'))
  const workers=[],notes=[]
  let removed=0
@@ -43,7 +44,7 @@ function fixture(t,rebuild=async()=>{},timeout=1200){
  })`
  threads.Worker=class extends original{
   constructor(file,options){
-   super(file,{...options,workerData:{...options.workerData,measure:true},
+   super(file,{...options,workerData:{...options.workerData,measure:true,traceReaderLaunches},
     execArgv:['--import','data:text/javascript,'+encodeURIComponent(freeze),
      '--import',new URL('../scripts/playout-delays.mjs',import.meta.url).href]})
    workers.push(this)
@@ -168,7 +169,11 @@ test('a slow final check rolls back both qualities before a later switch succeed
 })
 
 test('timed handoff keeps sending both tracks through slow verification, commit and rollback',{timeout:30000},async t=>{
- const {engine,reader,workers,clips,dir,path,job}=fixture(t,undefined,5000)
+ const {engine,reader,workers,clips,dir,path,job}=fixture(t,undefined,5000,true)
+ const launches=[],packets={},plans=[]
+ workers[0].on('message',({readerLaunch})=>{
+  if(readerLaunch&&launches.length<12)launches.push(readerLaunch)
+ })
  const other=engine.reader(dir,null,[],30,clips)
  const second=engine.publish({name:'Other'},dir,other,()=>{},()=>{},()=>{},30)
  const jobs=[job,second],readers=[reader,other]
@@ -176,12 +181,16 @@ test('timed handoff keeps sending both tracks through slow verification, commit 
  const starts=jobs.map(j=>j.started),peaks={publisherVideo:0,publisherAudio:0},positions=[]
  workers[0].on('message',({measurement,complete,ok,snapshot})=>{
   if(complete&&ok)positions.push(snapshot.states.map(state=>state.clip?.position))
-  if(measurement)for(const k of Object.keys(peaks))peaks[k]=Math.max(peaks[k],measurement.peaks[k]?.ms||0)
+  if(measurement)for(const k of Object.keys(peaks)){
+   const peak=measurement.peaks[k]
+   if(peak&&peak.ms>peaks[k]){peaks[k]=peak.ms;packets[k]=peak}
+  }
  })
  for(const rollback of [true,false]){
   await until(()=>readers.every(r=>r.state.backup==='ready'))
   let result,committedAt,completed=0,finalized=0
   const at=Date.now()+1250
+  plans.push({requested:Date.now(),at,rollback})
   engine.replace(readers.map(reader=>({reader,path})),finalize=>{
    committedAt=Date.now()
    finalize()
@@ -202,6 +211,12 @@ test('timed handoff keeps sending both tracks through slow verification, commit 
   assert.equal(workers.length,1)
  }
  t.diagnostic(JSON.stringify(peaks))
+ // Preserve enough timing evidence to distinguish slow reader startup,
+ // starvation and a blocked event loop without weakening either assertion.
+ const stalls=engine.incidents.filter(e=>e.kind==='playback-loop'||e.kind.startsWith('publisher-'))
+ if(stalls.length||Object.values(peaks).some(ms=>ms>=180)){
+  t.diagnostic(JSON.stringify({launches,plans,packets,incidents:incidentReport({playbackIncidents:engine.incidents})}))
+ }
  assert.deepEqual(positions,[[1,1]])
  for(const ms of Object.values(peaks))assert.ok(ms>0&&ms<180,'Publisher gap '+ms+' ms')
  for(const verdict of ['queue-commit','queue-rollback'])
