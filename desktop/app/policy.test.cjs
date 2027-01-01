@@ -90,4 +90,10 @@ test('signing configuration rejects missing or ambiguous credentials and require
  assert.equal(local.win.azureSignOptions,undefined)
  const mac=signingConfig('darwin',{...cert,APPLE_ID:'test',APPLE_APP_SPECIFIC_PASSWORD:'test',APPLE_TEAM_ID:'test'})
  assert.ok(mac.forceCodeSigning&&mac.mac.notarize&&mac.mac.hardenedRuntime)
+ const base=require('./package.json').build
+ for(const overrides of [cloud,local,mac]){
+  const copies=[...base.extraResources,...(overrides.extraResources||[])]
+  assert.deepEqual(copies.filter(resource=>resource.to==='runtime'),[{from:'runtime',to:'runtime'}])
+  assert.deepEqual(overrides.files,['signed-channel.json'])
+ }
 })

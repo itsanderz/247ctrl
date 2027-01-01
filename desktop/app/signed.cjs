@@ -34,11 +34,13 @@ function signingConfig(platform,env){
  keys.push(...(mac?['APPLE_ID','APPLE_APP_SPECIFIC_PASSWORD','APPLE_TEAM_ID']:['WINDOWS_PUBLISHER']))
  for(const key of keys)if(!env[key]?.trim())throw Error('Signing unavailable. Missing '+key)
  const base=require('./package.json').build
- const config={...base,forceCodeSigning:true,directories:{output:'dist/signed'},
-  files:base.files.map(f=>f==='!signed-channel.json'?'signed-channel.json':f),
+ // Builder merges these overrides with package.json. Repeating extraResources
+ // schedules concurrent copies of the same runtime into the signing directory.
+ const config={appId:base.appId,forceCodeSigning:true,directories:{output:'dist/signed'},
+  files:['signed-channel.json'],
   publish:[{provider:'github',owner:'itsanderz',repo:'247ctrl'}]}
  if(mac){
-  config.mac={...config.mac,notarize:true,binaries:['Contents/Resources/runtime/media/ffmpeg','Contents/Resources/runtime/media/ffprobe']}
+  config.mac={hardenedRuntime:base.mac.hardenedRuntime,notarize:true,binaries:['Contents/Resources/runtime/media/ffmpeg','Contents/Resources/runtime/media/ffprobe']}
   // Stapling modifies the DMG. Only the unchanged Mac ZIP belongs in the update feed.
   config.dmg={sign:true,writeUpdateInfo:false}
  }
@@ -48,7 +50,7 @@ function signingConfig(platform,env){
    publisherName,endpoint:env.AZURE_SIGN_ENDPOINT,codeSigningAccountName:env.AZURE_SIGN_ACCOUNT,
    certificateProfileName:env.AZURE_SIGN_PROFILE,fileDigest:'SHA256',timestampDigest:'SHA256'
   }}:{signtoolOptions:{publisherName:[publisherName]}}
-  config.win={...config.win,...provider}
+  config.win={verifyUpdateCodeSignature:base.win.verifyUpdateCodeSignature,...provider}
  }
  return config
 }
