@@ -2,9 +2,9 @@
 
 **Turn your recordings into a 24/7 Twitch or YouTube channel.** Try a private preview, schedule shows and keep a backup playlist ready if your live feed drops.
 
-**[v0.12.0 public beta](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.0)** · These downloads are unsigned. Crashes or interruptions are possible. Test your playlist privately before going live and keep your original recordings.
+**[v0.12.1 public beta](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.1)** · These downloads are unsigned. Crashes or interruptions are possible. Test your playlist privately before going live and keep your original recordings.
 
-[Download](#quick-start) · [Try in your browser](https://get247ctrl.com/) · [Windows walkthrough](docs/guide.md#windows-setup) · [User guide](docs/README.md) · [Report a problem](https://github.com/itsanderz/247ctrl/issues/new/choose)
+[Download](#quick-start) · [Try in your browser](https://get247ctrl.com/) · [Windows walkthrough](https://get247ctrl.com/docs#windows-setup) · [Linux walkthrough](https://get247ctrl.com/docs#local-setup) · [User guide](docs/README.md) · [Report a problem](https://github.com/itsanderz/247ctrl/issues/new/choose)
 
 ## Quick start
 
@@ -14,19 +14,21 @@ Choose **one download** for the computer that will run your channel. The green *
 
 | Computer | Download | First launch |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | [Download for Windows](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-windows.zip) | Choose **Extract All**, open the `247` folder and double-click `Start 247.cmd` |
-| Ubuntu or Debian desktop | [Install the .deb](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
-| Other Linux | [Download for Linux](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
-| Mac | [Download for Mac](https://github.com/itsanderz/247ctrl/releases/download/v0.12.0/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
+| Windows 10 or 11, x64 | [Download for Windows](https://github.com/itsanderz/247ctrl/releases/download/v0.12.1/247ctrl-windows.zip) | Choose **Extract All**, open the `247` folder and double-click `Start 247.cmd` |
+| Ubuntu or Debian desktop | [Install the .deb](https://github.com/itsanderz/247ctrl/releases/download/v0.12.1/247ctrl-linux.deb) | Install the package and open 247ctrl from Applications |
+| Other Linux | [Download for Linux](https://github.com/itsanderz/247ctrl/releases/download/v0.12.1/247ctrl-linux.zip) | Extract and run `sh "./Start 247.sh"` |
+| Mac | [Download for Mac](https://github.com/itsanderz/247ctrl/releases/download/v0.12.1/247ctrl-macos.zip) | Extract and double-click `Start 247.command` |
 
 The current packages are unsigned. On Windows, the launcher can install missing video tools with your approval. For ZIP downloads, keep the launcher open while using the app.
 
-[Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.0)
+[Checksums and release notes](https://github.com/itsanderz/247ctrl/releases/tag/v0.12.1)
 <!-- release:end -->
 
 **Windows showing a warning?** Check the [file and setup steps](docs/guide.md#windows-setup) before opening it. Keep Windows security protections on.
 
 **Upgrading?** [Back up your library](docs/guide.md#updates-and-moving-your-channel) and keep the old folder until you’ve tested playback. Updates are manual in this beta.
+
+**New in v0.12.1** · You can share crash summaries or daily feature counts to help us improve 247ctrl. Both options start off. Open **Feedback and support → Help improve 247ctrl** to review pending reports or change your choices. [See what gets shared](https://get247ctrl.com/privacy).
 
 ### Try a private preview
 

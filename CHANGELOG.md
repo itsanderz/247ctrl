@@ -1,6 +1,6 @@
 # Patch notes
 
-## 0.12.1 — Public beta candidate
+## 0.12.1 — Public beta
 
 **Sharing is optional and starts off.** Open **Feedback and support → Help improve 247ctrl** on the computer running your channel. You can enable either option independently.
 

@@ -1,36 +1,36 @@
 {
   "schema": 1,
-  "version": "0.12.0",
-  "revision": "a85a868f3bb23873bb45db19766be4575d1e0d1c",
+  "version": "0.12.1",
+  "revision": "8d2417982e49d304d95a529fd88861dde2eba8f9",
   "rollout": 100,
   "downloads": {
     "windows": {
       "file": "247ctrl-windows.zip",
       "kind": "zip",
       "signed": false,
-      "bytes": 569896,
-      "sha256": "f86c40c7fd3b5da53d0722f06b2a16a7c0a9db0440c3d7c45a79e46f32495391"
+      "bytes": 575014,
+      "sha256": "d5fdc7bafcda9055ae564324ec88cd0f414e73ac809daf36f71086a7a434d3f3"
     },
     "mac": {
       "file": "247ctrl-macos.zip",
       "kind": "zip",
       "signed": false,
-      "bytes": 566405,
-      "sha256": "c7527a01ba4d3fada8ad9a5274119ea88b5ba9f28fc7ede95536f8f97c7eabeb"
+      "bytes": 571523,
+      "sha256": "7539250d19074584aeb85c86d4c1c1466325f07bb3b687b3a20d513b22263a1d"
     },
     "linux": {
       "file": "247ctrl-linux.zip",
       "kind": "zip",
       "signed": false,
-      "bytes": 569745,
-      "sha256": "63b0e122c2fbe68c2b28bf2284c98a5aee9222975e832bc29d0648cb8990e960"
+      "bytes": 574863,
+      "sha256": "fff37da1a19bd40db6a6ead4db635f0cb3b8e6e369b4e7b6ef4d344fdf2c791c"
     },
     "debian": {
       "file": "247ctrl-linux.deb",
       "kind": "deb",
       "signed": false,
-      "bytes": 420824,
-      "sha256": "b88acb3d5fe408aa45559d8f15126f7090c2a5c5600039088ca37d7975f91972"
+      "bytes": 424362,
+      "sha256": "88fcbc679a69a01179d09eb472028f1e0c5833526da19e16b2e69ef8017f74e6"
     }
   }
 }
