@@ -1,5 +1,17 @@
 # Patch notes
 
+## 0.12.1 — Public beta candidate
+
+**Sharing is optional and starts off.** Open **Feedback and support → Help improve 247ctrl** on the computer running your channel. You can enable either option independently.
+
+- **Crash summaries** help us find failures. After you opt in, 247ctrl can send the latest new failure per component, including the error category and where it happened in the app. Detailed reports stay local.
+- **Daily feature counts** show which actions succeed or fail, from previewing a playlist to scheduling a stream. Reports exclude videos, search terms, filenames, logs, account details and stream keys.
+- **Review pending reports** shows what is waiting to be sent. Turning off an option clears its queue. We keep grouped totals for 30 days. [Read the privacy notice](https://get247ctrl.com/privacy).
+- Watch the [Windows](https://get247ctrl.com/docs#windows-setup) or [Linux](https://get247ctrl.com/docs#local-setup) ZIP walkthrough in the setup guide. YouTube loads only when you choose to watch.
+- The sample replay schedule now leaves space between the selected time zone and the first program.
+
+**Updating from v0.12.0** — These beta downloads are unsigned. Stop playback and imports, back up your library and follow the [update instructions](https://get247ctrl.com/docs#updates-and-moving-your-channel). Try a private preview before going live. Crashes and interruptions are possible.
+
 ## 0.12.0 — Public beta
 
 - On Linux, playback can reconnect after a worker stops even if the operating system still lists an exited FFmpeg process. Recovery still waits for active publishers to close and rechecks the recordings.

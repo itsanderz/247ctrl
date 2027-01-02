@@ -36,13 +36,15 @@ test('setup videos require a hosted site, a valid ID and a deliberate click',t=>
  }
  const listeners={},players=[],hint={}
  const dialog={addEventListener:(event,fn)=>listeners[event]=fn}
- const panel={querySelector:key=>key==='small'?hint:players[0],closest:()=>dialog,append:player=>players.push(player)}
+ const panel={querySelector:key=>key==='small'?hint:players.find(p=>p.tag===key),closest:()=>dialog,append:(...nodes)=>players.push(...nodes)}
  const button={dataset:{tutorial:process.env.WINDOWS_TUTORIAL_ID},textContent:'Watch',closest:()=>panel,setAttribute(){}}
- const document={querySelectorAll:()=>[button],getElementById:()=>dialog,createElement:()=>({remove:()=>players.pop()})}
+ const document={querySelectorAll:()=>[button],getElementById:()=>dialog,createElement:tag=>({tag,remove(){players.splice(players.indexOf(this),1)}})}
  vm.runInNewContext(get(serve,'/tutorial.js'),{document})
  assert.equal(players.length,0)
  for(const stop of [button.onclick,listeners.change,listeners.close]){
   button.onclick()
+  assert.equal(players[1].href,'https://www.youtube.com/watch?v=A-1234567_B')
+  assert.equal(players[1].rel,'noopener noreferrer')
   assert.match(players[0].src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/A-1234567_B\?/)
   stop()
   assert.equal(players.length,0)

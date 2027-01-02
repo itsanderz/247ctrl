@@ -69,6 +69,8 @@ The report stays on your computer or server. It shows the latest recorded failur
 
 Read the details before choosing **Copy reviewed report**. Share only what you’re comfortable posting. A GitHub issue is public. Include what you clicked and whether playback stopped. Keep stream keys, filenames and private links out of the message. **Save report locally** does not send a report to the team.
 
+**Optional sharing** — If your version includes **Help improve 247ctrl**, open it under **Feedback and support** on the computer running the app. Crash summaries and daily feature counts are separate. Both start off. Choose **Review pending reports** to see what is waiting for automatic delivery. Turning off an option clears its queue. Check your choices after restoring a library. See [what gets shared](https://get247ctrl.com/privacy).
+
 ## Updates and moving your channel
 
 **Already live?** Keep the current app running. Plan a break before changing the playback engine. Check for an upcoming show, a video transfer or an armed schedule before you quit.

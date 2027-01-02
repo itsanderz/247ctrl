@@ -1,0 +1,20 @@
+{
+  "name": "get247ctrl",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-03-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "unsafe": {
+    "bindings": [
+      { "name": "DB", "type": "inherit" },
+      { "name": "EMAIL", "type": "inherit" },
+      { "name": "CONFIRM", "type": "inherit" },
+      { "name": "LIMIT", "type": "inherit" }
+    ]
+  }
+}

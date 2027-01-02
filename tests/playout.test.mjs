@@ -81,7 +81,8 @@ for(const switchAtEnd of [false,true])test(switchAtEnd?'an end-of-clip edit comm
  let child
  t.after(async()=>{
   if(child?.exitCode===null&&child.kill())await once(child,'exit')
-  fs.rmSync(dir,{recursive:true,force:true,maxRetries:8})
+  // Windows can release the final media handle after the server exits.
+  await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150})
  })
  const videos=[8,4].map((duration,i)=>{
   const id='clip'+i,file=join(dir,id+'.mp4')

@@ -36,9 +36,15 @@ This change sends confirmation emails only when enabled. It does not send campai
 
 See [FTC commercial email guidance](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) and [ICO electronic mail guidance](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-direct-marketing-using-electronic-mail/how-do-we-comply-with-the-pecr-electronic-mail-marketing-rules/).
 
-## Possible product telemetry
+## Optional app reports
 
-No collection is enabled. Ask separately in the app, off by default, with a preview of the exact report and a switch to stop and clear pending data. Keep local aggregate counters for each day. Send only coarse app version and operating system, counts, broad duration buckets and fixed error categories. Exclude email, newsletter answers, stable IDs, precise timestamps, titles, file paths, logs, stream keys, URLs, viewer data and recordings. Review endpoint metadata, retention, regional consent and processor terms before implementation.
+On builds with **Feedback and support → Help improve 247ctrl**, the local dashboard offers independent switches for crash summaries and daily feature counts. Both start off. Each switch controls one library. Turning a switch off clears pending reports of that kind. A detailed manual crash report stays local. The dashboard shows the exact pending payloads separately. Consent dates, local file number and last delivered crash times are kept in the library's private `.sharing.json` file. Review the switches after restoring a backup. Do not copy this file between installations.
+
+The app sends selected reports to the separate Cloudflare diagnostics endpoint. Reports contain the app version, broad operating system and either bounded action counts or a fixed crash category, component, mode and known source location. They exclude email, newsletter answers, device IDs, precise timestamps, media titles and paths, logs, stream keys, URLs, viewer data and recordings. Cloudflare processes network metadata for delivery and rate limiting. The reporting database keeps grouped totals for 30 UTC days. See the [privacy notice](https://get247ctrl.com/privacy).
+
+Only commands submitted in the local dashboard count. The first daily report becomes due 24 hours after the first counted command. When delivery fails, the app retries after an hour. Disconnected sessions can combine multiple days, and the app discards counts older than seven days when checked. New crash summaries use the most recent failure per component since consent, subject to local 14-day retention. Counts may be lost during a crash or duplicated after an interrupted delivery. Treat these as estimates. Without stable identifiers, reports cannot establish unique users or retention.
+
+### Interpreting and extending the data
 
 | Question | Measure | Decision |
 | --- | --- | --- |
@@ -47,4 +53,4 @@ No collection is enabled. Ask separately in the app, off by default, with a prev
 | Which tools need work? | Attempts, completions, errors and time buckets for import, scheduling, archive search and transcription | Fix high-use flows with poor completion before expanding features |
 | What is missing? | Optional feedback and unlinked, aggregate survey counts | Validate demand with volunteers. Low usage may reflect poor discoverability. |
 
-Collect only counters linked to a decision. Avoid session replay, raw crash dumps and arbitrary event properties. Suppress small groups, discard raw reports promptly and publish a plain-language retention schedule. Without stable IDs, report sessions and rates instead of claiming unique users or retention.
+The current counters cover preview, broadcast, upload, archive search, scheduling, transcription and saved playlist commands. A successful command can start background work. It does not establish task completion or viewer reception. The additional measures above are possibilities for future study. Avoid session replay, raw crash dumps and arbitrary event properties. Suppress small groups.

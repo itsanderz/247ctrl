@@ -426,6 +426,14 @@ body.daylight #channelMode #cmNav [aria-current=page]{color:var(--accent)}
 #cmFeedbackDialog :is(textarea,select){min-width:0;width:100%;background:var(--paper);color:var(--ink);font:inherit;border:1px solid #777487;border-radius:8px;padding:10px}
 #cmFeedbackDialog :is(.cmLinks a,#cmFbForm a){width:auto;margin:0}
 #cmFeedbackDialog #cmFbStatus{overflow-wrap:anywhere}
+#cmSharing{border:1px solid var(--line,#555464);border-radius:10px;padding:12px;margin:14px 0;font-size:14px}
+#cmSharing summary{cursor:pointer;font-size:16px;font-weight:550}
+#cmSharing #cmShareReview:not([open]) summary::after{content:'+'}
+#cmSharing :is(p,details){margin:10px 0 0}
+#cmFeedbackDialog #cmSharing label{grid-template-columns:20px 1fr;gap:10px;cursor:pointer;margin:14px 0}
+#cmSharing small{display:block;margin-top:3px}
+#cmFeedbackDialog #cmSharing input{min-width:0;width:18px;height:18px;margin:1px 0;accent-color:#b398ff}
+#cmShareText{overflow-wrap:anywhere;white-space:pre-wrap;max-height:180px;overflow:auto;font-size:12px}
 #channelMode #cmEnhanceDialog button.close,#cmFeedbackDialog button.close,#cmPairDialog button.close,#cmShortcutsDialog button.close{height:44px;width:44px;top:8px;right:8px;background:#2e2d37;color:#fff;font-size:20px}
 #cmPairDialog #cmReqApproval+span{color:#f2eefc}
 #channelMode #cmPairDialog .cmCode{overflow-wrap:anywhere}

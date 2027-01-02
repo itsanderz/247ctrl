@@ -1,0 +1,7 @@
+#privacySettings{display:block;margin:16px auto 28px;border:0;background:none;box-shadow:none;color:#bab6ca;font:13px system-ui;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#privacyChoice[hidden]{display:none}
+#privacyChoice{position:fixed;inset:auto 16px 16px auto;z-index:9999;box-sizing:border-box;width:min(390px,calc(100vw - 32px));padding:20px;border-radius:16px;border:1px solid #464052;background:#15141dfc;color:#faf9ff;box-shadow:0 12px 48px #0006;font:16px/1.4 system-ui;max-height:85vh;overflow:auto;text-align:left}
+#privacyChoice p{font:14px/1.5 system-ui;color:#cbc8d6;margin:8px 0 16px}
+#privacyChoice div{display:flex;gap:10px;flex-wrap:wrap}
+#privacyChoice button{display:block;flex:1 0 120px;background:#252333;color:#ece6ff;border:1px solid #514967;border-radius:9px;min-height:42px;padding:6px;font:600 14px system-ui;cursor:pointer}
+#privacyChoice button:hover,#privacyChoice button:focus-visible{border-color:#cdb7ff;background:#342a4c}

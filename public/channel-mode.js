@@ -350,7 +350,16 @@
  <dialog id="cmFeedbackDialog" aria-labelledby="cmFbTitle" style="width:min(540px,94vw);padding-bottom:28px">
   <button class="close icon" type="button" id="cmFbClose" aria-label="Close">×</button>
   <h2 id="cmFbTitle">Feedback and support</h2>
-  <p class="cmSub">Reports are saved on this server. To reach the project team, open an issue on GitHub. Leave out stream keys, passwords and private filenames.</p>
+  <p class="cmSub">Your notes stay on this server. To reach the team, open an issue on GitHub. Leave out stream keys, passwords and private filenames.</p>
+  <details id="cmSharing" hidden>
+   <summary><span>Help improve 247ctrl <small id="cmShareState" class="cmSub">Optional</small></span></summary>
+   <p class="cmSub">Choose what this library automatically sends to the 247ctrl team. Both options start off. Turning one off clears its unsent reports.</p>
+   <label><input type="checkbox" id="cmShareCrashes" disabled><span>Share future crash summaries<small class="cmSub">The latest failure per component, including error category, mode and app code location. Sent while running or after a restart.</small></span></label>
+   <label><input type="checkbox" id="cmShareUsage" disabled><span>Share daily feature counts<small class="cmSub">How often preview, streaming, uploads, search, transcription and scheduling commands succeed or fail.</small></span></label>
+   <p class="cmSub">Reports include app version and operating system. No logs, account details, device IDs, videos or search terms. Cloudflare processes your IP to limit requests. The team keeps totals for 30 days. <a href="https://get247ctrl.com/privacy" target="_blank" rel="noreferrer">Privacy notice</a></p>
+   <p class="cmSub" id="cmShareStatus" role="status"></p>
+   <details id="cmShareReview"><summary>Review pending reports</summary><pre id="cmShareText" tabindex="0"></pre></details>
+  </details>
   <form id="cmFbForm" style="display:grid;gap:10px;margin-top:12px">
    <div class="cmRow">
     <label>Topic<select id="cmFbKind">
@@ -1704,7 +1713,38 @@
  }
 
  // Feedback / Bug / Crash Reporter Modal
+ const sharing=$('cmSharing'),shareUsage=$('cmShareUsage'),shareCrashes=$('cmShareCrashes')
+ let savingSharing=false
+ async function refreshSharing(change){
+  if(savingSharing||!['127.0.0.1','localhost'].includes(location.hostname))return
+  savingSharing=true
+  shareUsage.disabled=shareCrashes.disabled=true
+  $('cmShareText').textContent='Checking…'
+  try{
+   const response=change?null:await fetch('/api/sharing')
+   if(response?.status===404){sharing.hidden=true;return}
+   if(response&&!response.ok)throw Error()
+   const data=change?await api('sharing',change):await response.json()
+   shareUsage.checked=data.usage
+   shareCrashes.checked=data.crashes
+   $('cmShareState').textContent=data.usage&&data.crashes?'Both on':data.usage?'Feature counts on':data.crashes?'Crash summaries on':'Sharing off'
+   $('cmShareText').textContent=data.pending.length?JSON.stringify(data.pending,null,2):'Nothing waiting to send.'
+   $('cmShareStatus').textContent=data.failed?'Delivery paused. 247ctrl will retry automatically.':change?'Preference saved.':''
+   sharing.hidden=false
+   shareUsage.disabled=shareCrashes.disabled=false
+  }catch{
+   sharing.hidden=false
+   $('cmShareState').textContent='Check settings'
+   $('cmShareStatus').textContent='Could not confirm settings. Check storage and reopen Feedback before restarting.'
+   $('cmShareText').textContent='Reports unavailable.'
+  }finally{savingSharing=false}
+ }
+ shareUsage.onchange=()=>refreshSharing({kind:'usage',enabled:shareUsage.checked})
+ shareCrashes.onchange=()=>refreshSharing({kind:'crashes',enabled:shareCrashes.checked})
+ $('cmShareReview').ontoggle=()=>{if($('cmShareReview').open)refreshSharing()}
  $('cmFeedbackBtn').onclick=()=>{
+  sharing.open=$('cmShareReview').open=false
+  refreshSharing()
   $('cmReportReview').open=false
   $('cmReportText').textContent=''
   $('cmCopyCrash').disabled=true

@@ -102,6 +102,7 @@
   "src/renditions.mjs",
   "src/rotator.mjs",
   "src/scheduling.mjs",
+  "src/sharing.mjs",
   "src/stinger.mjs",
   "src/studio.mjs",
   "src/supervisor.js",

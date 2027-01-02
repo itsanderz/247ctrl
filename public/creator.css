@@ -220,7 +220,7 @@
 .segControl button,.localTimes button{height:44px;flex:1;padding:0 10px;background:none;border:0;font-size:14px;color:var(--color-text-muted)}
 .segControl [aria-pressed=true],.localTimes [aria-pressed=true]{background:var(--active);color:#e5daff}
 .localTimes,.lineup>div{font-size:14px;justify-content:space-between;flex-wrap:wrap}
-.localTimes{margin-top:20px}
+.localTimes{margin:20px 0 12px}
 .localTimes>div{display:flex}
 .lineup>div{border-top:1px solid var(--line);padding:12px 0}
 .lineup span{flex:1}

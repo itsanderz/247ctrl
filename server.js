@@ -1,5 +1,6 @@
 import {headerSize,readHeader} from './public/demo-project.js'
 import crash from './src/crash.cjs'
+import {createSharing,featureFor} from './src/sharing.mjs'
 import {createEvents,youtubeOutput} from './src/youtube-events.mjs'
 import {createServices,serviceEnvironment,tikTokReader} from './src/channel-services.mjs'
 import {createDesk} from './src/operations.mjs'
@@ -98,6 +99,7 @@ delete process.env.HEARTBEAT_TOKEN
 const dir=process.env.DATA_DIR||'data'
 fs.mkdirSync(dir,{recursive:true})
 const appVersion=JSON.parse(fs.readFileSync('package.json','utf8')).version
+const sharing=!hosted&&!origin&&bind==='127.0.0.1'?createSharing(dir,appVersion):null
 let currentMode=()=>'startup'
 if(!hosted){
  crash.history(dir)
@@ -1150,6 +1152,11 @@ const server=http.createServer(async(req,res)=>{
   const reqOrigin=req.headers.origin
   const expectedOrigin=origin||(req.headers.host?(req.socket.encrypted?'https://':'http://')+req.headers.host:'http://127.0.0.1:'+port)
   if(post&&(req.headers['x-247']!=='1'||(!hosted&&reqOrigin&&reqOrigin!==expectedOrigin)))return json({},403)
+  if(url==='/api/sharing'){
+   if(!sharing||!isLoopbackHost)return json({},404)
+   if(req.method==='GET')return json(sharing.view())
+   if(!post||reqOrigin!==expectedOrigin||req.headers['content-type']?.split(';')[0]!=='application/json')return json({},403)
+  }
   if(url==='/api/newsletter'){
     if(!post||!newsletter)return json({},404)
     if(reqOrigin!==newsletter.origin||req.headers['content-type']?.split(';')[0]!=='application/json')return json({},403)
@@ -1228,7 +1235,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end(fs.readFileSync('install.sh'))
   }
   if(!post&&url==='/source'){
-    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/engine.mjs','src/incident-context.mjs','src/maintenance.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/crash.cjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
+    const members=origin?['src/studio.mjs','src/reliability.mjs','src/intake.mjs','src/obs.mjs','src/workflow.mjs','src/variety.mjs','src/archive.mjs','src/archive-media.mjs','src/whisper-setup.mjs','src/archive-search.mjs','src/editorial.mjs','src/engine.mjs','src/incident-context.mjs','src/maintenance.mjs','src/scheduling.mjs','bin/build-fit.mjs','bin/fit.cpp','bin/fit.wasm','src/program.mjs','src/operations.mjs','src/channel-services.mjs','src/youtube-events.mjs','src/renditions.mjs','watch-channel.mjs','src/assistant.mjs','src/diagnostic-tools.mjs','src/vault.mjs','src/conform.mjs','src/bus.mjs','src/stinger.mjs','src/audience.mjs','src/platforms.mjs','src/library.mjs','src/analyze.mjs','src/manifest.mjs','src/qr.mjs','bin/build-wasm.mjs','bin/build-qr.mjs','bin/build-rank.mjs','bin/rank.cpp','bin/rank.wasm','bin/qr-encode.cpp','bin/qr-encode.wasm','src/epg.mjs','src/crash.cjs','src/sharing.mjs','src/cues.mjs','src/affiliate.mjs','src/rotator.mjs','src/providers.mjs','src/captions.mjs','src/hotspots.mjs','src/pairing.mjs','server.js','src/supervisor.js','src/continuity.mjs','src/links.mjs','prepare.mjs','src/relay.js','src/playlists.mjs','src/playout.mjs','src/twitch.js','package.json','LICENSE','public']:JSON.parse(fs.readFileSync('docs/source.json'))
     if(!origin)for(const name of members)check(fs.lstatSync(name).isFile(),'Missing source file.')
     res.writeHead(200,{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="247.tar.gz"'})
     const tar=spawn('tar',['-czf','-',...members],{env:{...process.env,COPYFILE_DISABLE:'1'}})
@@ -1426,6 +1433,11 @@ const server=http.createServer(async(req,res)=>{
     const v=state.videos.find(x=>x.id===url.slice(7));if(v)return sendFile(res,dir+'/'+v.id+'.mp4',req)
   }
   if(!post||(hosted&&!['/api/join','/api/feedback'].includes(url)))return json({},404)
+  const record=isLoopbackHost&&reqOrigin===expectedOrigin&&sharing?.begin()
+  function measure(feature){
+   if(feature&&record)res.once('finish',()=>record(feature,res.statusCode>=200&&res.statusCode<300))
+  }
+  if(url==='/api/upload')measure('upload')
   if(url==='/api/demo'){
    if(!isLoopbackHost||bind!=='127.0.0.1'||reqOrigin!==expectedOrigin)return json({},403)
    check(!busy,'Wait for the current transfer.')
@@ -1498,6 +1510,11 @@ const server=http.createServer(async(req,res)=>{
   }
   req.setEncoding('utf8');let body='';for await(const c of req){body+=c;check(body.length<=(url==='/api/archive'||url==='/api/editorial'||url==='/api/program'||url==='/api/youtube'?256*1024:4096),'Request too large')}
   const d=JSON.parse(body||'{}')
+  if(url==='/api/sharing'){
+   sharing.configure(d.kind,d.enabled)
+   return json(sharing.view())
+  }
+  measure(featureFor(url,d))
   if(url==='/api/editorial')return json(await editorial.action(d))
   if(url==='/api/chat'){
    if(d.action==='reply'){
@@ -2103,6 +2120,10 @@ const server=http.createServer(async(req,res)=>{
 })
 server.requestTimeout=6*3600*1000
 server.listen(port,bind,async()=>{
+ if(sharing){
+  const timer=setInterval(()=>void sharing.flush(),60000).unref()
+  server.once('close',()=>{clearInterval(timer);sharing.close()})
+ }
  if(managed&&process.parentPort){
   // The owning Electron shell may recover an unresponsive unattended
   // service. A manual session never grants permission to go live again.

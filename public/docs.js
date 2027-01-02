@@ -17,6 +17,7 @@ function search(){
  sections.forEach((s,i)=>{
   const text=s.textContent.toLowerCase()
   links[i].hidden=s.hidden=!words.every(w=>text.includes(w))
+  if(s.hidden)s.querySelector('[data-tutorial][aria-expanded="true"]')?.click()
   if(!s.hidden)n++
  })
  matches.textContent=!q.value?'':n?n+' matching '+(n===1?'guide':'guides'):'No matches. Try “Twitch” or “playlist”.'

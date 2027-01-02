@@ -8,6 +8,7 @@ const logo=read('public/index.html').match(/<svg .*?<\/svg>/)[0]
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 // The guide uses only H2 headings, paragraphs, flat lists, bold and inline code.
 const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>')
+ .replace('[what gets shared](https://get247ctrl.com/privacy)','<a href="https://get247ctrl.com/privacy" rel="noreferrer">what gets shared</a>')
 function block(s){
  const lines=s.split('\n')
  const kind=s.startsWith('- ')?'ul':/^1\. /.test(s)?'ol':null

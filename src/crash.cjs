@@ -72,4 +72,4 @@ function monitor(dir,version,component,mode){
  process.on('uncaughtExceptionMonitor',fatal)
  return ()=>process.off('uncaughtExceptionMonitor',fatal)
 }
-module.exports={capture,history,monitor}
+module.exports={capture,history,monitor,components,reasons,codes,modes,files}
